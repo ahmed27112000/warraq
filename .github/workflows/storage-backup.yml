@@ -1,0 +1,98 @@
+name: storage-backup
+
+on:
+  schedule:
+    - cron: '30 1 * * *'   # 01:30 UTC = 03:30 Cairo (winter)
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_URL: https://kupbjizowcbrqyygvwzb.supabase.co
+      BUCKET: exam-files
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+    steps:
+      - name: Download every object in the bucket
+        run: |
+          set -euo pipefail
+          STAMP=$(date -u +%Y%m%d-%H%M%S)
+          echo "STAMP=$STAMP" >> "$GITHUB_ENV"
+          mkdir -p "storage-$STAMP"
+          python3 - "$STAMP" <<'PY'
+          import json, os, sys, urllib.request, hashlib
+
+          base = os.environ["SUPABASE_URL"].rstrip("/")
+          bucket = os.environ["BUCKET"]
+          key = os.environ["SUPABASE_SERVICE_KEY"]
+          out = "storage-" + sys.argv[1]
+
+          def call(path, body=None):
+              data = json.dumps(body).encode() if body is not None else None
+              req = urllib.request.Request(base + path, data=data,
+                                           method="POST" if body is not None else "GET")
+              req.add_header("apikey", key)
+              req.add_header("Authorization", "Bearer " + key)
+              if data is not None:
+                  req.add_header("Content-Type", "application/json")
+              with urllib.request.urlopen(req, timeout=120) as r:
+                  return r.read()
+
+          paths = []
+
+          def walk(prefix):
+              body = {"prefix": prefix, "limit": 1000, "offset": 0}
+              for item in json.loads(call("/storage/v1/object/list/" + bucket, body)):
+                  full = (prefix + "/" + item["name"]) if prefix else item["name"]
+                  if item.get("id") is None:
+                      walk(full)
+                  else:
+                      paths.append(full)
+
+          walk("")
+          print("objects listed:", len(paths))
+          if not paths:
+              raise SystemExit("bucket listing returned no objects")
+
+          manifest = []
+          for p in paths:
+              try:
+                  data = call("/storage/v1/object/" + bucket + "/" + p)
+              except Exception:
+                  data = call("/storage/v1/object/authenticated/" + bucket + "/" + p)
+              dest = os.path.join(out, p)
+              os.makedirs(os.path.dirname(dest) or out, exist_ok=True)
+              with open(dest, "wb") as f:
+                  f.write(data)
+              manifest.append({"path": p, "bytes": len(data),
+                               "sha256": hashlib.sha256(data).hexdigest()})
+              print("saved", p, len(data))
+
+          with open(os.path.join(out, "MANIFEST.json"), "w") as f:
+              json.dump(manifest, f, indent=2)
+          print("manifest rows:", len(manifest))
+          PY
+          tar -czf "storage-$STAMP.tar.gz" "storage-$STAMP"
+          ls -l "storage-$STAMP.tar.gz"
+
+      - name: Verify the archive is complete
+        run: |
+          set -euo pipefail
+          F="storage-$STAMP.tar.gz"
+          test -s "$F"
+          COUNT=$(tar -tzf "$F" | grep -c -v '/$' || true)
+          echo "archive files: $COUNT"
+          tar -tzf "$F" | grep 'MANIFEST.json' >/dev/null
+          test "$COUNT" -ge 2
+
+      - name: Upload storage backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: warraq-storage-backup
+          path: storage-*.tar.gz
+          retention-days: 30
+          if-no-files-found: error
