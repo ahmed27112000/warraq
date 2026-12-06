@@ -2167,7 +2167,9 @@ const PAPER_CSS = `
         margin: 0 0.18em; text-align: center;
       }
       .nary-sup, .nary-sub { font-size: 0.58em; line-height: 1.1; }
-      .nary-math { font-family: 'Cambria Math', 'STIX Two Math', 'Latin Modern Math', serif; font-size: 1.02em; margin: 0 0.1em; vertical-align: -0.28em; }
+      .nary-math { font-family: 'Cambria Math', 'STIX Two Math', 'Latin Modern Math', 'DejaVu Serif', serif; font-size: 1.05em; margin: 0 0.12em; vertical-align: -0.3em; }
+      .nary-math munderover > mo, .nary-math msubsup > mo { font-size: 1.75em; line-height: 1; }
+      .nary-math mn { font-size: 0.72em; }
       /* نفس شكل الوورد: خيار واحد في كل سطر */
       .pdf-opts { grid-template-columns: 1fr !important; }
       .frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: -0.42em; line-height: 1; margin: 0 0.12em; }
