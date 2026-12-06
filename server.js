@@ -535,9 +535,80 @@ async function loadRequestBundle(id) {
   };
 }
 
+/** بصمة محتوى الأسئلة + القالب: أي تغيير فيها معناه ملفات التسليم القديمة بايتة. */
+function questionsFingerprint(request, questions, layout) {
+  const payload = JSON.stringify({
+    layout,
+    title: request.title || '',
+    duration: request.duration_min || null,
+    marks: request.total_marks || null,
+    lang: request.source_lang || null,
+    q: (questions || []).map((q) => [
+      q.position, q.text, q.marks, q.options, q.correct_index,
+      q.model_answer, q.type_name, q.answer_kind,
+    ]),
+  });
+  return crypto.createHash('sha1').update(payload).digest('hex');
+}
+
+/**
+ * ملفات التسليم المخزّنة (Word) لازم تطابق الأسئلة الحالية.
+ * لو الأسئلة اتغيّرت أو الملفات ناقصة، بنعيد توليد النسختين (بالحل / بدون حل)
+ * ونستبدل القديم — عشان المدرس ما ينزّلش نسخة قديمة.
+ */
+async function refreshResultFiles(requestId, actorId) {
+  const bundle = await loadRequestBundle(requestId);
+  if (!bundle) return false;
+  const { request, questions } = bundle;
+  if (!['delivered', 'completed'].includes(request.status)) return false;
+  if (!questions || !questions.length) return false;
+
+  const layout = templateForRequest(bundle);
+  const fp = questionsFingerprint(request, questions, layout);
+  const results = bundle.resultFiles || [];
+  if (request.results_fingerprint === fp && results.length >= 2) return false;
+
+  const brand = await brandFor(bundle.teacher, { subjectNameOverride: request.subject_name });
+  const made = [];
+  try {
+    for (const withAnswers of [false, true]) {
+      // eslint-disable-next-line no-await-in-loop
+      const buffer = await buildExamDocx({ request, brand, questions, withAnswers, template: layout });
+      const key = `requests/${request.id}/results/${crypto.randomBytes(16).toString('hex')}.docx`;
+      const mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+      // eslint-disable-next-line no-await-in-loop
+      await storage.put(key, buffer, mime);
+      made.push({
+        kind: 'result',
+        originalName: `${request.title} - ${withAnswers ? 'بالحل' : 'بدون حل'}.docx`,
+        key, mime, size: buffer.length, userId: actorId,
+      });
+    }
+    let old = [];
+    await db.tx(async (client) => {
+      const rows = await client.query("select storage_path from files where request_id = $1 and kind = 'result'", [requestId]);
+      old = rows.rows.map((r) => r.storage_path);
+      await client.query("delete from files where request_id = $1 and kind = 'result'", [requestId]);
+      await insertFileRows(client, requestId, made);
+      await client.query('update requests set results_fingerprint = $1 where id = $2', [fp, requestId]);
+    });
+    for (const key of old) await storage.remove(key).catch(() => {});
+    return true;
+  } catch (err) {
+    console.warn('[results] فشل تجديد ملفات الطلب %d: %s', requestId, err.message);
+    for (const f of made) await storage.remove(f.key).catch(() => {});
+    return false;
+  }
+}
+
 app.get('/admin/requests/:id', adminOnly, async (req, res) => {
-  const bundle = await loadRequestBundle(Number(req.params.id));
+  const id = Number(req.params.id);
+  let bundle = await loadRequestBundle(id);
   if (!bundle) return res.status(404).send(views.errorPage({ code: 404, message: 'الطلب مش موجود.' }));
+  // ملفات التسليم لازم تطابق الأسئلة الحالية — لو اتغيّرت بنعيد توليدها هنا
+  if (await refreshResultFiles(id, req.user.id).catch(() => false)) {
+    bundle = await loadRequestBundle(id);
+  }
 
   if (bundle.teacher && !bundle.teacher.subject_name) {
     bundle.teacher.subject_name = await subjectName(bundle.teacher.subject_id);
@@ -1497,9 +1568,13 @@ app.post('/teacher/requests/:id/reference', teacherOnly, uploadReference.single(
 
 app.get('/teacher/requests/:id', teacherOnly, async (req, res) => {
   const id = Number(req.params.id);
-  const bundle = await loadRequestBundle(id);
+  let bundle = await loadRequestBundle(id);
   if (!bundle || bundle.request.teacher_id !== req.user.id) {
     return res.status(404).send(views.errorPage({ code: 404, message: 'الطلب مش موجود.' }));
+  }
+  // نفس السبب: المدرس ما ينزّلش ملفات مبنية من أسئلة قديمة
+  if (await refreshResultFiles(id, req.user.id).catch(() => false)) {
+    bundle = await loadRequestBundle(id);
   }
 
   if (bundle.teacher && !bundle.teacher.subject_name) {

@@ -14,7 +14,7 @@ const {
   Header, Footer, ImageRun, BorderStyle, PageNumber,
   Table, TableRow, TableCell, WidthType, ShadingType, VerticalAlign,
 } = require('docx');
-const { readZip, writeZip } = require('./zipmini');
+const { forceLtrDocx } = require('./docxltr');
 
 const { detectSheetLang, lettersFor, labelsFor } = require('./sheetlang');
 
@@ -64,6 +64,21 @@ const RTL_CHAR = /[\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\u
 const LTR_CHAR = /[A-Za-z\u00C0-\u024F\u1E00-\u1EFF\u0370-\u03FF0-9\u0660-\u0669\u06F0-\u06F9]/;
 const LRM = '\u200E';
 
+/** فواصل محايدة (· | —) لازم تفضل برة الـisolate، وإلا بتطلع في المكان الغلط في سطر عربي. */
+const SEP_CHAR = /[\u00B7\u2022|\u2014\u2013]/;
+
+/** حروف صغيرة/كبيرة Unicode — بتتحول لـsup/sub حقيقي في Word (ارتفاع وحجم متساوي). */
+const SUP_MAP = {
+  '\u2070': '0', '\u00B9': '1', '\u00B2': '2', '\u00B3': '3', '\u2074': '4',
+  '\u2075': '5', '\u2076': '6', '\u2077': '7', '\u2078': '8', '\u2079': '9',
+  '\u207A': '+', '\u207B': '\u2212', '\u207C': '=', '\u207D': '(', '\u207E': ')', '\u207F': 'n',
+};
+const SUB_MAP = {
+  '\u2080': '0', '\u2081': '1', '\u2082': '2', '\u2083': '3', '\u2084': '4',
+  '\u2085': '5', '\u2086': '6', '\u2087': '7', '\u2088': '8', '\u2089': '9',
+  '\u208A': '+', '\u208B': '\u2212', '\u208C': '=', '\u208D': '(', '\u208E': ')',
+};
+
 /** تقسيم النص لمقاطع حسب اتجاه كل حرف (bidi لكل مقطع، مش لكل لغة). */
 function segmentRuns(src) {
   const out = [];
@@ -71,6 +86,7 @@ function segmentRuns(src) {
   let cls = null;
   const push = () => { if (buf) { out.push({ text: buf, rtl: cls === 'rtl' }); buf = ''; } };
   for (const ch of String(src ?? '')) {
+    if (SEP_CHAR.test(ch)) { push(); cls = null; out.push({ text: ch, sep: true }); continue; }
     let c = null;
     if (RTL_CHAR.test(ch)) c = 'rtl';
     else if (LTR_CHAR.test(ch)) c = 'ltr';
@@ -90,16 +106,51 @@ function segmentRuns(src) {
  * الأرقام والإنجليزي والرموز الرياضية بتتكتب LTR جوه فقرة عربية من غير ما تنعكس.
  */
 function mathRuns(text, { size = 24, bold = false, color = '0C2230' } = {}) {
-  const segs = segmentRuns(text);
-  if (!segs.length) return [rtl(' ', { size, color })];
-  return segs.map((seg) => {
-    if (seg.rtl) {
-      return new TextRun({ text: seg.text, bold, size, color, font: FONT, rightToLeft: true });
+  // نفصل الحروف الصغيرة/الكبيرة (x² / ⁻₂) الأول عشان تطلع sup/sub حقيقي في Word
+  const parts = [];
+  let buf = '';
+  const flush = () => { if (buf) { parts.push({ text: buf, vert: null }); buf = ''; } };
+  for (const ch of String(text ?? '')) {
+    const vert = SUP_MAP[ch] ? 'sup' : (SUB_MAP[ch] ? 'sub' : null);
+    if (!vert) { buf += ch; continue; }
+    flush();
+    const mapped = SUP_MAP[ch] || SUB_MAP[ch];
+    const last = parts[parts.length - 1];
+    if (last && last.vert === vert) last.text += mapped;
+    else parts.push({ text: mapped, vert });
+  }
+  flush();
+
+  const runs = [];
+  parts.forEach((part) => {
+    if (part.vert) {
+      runs.push(new TextRun({
+        text: part.text,
+        bold,
+        size: Math.max(12, size - 6),
+        color,
+        font: FONT,
+        superScript: part.vert === 'sup',
+        subScript: part.vert === 'sub',
+        rightToLeft: false,
+      }));
+      return;
     }
-    return new TextRun({
-      text: `\u2066${seg.text}\u2069`, bold, size, color, font: FONT, rightToLeft: false,
+    segmentRuns(part.text).forEach((seg) => {
+      if (seg.sep) {
+        runs.push(new TextRun({ text: seg.text, bold, size, color, font: FONT, rightToLeft: false }));
+        return;
+      }
+      if (seg.rtl) {
+        runs.push(new TextRun({ text: seg.text, bold, size, color, font: FONT, rightToLeft: true }));
+        return;
+      }
+      runs.push(new TextRun({
+        text: `\u2066${seg.text}\u2069`, bold, size, color, font: FONT, rightToLeft: false,
+      }));
     });
   });
+  return runs.length ? runs : [rtl(' ', { size, color })];
 }
 
 function borderParagraph(children, { color, size = 12, align = AlignmentType.RIGHT, side = 'bottom', spacing = 160 } = {}) {
@@ -444,26 +495,6 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
   });
 
   return Packer.toBuffer(doc).then((buf) => (brand && brand.lang === 'en' ? forceLtrDocx(buf) : buf));
-}
-
-/** ورقة إنجليزي: نشيل اتجاه RTL من الـdocx نفسه عشان السطور والأرقام ما تتقلبش. */
-function forceLtrDocx(buffer) {
-  try {
-    const entries = readZip(buffer);
-    const touched = entries.map((e) => {
-      if (!/^word\/(document|styles|header\d*|footer\d*)\.xml$/.test(e.name)) return e;
-      let xml = e.data.toString('utf8');
-      const before = xml;
-      xml = xml.replace(/<w:bidi\s*\/>/g, '').replace(/<w:bidi\s+w:val="(?:1|true|on)"\s*\/>/g, '');
-      xml = xml.replace(/<w:jc w:val="right"\s*\/>/g, '<w:jc w:val="left"/>');
-      xml = xml.replace(/<w:jc w:val="end"\s*\/>/g, '<w:jc w:val="start"/>');
-      if (xml === before) return e;
-      return { name: e.name, method: 8, data: Buffer.from(xml, 'utf8') };
-    });
-    return writeZip(touched);
-  } catch {
-    return buffer;
-  }
 }
 
 /**

@@ -2187,7 +2187,9 @@ function brandPage({ teacher, templates, user, csrf, flash, canEdit, subjectName
           ${teacher.reference_url ? `
             <div class="reference-grid">
               <a class="reference-item" href="${esc(teacher.reference_url)}" target="_blank" rel="noopener">
-                <img src="${esc(teacher.reference_url)}" alt="التصميم المرجعي">
+                ${String(teacher.reference_mime || '').startsWith('image/')
+                  ? `<img src="${esc(teacher.reference_url)}" alt="التصميم المرجعي">`
+                  : '<span class="reference-file">ملف PDF — اضغط للمعاينة</span>'}
                 <span class="reference-name">التصميم المرجعي الحالي</span>
               </a>
             </div>` : '<small class="hint">ارفع صورة امتحان عاجبك تصميمه، وهنراعيها في التسليم.</small>'}
@@ -2210,7 +2212,9 @@ function brandPage({ teacher, templates, user, csrf, flash, canEdit, subjectName
             data-confirm="تحذف اللوغو الحالي؟">حذف اللوغو</button>` : ''}
       </form>
 
-      <form id="brand-reference-form" method="post" action="/teacher/brand/reference" enctype="multipart/form-data"></form>
+      <form id="brand-reference-form" method="post" action="/teacher/brand/reference" enctype="multipart/form-data">
+        <input type="hidden" name="_csrf" value="${esc(csrf)}">
+      </form>
 
       <aside class="request-side">
         <section class="card preview-card">

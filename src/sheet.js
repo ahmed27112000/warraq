@@ -45,9 +45,26 @@ const LINE = 'C9D3DD';
 
 const { mathElement } = require('./mathomml');
 const { postProcess } = require('./docxpost');
+const { forceLtrDocx } = require('./docxltr');
 
 const RTL_CHAR = /[\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/;
 const LTR_CHAR = /[A-Za-z\u00C0-\u024F\u1E00-\u1EFF\u0370-\u03FF0-9\u0660-\u0669\u06F0-\u06F9\u2212\u00b1\u00d7\u00f7\u221a\u222b\u2211\u220f\u221e\u03c0\u2260\u2264\u2265\u2248\u00b2\u00b3\u00b9\u2070-\u209f]/;
+
+// فاصل محايد (· | —) ما ينفعش يقع جوه جزيرة LTR — وإلا بيطلع في المكان الغلط
+const SEP_CHAR = /[\u00B7\u2022|\u2014\u2013]/;
+
+// حروف صغيرة/كبيرة Unicode → sup/sub حقيقي في Word (نفس الحجم والارتفاع)
+const SUP_MAP = {
+  '\u2070': '0', '\u00B9': '1', '\u00B2': '2', '\u00B3': '3', '\u2074': '4',
+  '\u2075': '5', '\u2076': '6', '\u2077': '7', '\u2078': '8', '\u2079': '9',
+  '\u207A': '+', '\u207B': '\u2212', '\u207C': '=', '\u207D': '(', '\u207E': ')', '\u207F': 'n',
+};
+const SUB_MAP = {
+  '\u2080': '0', '\u2081': '1', '\u2082': '2', '\u2083': '3', '\u2084': '4',
+  '\u2085': '5', '\u2086': '6', '\u2087': '7', '\u2088': '8', '\u2089': '9',
+  '\u208A': '+', '\u208B': '\u2212', '\u208C': '=', '\u208D': '(', '\u208E': ')',
+};
+const VERT_CHAR = /[\u2070-\u2079\u00B2\u00B3\u00B9\u207A-\u207F\u2080-\u208E]/;
 
 function segments(src) {
   const out = [];
@@ -55,6 +72,7 @@ function segments(src) {
   let cls = null;
   const push = () => { if (buf) { out.push({ text: buf, rtl: cls === 'rtl' }); buf = ''; } };
   for (const ch of String(src ?? '')) {
+    if (SEP_CHAR.test(ch)) { push(); cls = null; out.push({ text: ch, sep: true }); continue; }
     const c = RTL_CHAR.test(ch) ? 'rtl' : (LTR_CHAR.test(ch) ? 'ltr' : null);
     if (c === null) { buf += ch; continue; }
     if (cls === null) { buf += ch; cls = c; continue; }
@@ -65,12 +83,46 @@ function segments(src) {
   return out;
 }
 
+/** تقسيم النص لمقاطع sup/sub حقيقية + مقاطع اتجاه عادي. */
+function vertParts(text) {
+  const parts = [];
+  let buf = '';
+  const flush = () => { if (buf) { parts.push({ text: buf, vert: null }); buf = ''; } };
+  for (const ch of String(text ?? '')) {
+    const vert = SUP_MAP[ch] ? 'sup' : (SUB_MAP[ch] ? 'sub' : null);
+    if (!vert) { buf += ch; continue; }
+    flush();
+    const mapped = SUP_MAP[ch] || SUB_MAP[ch];
+    const last = parts[parts.length - 1];
+    if (last && last.vert === vert) last.text += mapped;
+    else parts.push({ text: mapped, vert });
+  }
+  flush();
+  return parts;
+}
+
 function runs(text, { size = 26, bold = false, color = INK } = {}) {
-  const segs = segments(text);
-  if (!segs.length) return [new TextRun({ text: ' ', size, font: AR_FONT })];
-  return segs.map((s) => (s.rtl
-    ? new TextRun({ text: s.text, bold, size, color, font: AR_FONT, rightToLeft: true })
-    : new TextRun({ text: `\u2066${s.text}\u2069`, bold, size, color, font: LAT_FONT, rightToLeft: false })));
+  const out = [];
+  vertParts(text).forEach((part) => {
+    if (part.vert) {
+      out.push(new TextRun({
+        text: part.text, bold, size: Math.max(12, size - 7), color, font: LAT_FONT,
+        superScript: part.vert === 'sup', subScript: part.vert === 'sub', rightToLeft: false,
+      }));
+      return;
+    }
+    segments(part.text).forEach((s) => {
+      if (s.sep) {
+        out.push(new TextRun({ text: s.text, bold, size, color, font: LAT_FONT, rightToLeft: false }));
+      } else if (s.rtl) {
+        out.push(new TextRun({ text: s.text, bold, size, color, font: AR_FONT, rightToLeft: true }));
+      } else {
+        out.push(new TextRun({ text: `\u2066${s.text}\u2069`, bold, size, color, font: LAT_FONT, rightToLeft: false }));
+      }
+    });
+  });
+  if (!out.length) return [new TextRun({ text: ' ', size, font: AR_FONT })];
+  return out;
 }
 
 /** أي مقطع فيه رموز رياضية يتحوّل معادلة OMML بدل نص */
@@ -87,23 +139,24 @@ function splitLeadingMath(text) {
 }
 
 function richRuns(text, opts = {}) {
-  const segs = segments(text);
   const out = [];
-  const plain = (t) => new TextRun({ text: `\u2066${t}\u2069`, bold: !!opts.bold, size: opts.size || 26, color: opts.color || INK, font: LAT_FONT, rightToLeft: false });
-  segs.forEach((seg) => {
+  segments(text).forEach((seg) => {
+    if (seg.sep) { out.push(...runs(seg.text, opts)); return; }
     if (seg.rtl) {
       out.push(new TextRun({ text: seg.text, bold: !!opts.bold, size: opts.size || 26, color: opts.color || INK, font: AR_FONT, rightToLeft: true }));
       return;
     }
+    // مقطع فيه حروف صغيرة/كبيرة: sup/sub حقيقي — أدق من معادلة OMML نصها Unicode
+    if (VERT_CHAR.test(seg.text)) { out.push(...runs(seg.text, opts)); return; }
     if (MATH_HINT.test(seg.text)) {
       const [pre, mathText] = splitLeadingMath(seg.text);
-      if (pre) out.push(plain(pre));
+      if (pre) out.push(...runs(pre, opts));
       const el = mathElement(mathText);
       if (el) { out.push(el); return; }
-      out.push(plain(seg.text));
+      out.push(...runs(seg.text, opts));
       return;
     }
-    out.push(new TextRun({ text: `\u2066${seg.text}\u2069`, bold: !!opts.bold, size: opts.size || 26, color: opts.color || INK, font: LAT_FONT, rightToLeft: false }));
+    out.push(...runs(seg.text, opts));
   });
   return out;
 }
@@ -218,10 +271,11 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
   const slogan = brand.slogan || brand.tagline || brand.name || 'اسم المدرس';
   const art = artworkFor(subject);
   const qCount = questions.length;
-  // اتجاه الورقة كلها = لغة المادة (مش لغة كل سؤال)
-  const isRtl = !latinDominant(subject || (request && request.title) || '');
-  // لغة الورقة من محتوى الطلب نفسه (الأسئلة/العنوان) مش من اسم المادة
-  const L = lettersForLang(detectSheetLang({ request, brand, questions }));
+  // لغة الورقة من محتوى الطلب نفسه (الملف المرفوع/الملاحظات/الأسئلة) مش من اسم المادة
+  const lang = detectSheetLang({ request, brand, questions });
+  // اتجاه الورقة كلها = لغتها: إنجليزي = LTR كامل، عربي = RTL كامل
+  const isRtl = lang === 'ar';
+  const L = lettersForLang(lang);
   const AL = isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT;
   const IND = isRtl ? { right: 360 } : { left: 360 };
   const T = isRtl
@@ -476,7 +530,9 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
           bidirectional: isRtl,
           alignment: AL,
           spacing: { before: 60, after: 0 },
-          children: [...richRuns(`${T.answer}: ${ans}`, { size: 24, bold: true, color: GREEN })],
+          children: [...richRuns(`${T.answer}: ${ans}`, {
+            size: String(ans).length > 30 ? 20 : 24, bold: true, color: GREEN,
+          })],
         }));
       }
     }
@@ -504,7 +560,10 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
     }],
   });
 
-  return Packer.toBuffer(doc).then((buf) => postProcess(buf, { mathSize: 28 }));
+  return Packer.toBuffer(doc).then((buf) => {
+    const out = postProcess(buf, { mathSize: 28 });
+    return lang === 'en' ? forceLtrDocx(out) : out;
+  });
 }
 
 module.exports = { buildSheetDoc, latinDominant, lettersFor, lettersForSheet, segments };
