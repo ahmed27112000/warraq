@@ -919,7 +919,7 @@ a.file-chip:hover { border-color: #9fd8d0; background: #f4fbfa; color: var(--ink
 .template-card.is-active { border-color: #0d9488; box-shadow: 0 6px 18px rgba(13,148,136,.14); }
 .template-card input { position: absolute; opacity: 0; pointer-events: none; }
 .template-name { font-weight: 700; font-size: 14px; margin-top: 8px; color: #10313f; }
-.template-desc { font-size: 13px; color: var(--muted); line-height: 1.5; }
+.template-desc { font-size: 13px; color: #657787; line-height: 1.5; }
 .template-grid-admin .template-card { cursor: default; }
 
 .template-thumb {
@@ -1401,4 +1401,9 @@ pre.src-text {
   margin: 10px 0 0; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line);
   background: #f7fbfd; color: var(--ink); font: 400 13.5px/1.9 'IBM Plex Sans Arabic', sans-serif;
   white-space: pre-wrap; word-break: break-word; max-height: 420px; overflow: auto;
+}
+
+/* معاينة الورق أبيض دايمًا — ألوان النص الثانوي جوّاها ثابتة مهما كان الثيم */
+.d.dark .sheet {
+  --muted: #657787; --mut: #657787; --ink: #1b2027; --ink2: #39404a; --h1: #1b2027;
 }
