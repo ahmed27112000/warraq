@@ -1719,6 +1719,7 @@ function newRequestPage({ teacher, types, user, csrf, flash, minPrice, accepting
       <form class="card request-main stack" method="post" action="/teacher/requests" enctype="multipart/form-data"
         id="request-form"
         data-min-price="${esc(minPrice)}"
+        data-draft-key="u${esc(teacher.id)}"
         data-balance="${esc(teacher.credits)}">
         <input type="hidden" name="_csrf" value="${esc(csrf)}">
 

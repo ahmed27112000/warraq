@@ -372,8 +372,22 @@
   /* --------------------------- القائمة الجانبية (ديسكتوب) --------------------------- */
   (function sideToggle() {
     const btn = document.getElementById('wq-side-toggle');
+    const side = document.getElementById('wq-side');
     if (!btn) return;
     const root = document.documentElement;
+
+    // حرس: على أي شاشة أضيق من 900px الزرار والقائمة الجانبية مش بيظهروا خالص،
+    // حتى لو المتصفح حاسب العرض غلط (متصفح جوه تطبيق مثلاً).
+    const guard = () => {
+      const w = Math.min(window.innerWidth || 0, document.documentElement.clientWidth || 0);
+      const narrow = w > 0 && w < 900;
+      btn.style.display = narrow ? 'none' : '';
+      if (side) side.style.display = narrow ? 'none' : '';
+    };
+    guard();
+    window.addEventListener('resize', guard);
+    window.addEventListener('orientationchange', guard);
+
     const sync = () => btn.setAttribute('aria-expanded', root.classList.contains('side-off') ? 'false' : 'true');
     sync();
     btn.addEventListener('click', () => {
@@ -381,5 +395,64 @@
       try { localStorage.setItem('wrq_side', root.classList.contains('side-off') ? '0' : '1'); } catch (e) { /* مش مشكلة */ }
       sync();
     });
+  })();
+
+  /* --------------------------- حفظ مسودة فورم الطلب --------------------------- */
+  (function requestDraft() {
+    const form = document.getElementById('request-form');
+    const BASE = 'wrq_req_draft_';
+
+    // بعد ما الطلب يتبعت بنجاح السيرفر بيرجّعنا لصفحة الطلب بـflash=request_created
+    if (!form) {
+      if (/[?&]flash=request_created\b/.test(location.search)) {
+        try {
+          Object.keys(localStorage).forEach((k) => { if (k.indexOf(BASE) === 0) localStorage.removeItem(k); });
+        } catch (e) { /* مش مشكلة */ }
+      }
+      return;
+    }
+
+    const KEY = BASE + (form.getAttribute('data-draft-key') || 'anon');
+    const fields = () => Array.prototype.slice.call(form.elements).filter((el) =>
+      el.name && el.name !== '_csrf' && el.type !== 'file' && el.type !== 'submit' && !el.disabled);
+
+    const save = () => {
+      const data = {};
+      fields().forEach((el) => {
+        data[el.name] = (el.type === 'checkbox' || el.type === 'radio') ? el.checked : el.value;
+      });
+      try { localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), data })); } catch (e) { /* مش مشكلة */ }
+    };
+
+    const restore = () => {
+      let raw = null;
+      try { raw = localStorage.getItem(KEY); } catch (e) { return; }
+      if (!raw) return;
+      let draft = null;
+      try { draft = JSON.parse(raw); } catch (e) { return; }
+      if (!draft || !draft.data || Date.now() - (draft.at || 0) > 7 * 24 * 60 * 60 * 1000) return;
+      fields().forEach((el) => {
+        if (!(el.name in draft.data)) return;
+        if (el.type === 'checkbox' || el.type === 'radio') el.checked = !!draft.data[el.name];
+        else el.value = draft.data[el.name];
+      });
+      const note = document.createElement('p');
+      note.className = 'hint draft-note';
+      note.textContent = 'رجّعنا اللي كتبته قبل الريفريش. الملفات مش بتتحفظ في المتصفح — لو كنت مختار ملفات، اختارها تاني قبل ما تبعت.';
+      const btn = form.querySelector('button[type="submit"]');
+      if (btn) form.insertBefore(note, btn);
+      form.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+
+    restore();
+
+    let timer = null;
+    const queue = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(save, 250);
+    };
+    form.addEventListener('input', queue);
+    form.addEventListener('change', queue);
+    window.addEventListener('pagehide', save);
   })();
 })();

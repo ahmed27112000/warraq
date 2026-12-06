@@ -359,6 +359,9 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
   border: 1px solid var(--bord); background: var(--card); cursor: pointer; padding: 0;
 }
 .wq .side-toggle svg { width: 15px; height: 15px; stroke: var(--ink2); fill: none; stroke-width: 1.7; stroke-linecap: round; }
+@media (max-width: 899px) {
+  #wq .side-toggle, #wq .wq-side { display: none !important; }
+}
 
 @media (min-width: 900px) {
   #wq.d, #wq.wq {
