@@ -156,6 +156,15 @@ function pdfLabels(isLatin) {
 }
 
 // حرف الاختيار: اللاتيني بيتحط في جزيرة LTR عشان الأقواس ما تتقلبش جوه سطر عربي
+// حدود التكامل في الإجابة بتتكتب زي السؤال بالظبط: «from x = 1 to x = 3» مش «from 1 to 3».
+// تصحيح عرض وقت الرندر بس — بيانات الطلب ما بتتغيرش.
+const LIMITS_RE = /\bfrom\s+(−?-?\d+(?:\s*\/\s*\d+)?)\s+to\s+(−?-?\d+(?:\s*\/\s*\d+)?)/g;
+function limitsMatch(answer, questionText) {
+  const q = String(questionText || '');
+  if (!/from\s+x\s*=/.test(q)) return answer;
+  return String(answer).replace(LIMITS_RE, (m, a, b) => `from x = ${a} to x = ${b}`);
+}
+
 function optHead(L, i) {
   const letter = L[i] || String(i + 1);
   return L === LETTERS_AR
@@ -2498,14 +2507,14 @@ function questionBlock(question, counter, withAnswers, L = LETTERS_AR, T = pdfLa
     const correctIdx = Number(question.correct_index);
     if (options.length >= 2 && Number.isFinite(correctIdx) && options[correctIdx]) {
       // سطر الإجابة يتبع الاختيار المعلّم بـ✓ نفسه
-      answer = `${optHead(letters, correctIdx)}${mathSafe(options[correctIdx])}`;
+      answer = `${optHead(letters, correctIdx)}${mathSafe(limitsMatch(options[correctIdx], question.text))}`;
     } else if (question.answer_kind === 'truefalse') {
       answer = question.model_answer === 'false' ? 'خطأ' : 'صح';
     } else if (question.answer_kind === 'text') {
       const raw = String(question.model_answer || '').trim();
       const m = raw.match(/^([A-Za-z]|[أ-ي])\s*([)\-.])\s*(.+)$/);
       const idx = m ? letterIndex(m[1]) : -1;
-      answer = idx >= 0 ? `${optHead(letters, idx)}${mathSafe(m[3].trim())}` : mathSafe(raw);
+      answer = idx >= 0 ? `${optHead(letters, idx)}${mathSafe(limitsMatch(m[3].trim(), question.text))}` : mathSafe(limitsMatch(raw, question.text));
     }
   }
 
