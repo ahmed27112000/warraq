@@ -171,6 +171,9 @@ const FLASH = {
   password_wrong: ['err', 'كلمة السر الحالية غلط.'],
   password_mismatch: ['err', 'كلمة السر الجديدة وتأكيدها مش متطابقين.'],
   teacher_password_set: ['ok', 'تم تعيين كلمة سر جديدة للمدرس.'],
+  teacher_archived: ['ok', 'تمت أرشفة المدرس — الدخول اتقفل، وكل طلباته وسجل الكريديت وملفاته زي ما هي.'],
+  teacher_restored: ['ok', 'تم استرجاع المدرس — يقدر يدخل ويستقبل طلبات تاني.'],
+  account_archived: ['err', 'الحساب ده مؤرشف. كلّم إدارة المنصة لو محتاج ترجعه.'],
   progress_saved: ['ok', 'تم تحديث تقدّم الشغل على الطلب.'],
   question_added: ['ok', 'تمت إضافة السؤال.'],
   question_deleted: ['ok', 'تم حذف السؤال.'],
@@ -689,7 +692,7 @@ function adminDashboard({ requests, itemsByRequest = {}, stats, teachers, user, 
 
 /* ------------------------------ admin: teachers --------------------------- */
 
-function adminTeachers({ teachers, subjects, user, csrf, flash }) {
+function adminTeachers({ teachers, subjects, show = 'active', archivedCount = 0, user, csrf, flash }) {
   const rows = teachers.map((t) => `
     <tr>
       <td>
@@ -699,9 +702,12 @@ function adminTeachers({ teachers, subjects, user, csrf, flash }) {
       <td class="cell-id">${esc(t.username)}</td>
       <td class="cell-cost"><strong>${num(t.credits)}</strong><span>كريديت</span></td>
       <td>${num(t.active_requests)}</td>
-      <td>${t.is_active ? '<span class="badge badge-delivered"><i></i>نشط</span>' : '<span class="badge badge-rejected"><i></i>موقوف</span>'}</td>
+      <td>${t.archived_at ? '<span class="badge badge-rejected"><i></i>مؤرشف</span>' : t.is_active ? '<span class="badge badge-delivered"><i></i>نشط</span>' : '<span class="badge badge-rejected"><i></i>موقوف</span>'}</td>
       <td class="cell-actions">
         <a class="btn btn-ghost btn-sm" href="/admin/teachers/${t.id}">تفاصيل وشحن</a>
+        ${t.archived_at
+          ? `<form method="post" action="/admin/teachers/${t.id}/restore"><input type="hidden" name="_csrf" value="${esc(csrf)}"><button class="btn btn-primary btn-sm" type="submit">استرجاع</button></form>`
+          : `<form method="post" action="/admin/teachers/${t.id}/archive"><input type="hidden" name="_csrf" value="${esc(csrf)}"><button class="btn btn-ghost btn-sm" type="submit" data-confirm="تأرشف المدرس ده؟ حسابه هيتقفل ومش هيقدر يدخل، لكن طلباته وسجل الكريديت وملفاته بتفضل زي ما هي.">أرشفة</button></form>`}
       </td>
     </tr>`).join('');
 
@@ -718,10 +724,14 @@ function adminTeachers({ teachers, subjects, user, csrf, flash }) {
 
     <section class="card">
       <div class="card-head"><h2>حسابات المدرسين</h2></div>
+      <div class="tabs">
+        <a class="tab${show === 'archived' ? '' : ' is-active'}" href="/admin/teachers">النشطون</a>
+        <a class="tab${show === 'archived' ? ' is-active' : ''}" href="/admin/teachers?show=archived">المؤرشفون${archivedCount ? ` <b>${num(archivedCount)}</b>` : ''}</a>
+      </div>
       <div class="table-wrap">
         <table class="table">
           <thead><tr><th>المدرس</th><th>اسم الدخول</th><th>الرصيد</th><th>طلبات نشطة</th><th>الحالة</th><th></th></tr></thead>
-          <tbody>${rows || '<tr><td colspan="6" class="empty">مفيش مدرسين بعد.</td></tr>'}</tbody>
+          <tbody>${rows || `<tr><td colspan="6" class="empty">${show === 'archived' ? 'مفيش مدرسين مؤرشفين.' : 'مفيش مدرسين بعد.'}</td></tr>`}</tbody>
         </table>
       </div>
     </section>
@@ -795,13 +805,22 @@ function adminTeacher({ teacher, requests, itemsByRequest = {}, ledger, user, cs
           ${teacher.is_active ? 'إيقاف استقبال الطلبات منه' : 'تشغيل استقبال الطلبات منه'}
         </button>
       </form>
+      ${teacher.archived_at
+        ? `<form method="post" action="/admin/teachers/${teacher.id}/restore">
+             <input type="hidden" name="_csrf" value="${esc(csrf)}">
+             <button class="btn btn-primary" type="submit">استرجاع الحساب من الأرشيف</button>
+           </form>`
+        : `<form method="post" action="/admin/teachers/${teacher.id}/archive">
+             <input type="hidden" name="_csrf" value="${esc(csrf)}">
+             <button class="btn btn-ghost" type="submit" data-confirm="تأرشف المدرس ده؟ حسابه هيتقفل ومش هيقدر يدخل، لكن طلباته وسجل الكريديت وملفاته بتفضل زي ما هي.">أرشفة الحساب</button>
+           </form>`}
     </section>
 
     <div class="two-col">
       <section class="card credit-hero">
         <span class="credit-label">الرصيد الحالي</span>
         <div class="credit-number">${num(teacher.credits)}<span>كريديت</span></div>
-        <p class="credit-note">${teacher.is_active ? 'الحساب نشط' : 'الحساب موقوف — مش هيقدر يبعت طلبات'}</p>
+        <p class="credit-note">${teacher.archived_at ? 'الحساب مؤرشف — الدخول مقفول، والطلبات والسجل محفوظين' : teacher.is_active ? 'الحساب نشط' : 'الحساب موقوف — مش هيقدر يبعت طلبات'}</p>
       </section>
 
       <section class="card" id="credit">

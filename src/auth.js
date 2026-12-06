@@ -95,12 +95,14 @@ async function loadSession(req) {
   const token = parseCookies(req)[SESSION_COOKIE];
   if (!token) return null;
   const row = await one(
-    `select s.token_hash, s.csrf, s.expires_at, u.id, u.role, u.name, u.username, u.credits, u.is_active
+    `select s.token_hash, s.csrf, s.expires_at, u.id, u.role, u.name, u.username, u.credits, u.is_active, u.archived_at
        from sessions s join users u on u.id = s.user_id
       where s.token_hash = $1 and s.expires_at > now()`,
     [sha256(token)]
   );
   if (!row) return null;
+  // الحساب المؤرشف بيتقفل خالص — الجلسات القديمة بتبطل.
+  if (row.archived_at) return null;
   // الحساب الموقوف بيفضل داخل يشوف طلباته القديمة، بس ممنوع يبعت طلبات جديدة.
   return {
     csrf: row.csrf,

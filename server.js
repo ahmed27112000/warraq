@@ -215,6 +215,8 @@ app.post('/login', async (req, res) => {
     ? await db.one('select * from users where lower(username) = lower($1)', [username])
     : null;
 
+  if (row && row.archived_at) return res.redirect('/login?flash=account_archived');
+
   if (!row || !auth.verifyPassword(password, row.password_hash)) {
     auth.recordFailedLogin(key);
     return res.redirect('/login?flash=login_failed');
@@ -725,19 +727,23 @@ app.post('/admin/requests/:id/stop/reject', adminOnly, auth.requireCsrf, async (
 
 /* --------------------------- admin: teachers ------------------------------ */
 
-async function teacherList() {
+async function teacherList(show = 'active') {
+  const where = show === 'archived' ? 'u.archived_at is not null' : 'u.archived_at is null';
   return db.q(
     `select u.*, s.name as subject_name,
             (select count(*)::int from requests r where r.teacher_id = u.id and r.status in ('pending','in_progress')) as active_requests
        from users u left join subjects s on s.id = u.subject_id
-      where u.role = 'teacher'
+      where u.role = 'teacher' and ${where}
       order by u.created_at desc`
   );
 }
 
 app.get('/admin/teachers', adminOnly, async (req, res) => {
+  const show = req.query.show === 'archived' ? 'archived' : 'active';
   res.send(views.adminTeachers({
-    teachers: await teacherList(),
+    teachers: await teacherList(show),
+    show,
+    archivedCount: (await db.one(`select count(*)::int as c from users where role = 'teacher' and archived_at is not null`)).c,
     subjects: await db.q('select * from subjects order by name'),
     user: req.user,
     csrf: req.session.csrf,
@@ -777,6 +783,27 @@ app.post('/admin/teachers', adminOnly, auth.requireCsrf, async (req, res) => {
   });
 
   res.redirect(`/admin/teachers/${created}?flash=teacher_created`);
+});
+
+app.post('/admin/teachers/:id/archive', adminOnly, auth.requireCsrf, async (req, res) => {
+  const id = Number(req.params.id);
+  const teacher = await db.one(`select id, archived_at from users where id = $1 and role = 'teacher'`, [id]);
+  if (!teacher) return res.redirect('/admin/teachers?flash=not_found');
+  if (!teacher.archived_at) {
+    await db.q(`update users set archived_at = now(), is_active = false where id = $1`, [id]);
+    await db.q(`delete from sessions where user_id = $1`, [id]);
+  }
+  res.redirect(`/admin/teachers?flash=teacher_archived`);
+});
+
+app.post('/admin/teachers/:id/restore', adminOnly, auth.requireCsrf, async (req, res) => {
+  const id = Number(req.params.id);
+  const teacher = await db.one(`select id, archived_at from users where id = $1 and role = 'teacher'`, [id]);
+  if (!teacher) return res.redirect('/admin/teachers?flash=not_found');
+  if (teacher.archived_at) {
+    await db.q(`update users set archived_at = null, is_active = true where id = $1`, [id]);
+  }
+  res.redirect(`/admin/teachers/${id}?flash=teacher_restored`);
 });
 
 app.get('/admin/teachers/:id', adminOnly, async (req, res) => {
