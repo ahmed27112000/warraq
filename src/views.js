@@ -67,6 +67,19 @@ function esc(value) {
  */
 const MATH_TOKEN = /[0-9\u0660-\u0669A-Za-z+\-\u2212\u00d7\u00f7\u00b1=<>\u2264\u2265/\\^()\u221a\u03c0\u221e\u2248\u2260\u00b2\u00b3\u00b9\u2190-\u2193\u21d0-\u21d3\u2194\u222b\u222c\u222d\u2211\u220f\u2220\u2032\u2033\u00b0\u2261\u2243\u00bd\u00bc\u00be\u2070-\u209f]/;
 
+let MATH_LANG = 'ar';
+const SUP_CH = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9', '⁺': '+', '⁻': '−' };
+const SUB_CH = { '₀': '0', '₁': '1', '₂': '2', '₃': '3', '₄': '4', '₅': '5', '₆': '6', '₇': '7', '₈': '8', '₉': '9', '₊': '+', '₋': '−' };
+// الأس والحدود السفلية عناصر sup/sub حقيقية (مش حروف Unicode) زي الوورد بالظبط
+function mathScripts(html) {
+  const wrap = (map, tag) => (m) => `<${tag}>${toDigits([...m].map((c) => map[c]).join(''), MATH_LANG)}</${tag}>`;
+  return html
+    .replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+/g, wrap(SUP_CH, 'sup'))
+    .replace(/[₀₁₂₃₄₅₆₇₈₉₊₋]+/g, wrap(SUB_CH, 'sub'))
+    .replace(/\^(\{[^}]*\}|\([^)]*\)|[\w+−-]+)/g, (m, g) => `<sup>${toDigits(g.replace(/^[{(]|[})]$/g, ''), MATH_LANG)}</sup>`)
+    .replace(/_(\{[^}]*\}|\([^)]*\)|[\w+−-]+)/g, (m, g) => `<sub>${toDigits(g.replace(/^[{(]|[})]$/g, ''), MATH_LANG)}</sub>`);
+}
+
 function mathSafe(value) {
   const text = String(value ?? '');
   if (!text) return '';
@@ -81,7 +94,7 @@ function mathSafe(value) {
     const trailing = /\s+$/.test(content);
     content = content.replace(/\s+$/, '');
     // المسافات جوه التعبير بتبقى غير قابلة للكسر عشان ما تتشالش في تصوير الـcanvas
-    if (content) out += `<span class="math" dir="ltr">${esc(content).replace(/ /g, '\u00a0')}</span>`;
+    if (content) out += `<span class="math" dir="ltr">${mathScripts(esc(content)).replace(/ /g, '\u00a0')}</span>`;
     if (trailing) out += ' ';
     buffer = [];
   };
@@ -2513,6 +2526,7 @@ function printPage({ req, brand, questions, withAnswers, template, isAdmin, user
   const L = lettersFor(lang);
   const T = labelsFor(lang);
   // أرقام الورقة بلغتها (عربي ٠-٩ / إنجليزي 0-9) في كل نص بيتعرض
+  MATH_LANG = lang;
   const dg = (v) => toDigits(v, lang);
   questions = questions.map((q) => ({
     ...q,
@@ -2540,6 +2554,7 @@ function printPage({ req, brand, questions, withAnswers, template, isAdmin, user
       </div>
     </section>
 
+    <style>.math sup,.math sub{font-size:.7em;line-height:0}</style>
     <div class="pdf-stack" id="pdf-stack"></div>
     <div id="pdf-source" hidden>${blocks}</div>
     <div id="pdf-end" hidden>${endBlock(withAnswers, T)}</div>
