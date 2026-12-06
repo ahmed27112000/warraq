@@ -507,7 +507,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
     children.push(new Paragraph({
       bidirectional: true,
       alignment: AlignmentType.RIGHT,
-      spacing: { after: 40, line: 340 },
+      spacing: { after: 60, line: 340 },
       children: [
         new TextRun({
           text: ` ${index + 1} `, bold: true, size: 22, color: 'FFFFFF',
@@ -639,7 +639,8 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
   brand = head; // الـlayouts القديمة بتبني من brand مباشرة
 
   if (safeTemplate === 'sheet') {
-    return buildSheetDoc({ request, brand: head, questions, withAnswers });
+    const buf = await buildSheetDoc({ request, brand: head, questions, withAnswers });
+    return head.lang === 'en' ? forceLtrDocx(buf) : buf;
   }
 
   if (safeTemplate === 'cards') {
@@ -697,7 +698,7 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
       body.push(new Paragraph({
         bidirectional: true,
         alignment: AlignmentType.RIGHT,
-        spacing: { after: 40, line: 340 },
+        spacing: { before: 80, after: 180, line: 360 },
         keepNext: true,
         children: [
           // رقم السؤال في دايرة/بادج بنفسجي زي التصميم
@@ -731,7 +732,7 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
                 children: [new Paragraph({
                   bidirectional: true,
                   alignment: brand.lang === 'en' ? AlignmentType.LEFT : AlignmentType.RIGHT,
-                  spacing: { before: 0, after: 0, line: 320 },
+                  spacing: { before: 0, after: 0, line: 400 },
                   children: [
                     rtl(`${(brand.letters || OPTION_LETTERS)[i] || i + 1}) `, {
                       size: 22, bold: isCorrect, color: isCorrect ? color : '0C2230',
@@ -753,7 +754,7 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
           body.push(new Paragraph({
             bidirectional: true,
             alignment: AlignmentType.RIGHT,
-            spacing: { after: 100 },
+            spacing: { after: 200 },
             indent: { right: 360 },
             children: [
               rtl(lb(brand).answer + ': ', { size: 24, bold: true, color }),

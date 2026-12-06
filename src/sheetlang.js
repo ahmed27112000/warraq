@@ -32,11 +32,6 @@ function detectSheetLang({ request = {}, questions = [], brand = {} } = {}) {
   const fromSource = request.source_lang === 'en' || request.source_lang === 'ar' ? request.source_lang : null;
   if (fromSource) return fromSource;
 
-  // عنوان الطلب هو إعلان المدرس بلغة الورقة: عنوان عربي = ورقة عربي حتى لو
-  // الأسئلة مكتوبة برموز لاتينية (رياضة)، والعكس.
-  const titleScript = scriptCounts(request.title || '');
-  if (titleScript.ar || titleScript.lat) return titleScript.ar >= titleScript.lat ? 'ar' : 'en';
-
   const content = [
     request.source_text || '',
     request.ready_text || '',

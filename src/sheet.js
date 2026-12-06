@@ -520,7 +520,7 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
             children: [new Paragraph({
               bidirectional: isRtl,
               alignment: AL,
-              spacing: { before: 0, after: 80, line: 360 },
+              spacing: { before: 60, after: 200, line: 380 },
               keepNext: true,
               children: [...richRuns(q.text || '', { size: 28, bold: true, color: INK })],
             })],
@@ -565,7 +565,7 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
               children: [new Paragraph({
                 bidirectional: isRtl,
                 alignment: AL,
-                spacing: { before: 0, after: 0, line: 320 },
+                spacing: { before: 0, after: 0, line: 400 },
                 children: [
                   ...runs(`${marked ? '✓ ' : ''}${head}${opt}`, {
                     size: 28, bold: marked, color: marked ? GREEN : INK,
