@@ -259,7 +259,13 @@
           return;
         }
         let choice = null;
+        let settled = false;
+        const guard = window.setTimeout(() => {
+          if (!settled) showHintBar();
+        }, 2500);
         try { choice = await ev.userChoice; } catch (e) { choice = null; }
+        settled = true;
+        window.clearTimeout(guard);
         if (choice && choice.outcome === 'accepted') {
           write(KEY_DONE, '1');
           remove();
