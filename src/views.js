@@ -703,7 +703,7 @@ function adminTeacher({ teacher, requests, itemsByRequest = {}, ledger, user, cs
 
 /* ------------------------------- admin: ledger ---------------------------- */
 
-function adminLedger({ rows, totals, user, csrf, flash }) {
+function adminLedger({ rows, totals, teachers = [], filters = {}, user, csrf, flash }) {
   const tableRows = rows.map((l) => `
     <tr>
       <td>
@@ -734,6 +734,27 @@ function adminLedger({ rows, totals, user, csrf, flash }) {
 
     <section class="card">
       <div class="card-head"><h2>الحركات</h2><span class="muted small">${num(rows.length)} حركة</span></div>
+      <form method="get" action="/admin/ledger" class="filter-row">
+        <label class="field">
+          <span>المدرس</span>
+          <select name="teacher">
+            <option value="">كل المدرسين</option>
+            ${teachers.map((s) => `<option value="${s.id}" ${String(filters.teacher || '') === String(s.id) ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
+          </select>
+        </label>
+        <label class="field">
+          <span>من تاريخ</span>
+          <input name="from" type="date" value="${esc(filters.from || '')}">
+        </label>
+        <label class="field">
+          <span>إلى تاريخ</span>
+          <input name="to" type="date" value="${esc(filters.to || '')}">
+        </label>
+        <div class="filter-actions">
+          <button class="btn btn-primary" type="submit">اعرض</button>
+          ${(filters.teacher || filters.from || filters.to) ? '<a class="btn btn-ghost" href="/admin/ledger">امسح الفلتر</a>' : ''}
+        </div>
+      </form>
       <div class="table-wrap">
         <table class="table">
           <thead><tr><th>المدرس</th><th>الحركة</th><th>الرصيد بعدها</th><th>السبب</th><th>ملاحظة</th><th>بواسطة</th><th>التاريخ</th></tr></thead>
@@ -1880,18 +1901,30 @@ function brandPage({ teacher, templates, user, csrf, flash, canEdit, subjectName
 
 function adminTemplates({ templates, subjects, selectedSubject, user, csrf, flash, allowSelf }) {
   const rows = templates.map((t) => `
-    <form class="type-row-form" method="post" action="/admin/templates/${t.id}">
+    <form class="type-row-form template-row" method="post" action="/admin/templates/${t.id}">
       <input type="hidden" name="_csrf" value="${esc(csrf)}">
-      <input name="name" value="${esc(t.name)}" required maxlength="60">
-      <select name="subject_id">
-        <option value="">كل المواد</option>
-        ${subjects.map((s) => `<option value="${s.id}" ${t.subject_id === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
-      </select>
-      <input name="description" value="${esc(t.description || '')}" maxlength="120" placeholder="وصف قصير">
-      <span class="type-state">${esc(t.key)}</span>
-      <div class="type-actions">
-        <button class="btn btn-ghost btn-sm" type="submit">حفظ</button>
-        <button class="btn btn-ghost btn-sm" type="submit" formaction="/admin/templates/${t.id}/delete"
+      <label class="qt-field">
+        <span>اسم القالب</span>
+        <input name="name" value="${esc(t.name)}" required maxlength="60" placeholder="مثال: قالب المراجعة">
+      </label>
+      <label class="qt-field">
+        <span>متاح لمادة</span>
+        <select name="subject_id">
+          <option value="">كل المواد</option>
+          ${subjects.map((s) => `<option value="${s.id}" ${Number(t.subject_id) === Number(s.id) ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
+        </select>
+      </label>
+      <label class="qt-field">
+        <span>وصف قصير</span>
+        <input name="description" value="${esc(t.description || '')}" maxlength="120" placeholder="مثال: هيدر غامق وفوتر رمادي">
+      </label>
+      <div class="qt-field">
+        <span>أساس التخطيط</span>
+        <span class="qt-badge">${esc(LAYOUTS[t.key] || t.key)}</span>
+      </div>
+      <div class="qt-actions">
+        <button class="btn btn-ghost btn-sm" type="submit">حفظ التعديل</button>
+        <button class="btn btn-ghost btn-sm btn-delete" type="submit" formaction="/admin/templates/${t.id}/delete"
           data-confirm="حذف القالب ده؟">حذف</button>
       </div>
     </form>`).join('');

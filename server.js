@@ -724,13 +724,25 @@ app.post('/admin/teachers/:id/branding', adminOnly, auth.requireCsrf, async (req
 /* ---------------------------- admin: ledger ------------------------------- */
 
 app.get('/admin/ledger', adminOnly, async (req, res) => {
+  const teacher = Number(req.query.teacher) || null;
+  const from = String(req.query.from || '').trim();
+  const to = String(req.query.to || '').trim();
+
+  const where = [];
+  const params = [];
+  if (teacher) { params.push(teacher); where.push(`l.teacher_id = $${params.length}`); }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(from)) { params.push(from); where.push(`l.created_at >= $${params.length}::date`); }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(to)) { params.push(to); where.push(`l.created_at < ($${params.length}::date + interval '1 day')`); }
+
   const rows = await db.q(
     `select l.*, u.name as teacher_name, u.username as teacher_username, a.name as admin_name
        from credit_ledger l
        join users u on u.id = l.teacher_id
        left join users a on a.id = l.admin_id
+      ${where.length ? 'where ' + where.join(' and ') : ''}
       order by l.created_at desc, l.id desc
-      limit 300`
+      limit 300`,
+    params
   );
   const sums = await db.one(
     `select
@@ -742,6 +754,8 @@ app.get('/admin/ledger', adminOnly, async (req, res) => {
 
   res.send(views.adminLedger({
     rows,
+    teachers: await db.q("select id, name from users where role = 'teacher' order by name"),
+    filters: { teacher, from, to },
     totals: { charged: sums.charged, consumed: sums.consumed, pool: sums.pool },
     user: req.user,
     csrf: req.session.csrf,

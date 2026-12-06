@@ -1360,3 +1360,14 @@ html, body { max-width: 100%; overflow-x: hidden; }
 .file-native { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .file-drop:focus-within { border-color: var(--teal); }
 .field-inline { flex: 1 1 220px; }
+
+/* --------------------------- فلاتر وصفوف القوالب --------------------------- */
+.filter-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; margin: 12px 0 4px; }
+.filter-row .field { flex: 1 1 160px; }
+.filter-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.template-row { display: grid; grid-template-columns: repeat(4, minmax(140px, 1fr)); gap: 10px; }
+.template-row .qt-actions { grid-column: 1 / -1; }
+@media (max-width: 860px) {
+  .template-row { grid-template-columns: 1fr; }
+  .filter-row .field { flex: 1 1 100%; }
+}
