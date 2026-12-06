@@ -175,7 +175,7 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
 .wq .hint { font: 400 9.5px/1.55 'IBM Plex Sans Arabic', sans-serif; color: var(--mut); }
 .wq .muted { color: var(--mut); }
 .wq .btn-primary { background: var(--acc); color: #fff; border: 0; border-radius: 12px; min-height: 46px; font: 700 12px/1 'IBM Plex Sans Arabic', sans-serif; box-shadow: 0 10px 18px -14px rgba(30,35,45,.6); }
-.d.dark .wq .btn-primary { color: #12171d; }
+.d.dark .btn-primary { color: #12171d; }
 .wq .btn-ghost { background: var(--card); color: var(--acc); border: 1px solid var(--acc); border-radius: 12px; }
 .wq .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 @media (max-width: 520px) { .wq .grid-2 { grid-template-columns: 1fr; } }
@@ -296,7 +296,7 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
   display: inline-flex; align-items: center; gap: 6px; font: 700 10.5px/1 'IBM Plex Sans Arabic', sans-serif;
   color: #fff; background: var(--acc); border-radius: 999px; padding: 10px 14px; text-decoration: none;
 }
-.d.dark .wq .quick-filter { color: #12171d; }
+.d.dark .quick-filter { color: #12171d; }
 .wq .quick-filter b { background: rgba(255,255,255,.22); border-radius: 999px; padding: 2px 6px; font-size: 9.5px; }
 .wq .head-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; width: 100%; }
 
@@ -403,16 +403,16 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
 .wq .inline-form-row { display: flex; gap: 8px; align-items: stretch; }
 
 /* ---- تباين الدارك مود: عناصر كانت بألوان فاتحة ثابتة ---- */
-.d.dark .wq .kpi .delta { color: #84c3a2; }
-.d.dark .wq .kpi .delta.warn { color: #d9b26d; }
-.d.dark .wq .chip.chip-w { color: #f2d493; background: #332b18; border-color: #4a3f22; }
-.d.dark .wq .chip.chip-n { color: #95d5b2; background: #1c2b23; border-color: #2c4438; }
-.d.dark .wq .chip.chip-d { color: #dcd4c1; background: #2a2620; border-color: #3a352c; }
-.d.dark .wq .timeline, .d.dark .wq .timeline li, .d.dark .wq .timeline time,
-.d.dark .wq .timeline .tl-when { color: var(--ink2); }
-.d.dark .wq input::placeholder, .d.dark .wq textarea::placeholder { color: #a9a396; }
-.d.dark .wq .btn[disabled], .d.dark .wq button[disabled] { color: #cfc9bd; }
-.d.dark .wq .hint, .d.dark .wq .muted, .d.dark .wq .sub { color: var(--mut); }
+.d.dark .kpi .delta { color: #84c3a2; }
+.d.dark .kpi .delta.warn { color: #d9b26d; }
+.d.dark .chip.chip-w { color: #f2d493; background: #332b18; border-color: #4a3f22; }
+.d.dark .chip.chip-n { color: #95d5b2; background: #1c2b23; border-color: #2c4438; }
+.d.dark .chip.chip-d { color: #dcd4c1; background: #2a2620; border-color: #3a352c; }
+.d.dark .timeline, .d.dark .timeline li, .d.dark .timeline time,
+.d.dark .timeline .tl-when { color: var(--ink2); }
+.d.dark input::placeholder, .d.dark textarea::placeholder { color: #a9a396; }
+.d.dark .btn[disabled], .d.dark button[disabled] { color: #cfc9bd; }
+.d.dark .hint, .d.dark .muted, .d.dark .sub { color: var(--mut); }
 
 
 /* ---- لفة تباين: نصوص ثانوية أوضح (كل الباليتات الفاتحة) + إصلاحات الدارك مود ---- */
@@ -424,23 +424,23 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
 .d { --acc: #7c6944; }
 
 /* الدارك مود: عناصر كانت بخلفيات فاتحة ثابتة */
-.d.dark .wq .btn-ghost, .d.dark .wq a.btn-ghost {
+.d.dark .btn-ghost, .d.dark a.btn-ghost {
   color: var(--acc); background: var(--card); border: 1px solid var(--acc);
 }
-.d.dark .wq .btn-ghost:hover, .d.dark .wq a.btn-ghost:hover {
+.d.dark .btn-ghost:hover, .d.dark a.btn-ghost:hover {
   color: var(--ink); background: var(--chip); border-color: var(--acc);
 }
-.d.dark .wq .btn-danger, .d.dark .wq button.btn-danger { color: #fff; background: #b91c1c; }
-.d.dark .wq .btn-danger:hover { color: #fff; background: #a51818; }
-.d.dark .wq a.quick-filter, .d.dark .wq .quick-filter { color: #14181f; }
-.d.dark .wq .quick-filter b { background: rgba(0,0,0,.16); color: #14181f; }
-.d.dark .wq .table thead th { color: var(--ink2); background: var(--chip); }
-.d.dark .wq .spec-grid > div, .d.dark .wq .note-box,
-.d.dark .wq .example-box, .d.dark .wq .progress-type { background: var(--chip); border-color: var(--bord); color: var(--ink2); }
+.d.dark .btn-danger, .d.dark button.btn-danger { color: #fff; background: #b91c1c; }
+.d.dark .btn-danger:hover { color: #fff; background: #a51818; }
+.d.dark a.quick-filter, .d.dark .quick-filter { color: #14181f; }
+.d.dark .quick-filter b { background: rgba(0,0,0,.16); color: #14181f; }
+.d.dark .table thead th { color: var(--ink2); background: var(--chip); }
+.d.dark .spec-grid > div, .d.dark .note-box,
+.d.dark .example-box, .d.dark .progress-type { background: var(--chip); border-color: var(--bord); color: var(--ink2); }
 /* الدارك مود: عناصر «طريقة الطلب» الجديدة */
-.d.dark .wq .src-card { background: var(--card); border-color: var(--bord); }
-.d.dark .wq .src-card strong { color: var(--ink); }
-.d.dark .wq .src-card small { color: var(--mut); }
-.d.dark .wq .src-card:has(input:checked) { background: var(--chip); border-color: var(--acc); box-shadow: none; }
-.d.dark .wq pre.src-text { background: var(--chip); border-color: var(--bord); color: var(--ink); }
-.d.dark .wq .hint-strong { color: var(--ink2); }
+.d.dark .src-card { background: var(--card); border-color: var(--bord); }
+.d.dark .src-card strong { color: var(--ink); }
+.d.dark .src-card small { color: var(--mut); }
+.d.dark .src-card:has(input:checked) { background: var(--chip); border-color: var(--acc); box-shadow: none; }
+.d.dark pre.src-text { background: var(--chip); border-color: var(--bord); color: var(--ink); }
+.d.dark .hint-strong { color: var(--ink2); }
