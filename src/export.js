@@ -683,6 +683,9 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
     group.items.push(question);
   });
 
+  // توزيع المسافات: الورق القصير بس بياخد مسافة زيادة عشان المحتوى ينزل لحد الفوتر
+  const spread = questions.length <= 8 ? Math.round(Math.min(380, 2200 / Math.max(1, questions.length))) : 0;
+
   let counter = 0;
   groups.forEach((group) => {
     body.push(new Paragraph({
@@ -698,7 +701,7 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
       body.push(new Paragraph({
         bidirectional: true,
         alignment: AlignmentType.RIGHT,
-        spacing: { before: 80, after: 180, line: 360 },
+        spacing: { before: 80, after: 180 + spread, line: 360 },
         keepNext: true,
         children: [
           // رقم السؤال في دايرة/بادج بنفسجي زي التصميم

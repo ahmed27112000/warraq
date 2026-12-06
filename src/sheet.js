@@ -451,6 +451,8 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
 
   // ── الجسم ───────────────────────────────────────────────────────────
   const body = [];
+  // توزيع المسافات للورق القصير: المحتوى ينزل لحد الفوتر بدل ما يتراكم فوق
+  const spread = qCount <= 8 ? Math.round(Math.min(380, 2200 / Math.max(1, qCount))) : 0;
 
   body.push(new Paragraph({
     bidirectional: isRtl,
@@ -520,7 +522,7 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
             children: [new Paragraph({
               bidirectional: isRtl,
               alignment: AL,
-              spacing: { before: 60, after: 200, line: 380 },
+              spacing: { before: 60, after: 200 + spread, line: 380 },
               keepNext: true,
               children: [...richRuns(q.text || '', { size: 28, bold: true, color: INK })],
             })],
