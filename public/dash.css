@@ -305,3 +305,7 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
 .wq .stat-value { font: 600 22px/1.1 'Inter', 'IBM Plex Sans Arabic', sans-serif; color: var(--ink); letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
 .wq .stat-label { font: 500 9.5px/1.4 'IBM Plex Sans Arabic', sans-serif; color: var(--mut); }
 .wq .stat-hint { font: 400 9px/1.45 'IBM Plex Sans Arabic', sans-serif; color: var(--mut); }
+
+/* نص عربي دقيق: خط Cairo للأسماء عشان الحروف الصغيرة تترندر صح */
+.wq .subject-row-name, .wq .subject-row-count, .wq .subject-row-go, .wq .subject-badge { font-family: 'Cairo', 'IBM Plex Sans Arabic', sans-serif; }
+.wq .subject-row-name { font-size: 12.5px; font-weight: 700; }
