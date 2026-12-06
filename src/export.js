@@ -27,7 +27,8 @@ function optionLetters(text) {
 }
 const FONT = 'Arial';
 
-const LAYOUTS = ['cards', 'classic', 'modern', 'minimal'];
+const LAYOUTS = ['sheet', 'cards', 'classic', 'modern', 'minimal'];
+const { buildSheetDoc } = require('./sheet');
 
 function cleanColor(value) {
   const hex = String(value || '').replace('#', '').trim();
@@ -442,10 +443,14 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
 /**
  * @returns {Promise<Buffer>}
  */
-async function buildExamDocx({ request, brand = {}, questions = [], withAnswers = false, template = 'classic' }) {
+async function buildExamDocx({ request, brand = {}, questions = [], withAnswers = false, template = 'sheet' }) {
   const color = cleanColor(brand.color);
-  const safeTemplate = LAYOUTS.includes(template) ? template : 'cards';
+  const safeTemplate = LAYOUTS.includes(template) ? template : 'sheet';
   const head = { ...brand, duration: request && request.duration_min, marks: request && request.total_marks };
+
+  if (safeTemplate === 'sheet') {
+    return buildSheetDoc({ request, brand: head, questions, withAnswers });
+  }
 
   if (safeTemplate === 'cards') {
     return buildCardsDoc({ request, brand: head, questions, withAnswers });
