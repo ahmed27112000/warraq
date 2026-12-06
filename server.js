@@ -323,6 +323,10 @@ app.get('/admin/requests/:id', adminOnly, async (req, res) => {
   const bundle = await loadRequestBundle(Number(req.params.id));
   if (!bundle) return res.status(404).send(views.errorPage({ code: 404, message: 'الطلب مش موجود.' }));
 
+  if (bundle.teacher && !bundle.teacher.subject_name) {
+    bundle.teacher.subject_name = await subjectName(bundle.teacher.subject_id);
+  }
+
   res.send(views.requestPage({
     req: bundle.request,
     items: bundle.items,
@@ -1167,6 +1171,10 @@ app.get('/teacher/requests/:id', teacherOnly, async (req, res) => {
   const bundle = await loadRequestBundle(id);
   if (!bundle || bundle.request.teacher_id !== req.user.id) {
     return res.status(404).send(views.errorPage({ code: 404, message: 'الطلب مش موجود.' }));
+  }
+
+  if (bundle.teacher && !bundle.teacher.subject_name) {
+    bundle.teacher.subject_name = await subjectName(bundle.teacher.subject_id);
   }
 
   res.send(views.requestPage({

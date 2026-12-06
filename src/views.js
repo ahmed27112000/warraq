@@ -1949,7 +1949,11 @@ function brandPage({ teacher, templates, user, csrf, flash, canEdit, subjectName
               <span class="color-hint">بيستخدم في الهيدر والفوتر والعناوين</span>
             </div></label>
           <label class="field"><span>اللوغو (اختياري)</span>
-            <input type="file" name="logo" accept=".png,.jpg,.jpeg,.webp,.svg" ${canEdit ? '' : 'disabled'}>
+            <span class="file-drop">
+              <span class="file-cta">${teacher.logo_path ? 'تغيير الشعار' : 'اختار شعار'}</span>
+              <span class="file-name">${teacher.logo_path ? 'عندك شعار محفوظ' : 'مفيش ملف مختار'}</span>
+              <input type="file" name="logo" accept=".png,.jpg,.jpeg,.webp,.svg" ${canEdit ? '' : 'disabled'} class="file-native">
+            </span>
             <small class="hint">صورة مربعة أفضل حاجة، لحد 2 م.ب.${teacher.logo_path ? ' — عندك لوغو محفوظ.' : ''}</small></label>
         </div>
 
