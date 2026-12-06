@@ -50,7 +50,7 @@ function postProcess(buffer, { mathSize = 28, embedFonts = true } = {}) {
           `<w:sz w:val="${limitSz}"/><w:szCs w:val="${limitSz}"/></w:rPr>`);
     });
     // m:nary: ترتيب naryPr القياسي (chr, limLoc, grow, ctrlPr) + حجم display للعلامة والحدود
-    const narySz = Math.round(mathSize * 1.6);
+    const narySz = Math.round(mathSize * 2.0);
     const ctrl = `<m:ctrlPr><w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/><w:sz w:val="${narySz}"/><w:szCs w:val="${narySz}"/></w:rPr></m:ctrlPr>`;
     patched = patched.replace(/<m:naryPr[\s\S]*?<\/m:naryPr>|<m:naryPr\/>/g, (blk) => {
       const lim = /<m:limLoc[^>]*\/>/.exec(blk);

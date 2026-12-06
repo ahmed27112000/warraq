@@ -115,7 +115,34 @@ function segmentRuns(src) {
  */
 const LEGACY_MATH = /[\u222b\u221a^]|\d\s*\/\s*\d|from\s+x\s*=|من\s+س\s*=/;
 
+// سطر التقييم «[تعبير] من a إلى b»: أقواس نص عادي + حدود بـvertAlign —
+// أضمن من m:d لأن WPS مش بيرندر m:sSup جوه m:d صح.
+const EVAL_LIMITS = /\[([^\[\]]*)\]\s*(?:from\s+x\s*=\s*([^\s,;]+)\s+to\s+x\s*=\s*([^\s,;]+)|from\s+([^\s,;]+)\s+to\s+([^\s,;]+)|من\s+س\s*=\s*([^\s,;]+)\s+إلى\s+س\s*=\s*([^\s,;]+))/;
+
+function evalLimitRuns(text, { size = 24, bold = false, color = '0C2230' } = {}) {
+  const m = String(text).match(EVAL_LIMITS);
+  if (!m) return null;
+  const low = m[2] || m[4] || m[6];
+  const high = m[3] || m[5] || m[7];
+  const inner = m[1];
+  const before = String(text).slice(0, m.index);
+  const after = String(text).slice(m.index + m[0].length);
+  const out = [];
+  if (before.trim()) out.push(...mathRuns(before, { size, bold, color }));
+  out.push(new TextRun({ text: '[', bold, size, color, font: FONT }));
+  out.push(...mathRuns(inner, { size, bold, color }));
+  out.push(new TextRun({ text: ']', bold, size, color, font: FONT }));
+  if (low) out.push(new TextRun({ text: low, bold, size: Math.max(12, size - 6), color, font: FONT, subScript: true }));
+  if (high) out.push(new TextRun({ text: high, bold, size: Math.max(12, size - 6), color, font: FONT, superScript: true }));
+  if (after.trim()) out.push(...mathRuns(after, { size, bold, color }));
+  return out;
+}
+
 function mathRuns(text, { size = 24, bold = false, color = '0C2230' } = {}) {
+  if (EVAL_LIMITS.test(String(text ?? ''))) {
+    const runs = evalLimitRuns(String(text ?? ''), { size, bold, color });
+    if (runs) return runs;
+  }
   // أي مقطع فيه رياضيات حقيقية (∫ بحدود، كسور، أسس) بيتحول معادلة OMML،
   // والكلام العادي حواليه بيفضل نص حقيقي مش جوه المعادلة.
   if (LEGACY_MATH.test(String(text ?? ''))) {
@@ -620,8 +647,8 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
             spacing: { after: 100 },
             indent: { right: 360 },
             children: [
-              rtl(lb(brand).answer + ': ', { size: 20, bold: true, color }),
-              ...mathRuns(answer, { size: 20, color: '0C2230' }),
+              rtl(lb(brand).answer + ': ', { size: 24, bold: true, color }),
+              ...mathRuns(answer, { size: 24, color: '0C2230' }),
             ],
           }));
         } else {
