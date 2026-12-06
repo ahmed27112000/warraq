@@ -759,7 +759,14 @@ app.get('/admin/settings', adminOnly, async (req, res) => {
   const selectedId = Number(req.query.subject) || (subjects[0] && subjects[0].id) || null;
   const selectedSubject = subjects.find((s) => s.id === selectedId) || null;
 
+  const allTypes = await db.q(
+    `select t.*, s.name as subject_name
+       from question_types t join subjects s on s.id = t.subject_id
+      order by s.name, t.sort_order, t.id`
+  );
+
   res.send(views.adminSettings({
+    allTypes,
     subjects,
     types: selectedSubject ? await db.getSubjectTypes(selectedSubject.id, { activeOnly: false }) : [],
     selectedSubject,
@@ -797,6 +804,7 @@ app.post('/admin/question-types', adminOnly, auth.requireCsrf, async (req, res) 
   const name = String(req.body.name || '').trim();
   const price = Math.max(0, Math.min(1000, Number(req.body.price) || 0));
   const kind = ['options', 'truefalse', 'text'].includes(req.body.answer_kind) ? req.body.answer_kind : 'text';
+  const note = String(req.body.note || '').trim().slice(0, 120);
   if (!subjectId || !name) return res.redirect('/admin/settings?flash=invalid_input');
 
   const exists = await db.one(
@@ -806,8 +814,8 @@ app.post('/admin/question-types', adminOnly, auth.requireCsrf, async (req, res) 
 
   const next = await db.one('select coalesce(max(sort_order), 0) + 1 as s from question_types where subject_id = $1', [subjectId]);
   await db.q(
-    'insert into question_types (subject_id, name, price, answer_kind, sort_order) values ($1, $2, $3, $4, $5)',
-    [subjectId, name, price, kind, next.s]
+    'insert into question_types (subject_id, name, price, answer_kind, sort_order, note) values ($1, $2, $3, $4, $5, $6)',
+    [subjectId, name, price, kind, next.s, note || null]
   );
   res.redirect(`/admin/settings?subject=${subjectId}&flash=type_added`);
 });
@@ -820,8 +828,10 @@ app.post('/admin/question-types/:id', adminOnly, auth.requireCsrf, async (req, r
   const name = String(req.body.name || current.name).trim();
   const price = Math.max(0, Math.min(1000, Number(req.body.price) || 0));
   const kind = ['options', 'truefalse', 'text'].includes(req.body.answer_kind) ? req.body.answer_kind : current.answer_kind;
+  const note = req.body.note === undefined ? current.note : String(req.body.note || '').trim().slice(0, 120);
 
-  await db.q('update question_types set name = $1, price = $2, answer_kind = $3 where id = $4', [name, price, kind, id]);
+  await db.q('update question_types set name = $1, price = $2, answer_kind = $3, note = $4 where id = $5',
+    [name, price, kind, note || null, id]);
   res.redirect(`/admin/settings?subject=${current.subject_id}&flash=type_saved`);
 });
 

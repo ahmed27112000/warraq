@@ -223,3 +223,6 @@ on conflict (key) do nothing;
 alter table public.brand_templates add column if not exists reference_file_id bigint references public.files(id) on delete set null;
 
 alter table public.brand_templates enable row level security;
+
+-- وصف قصير لكل نوع سؤال (اختياري)
+alter table public.question_types add column if not exists note text;

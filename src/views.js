@@ -741,91 +741,199 @@ function adminLedger({ rows, totals, user, csrf, flash }) {
 
 /* ------------------------------ admin: settings --------------------------- */
 
-function adminSettings({ subjects, types, selectedSubject, minPrice, accepting, user, csrf, flash }) {
-  const subjectChips = subjects.map((s) => `
-    <a class="subject-chip ${selectedSubject && Number(s.id) === Number(selectedSubject.id) ? 'is-active' : ''}"
-       href="/admin/settings?subject=${s.id}">
-      ${esc(s.name)}<span>${num(s.types_count)} نوع</span>
-    </a>`).join('');
+function adminSettings({ subjects, types, selectedSubject, minPrice, accepting, allTypes, user, csrf, flash }) {
+  const kindLabel = (k) => ANSWER_KINDS[k] || ANSWER_KINDS.text;
+
+  const subjectRows = subjects.map((s) => {
+    const isActive = selectedSubject && Number(s.id) === Number(selectedSubject.id);
+    return `
+      <a class="subject-row ${isActive ? 'is-active' : ''}" href="/admin/settings?subject=${s.id}">
+        <span class="subject-row-name">${esc(s.name)}</span>
+        <span class="subject-row-count">${num(s.types_count)} نوع سؤال</span>
+        <span class="subject-row-go">${isActive ? 'معروضة دلوقتي' : 'إدارة الأنواع ←'}</span>
+      </a>`;
+  }).join('');
 
   const typeRows = types.map((t) => `
-    <form class="type-row-form" method="post" action="/admin/question-types/${t.id}">
-      <input type="hidden" name="_csrf" value="${esc(csrf)}">
-      <input name="name" value="${esc(t.name)}" required maxlength="60">
-      <input name="price" type="number" min="0" max="1000" step="1" value="${num(t.price)}" class="type-price-input">
-      <select name="answer_kind">
-        ${Object.entries(ANSWER_KINDS).map(([value, label]) =>
-          `<option value="${value}" ${t.answer_kind === value ? 'selected' : ''}>${label}</option>`).join('')}
-      </select>
-      <span class="type-state">${t.is_active ? 'نشط' : 'موقوف'}</span>
-      <div class="type-actions">
-        <button class="btn btn-ghost btn-sm" type="submit">حفظ</button>
-        <button class="btn btn-ghost btn-sm" type="submit"
-          formaction="/admin/question-types/${t.id}/toggle">${t.is_active ? 'إيقاف' : 'تشغيل'}</button>
-        <button class="btn btn-ghost btn-sm" type="submit"
-          formaction="/admin/question-types/${t.id}/delete"
-          data-confirm="حذف نوع السؤال ده؟ الطلبات القديمة هتفضل محتفظة باسمه.">حذف</button>
+    <div class="qt-row">
+      <div class="qt-main">
+        <strong class="qt-name">${esc(t.name)}</strong>
+        ${t.note ? `<span class="qt-note">${esc(t.note)}</span>` : ''}
+        <span class="qt-meta">
+          <span class="qt-badge">${esc(kindLabel(t.answer_kind))}</span>
+          <span class="qt-state ${t.is_active ? 'is-on' : 'is-off'}">${t.is_active ? 'متاح للمدرس' : 'موقوف'}</span>
+        </span>
       </div>
-    </form>`).join('');
+      <div class="qt-price">سعر السؤال: <b>${num(t.price)}</b> كريدت</div>
+      <form class="qt-form" method="post" action="/admin/question-types/${t.id}">
+        <input type="hidden" name="_csrf" value="${esc(csrf)}">
+        <label class="qt-field">
+          <span>السعر (كريدت)</span>
+          <input name="price" type="number" min="0" max="1000" step="1" value="${num(t.price)}" placeholder="مثال: 1">
+        </label>
+        <label class="qt-field">
+          <span>الاسم</span>
+          <input name="name" value="${esc(t.name)}" required maxlength="60" placeholder="مثال: علل">
+        </label>
+        <label class="qt-field">
+          <span>وصف سطر واحد</span>
+          <input name="note" value="${esc(t.note || '')}" maxlength="120" placeholder="مثال: بيطلب تفسير السبب">
+        </label>
+        <label class="qt-field">
+          <span>نوع الإجابة</span>
+          <select name="answer_kind">
+            ${Object.entries(ANSWER_KINDS).map(([value, label]) =>
+              `<option value="${value}" ${t.answer_kind === value ? 'selected' : ''}>${label}</option>`).join('')}
+          </select>
+        </label>
+        <div class="qt-actions">
+          <button class="btn btn-primary btn-sm" type="submit">حفظ التعديل</button>
+          <button class="btn btn-ghost btn-sm" type="submit"
+            formaction="/admin/question-types/${t.id}/toggle">${t.is_active ? 'إيقاف' : 'تشغيل'}</button>
+          <button class="btn btn-ghost btn-sm btn-delete" type="submit"
+            formaction="/admin/question-types/${t.id}/delete"
+            data-confirm="حذف نوع السؤال ده؟ الطلبات القديمة هتفضل محتفظة باسمه.">حذف</button>
+        </div>
+      </form>
+    </div>`).join('');
+
+  const priceRows = (allTypes || []).map((t) => `
+    <tr>
+      <td>${esc(t.subject_name)}</td>
+      <td class="cell-strong">${esc(t.name)}</td>
+      <td>${esc(kindLabel(t.answer_kind))}</td>
+      <td>
+        <form class="price-form" method="post" action="/admin/question-types/${t.id}">
+          <input type="hidden" name="_csrf" value="${esc(csrf)}">
+          <label class="price-field">
+            <span class="visually-hidden">سعر السؤال بالكريدت</span>
+            <input name="price" type="number" min="0" max="1000" step="1" value="${num(t.price)}" placeholder="مثال: 1">
+          </label>
+          <span class="price-unit">كريدت</span>
+          <button class="btn btn-ghost btn-sm" type="submit">حفظ</button>
+        </form>
+      </td>
+    </tr>`).join('');
 
   const body = `
     <section class="page-head">
       <div>
         <h1>الإعدادات</h1>
-        <p class="muted">المواد وأنواع الأسئلة وأسعارها، والحد الأدنى لسعر الامتحان.</p>
+        <p class="muted">من هنا بتحدد المواد، وأنواع الأسئلة اللي المدرس بيطلبها، وسعر كل نوع بالكريدت.</p>
       </div>
     </section>
 
+    <div class="steps-strip">
+      <span class="step-chip"><b>١</b> ضيف المادة</span>
+      <span class="step-arrow">←</span>
+      <span class="step-chip"><b>٢</b> ضيف أنواع الأسئلة</span>
+      <span class="step-arrow">←</span>
+      <span class="step-chip"><b>٣</b> حدد سعر كل نوع</span>
+    </div>
+
     <section class="card">
-      <div class="card-head"><h2>المواد</h2></div>
-      <div class="subject-chips">${subjectChips || '<span class="muted small">مفيش مواد بعد.</span>'}</div>
-      <form method="post" action="/admin/subjects" class="inline-form-row" style="margin-top:14px">
+      <div class="card-head">
+        <div>
+          <h2>المواد</h2>
+          <p class="card-sub">كل مادة ليها أنواع أسئلتها وسعرها. اضغط على المادة عشان تشوف أنواعها.</p>
+        </div>
+      </div>
+      ${subjectRows ? `<div class="subject-list">${subjectRows}</div>`
+        : '<p class="empty-state">مفيش مواد لسه — اكتب اسم أول مادة في الخانة اللي تحت واضغط «إضافة مادة».</p>'}
+      <form method="post" action="/admin/subjects" class="add-form">
         <input type="hidden" name="_csrf" value="${esc(csrf)}">
-        <input name="name" required maxlength="60" placeholder="اسم المادة — مثال: دراسات اجتماعية">
+        <label class="field">
+          <span>اسم المادة</span>
+          <input name="name" required maxlength="60" placeholder="مثال: دراسات اجتماعية">
+        </label>
         <button class="btn btn-primary" type="submit">إضافة مادة</button>
       </form>
     </section>
 
     <section class="card">
       <div class="card-head">
-        <h2>أنواع الأسئلة ${selectedSubject ? '— ' + esc(selectedSubject.name) : ''}</h2>
-        <span class="muted small">كل نوع له سعره، والمدرس بيشوف أنواع مادته بس.</span>
+        <div>
+          <h2>أنواع الأسئلة ${selectedSubject ? '— ' + esc(selectedSubject.name) : ''}</h2>
+          <p class="card-sub">كل نوع سؤال له سعر بالكريدت، والمدرس بيشوف أنواع مادته بس.</p>
+        </div>
       </div>
 
       ${selectedSubject ? `
-        <div class="type-list">${typeRows || '<p class="muted small">مفيش أنواع أسئلة للمادة دي — ضيف واحدة تحت.</p>'}</div>
+        ${typeRows ? `<div class="qt-list">${typeRows}</div>`
+          : '<p class="empty-state">مفيش أنواع أسئلة للمادة دي — اضغط «+ إضافة نوع سؤال» وضيف أول نوع.</p>'}
 
-        <form method="post" action="/admin/question-types" class="type-row-form is-new" style="margin-top:14px">
-          <input type="hidden" name="_csrf" value="${esc(csrf)}">
-          <input type="hidden" name="subject_id" value="${selectedSubject.id}">
-          <input name="name" required maxlength="60" placeholder="نوع جديد — مثال: أكمل">
-          <input name="price" type="number" min="0" max="1000" step="1" value="1" class="type-price-input">
-          <select name="answer_kind">
-            ${Object.entries(ANSWER_KINDS).map(([value, label]) =>
-              `<option value="${value}">${label}</option>`).join('')}
-          </select>
-          <span class="type-state">جديد</span>
-          <div class="type-actions">
-            <button class="btn btn-primary btn-sm" type="submit">إضافة النوع</button>
-          </div>
-        </form>` : '<p class="muted small">اختار مادة من فوق عشان تدير أنواع أسئلتها.</p>'}
+        <details class="add-box">
+          <summary class="btn btn-primary add-toggle">+ إضافة نوع سؤال</summary>
+          <form method="post" action="/admin/question-types" class="add-type-form">
+            <input type="hidden" name="_csrf" value="${esc(csrf)}">
+            <input type="hidden" name="subject_id" value="${selectedSubject.id}">
+            <label class="field">
+              <span>اسم النوع</span>
+              <input name="name" required maxlength="60" placeholder="مثال: علل">
+            </label>
+            <label class="field">
+              <span>السعر بالكريدت</span>
+              <input name="price" type="number" min="0" max="1000" step="1" value="1" placeholder="مثال: 1">
+            </label>
+            <label class="field">
+              <span>نوع الإجابة</span>
+              <select name="answer_kind">
+                ${Object.entries(ANSWER_KINDS).map(([value, label]) =>
+                  `<option value="${value}">${label}</option>`).join('')}
+              </select>
+            </label>
+            <label class="field field-wide">
+              <span>وصف سطر واحد (اختياري)</span>
+              <input name="note" maxlength="120" placeholder="مثال: سؤال بيطلب تفسير السبب في جملة">
+            </label>
+            <div class="add-actions">
+              <button class="btn btn-primary" type="submit">إضافة النوع للقائمة</button>
+              <span class="hint">هيظهر في القائمة فوق على طول، والمدرس هيشوفه في طلبه الجديد.</span>
+            </div>
+          </form>
+        </details>` : '<p class="empty-state">اختار مادة من كارت «المواد» فوق الأول، وبعدها هتقدر تضيف أنواع أسئلتها هنا.</p>'}
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>الأسعار</h2>
+          <p class="card-sub">سعر كل نوع سؤال بالكريدت في كل المواد. عدّل الرقم واضغط حفظ.</p>
+        </div>
+      </div>
+      ${priceRows ? `
+        <div class="table-wrap">
+          <table class="table">
+            <thead><tr><th>المادة</th><th>نوع السؤال</th><th>نوع الإجابة</th><th>سعر السؤال (كريدت)</th></tr></thead>
+            <tbody>${priceRows}</tbody>
+          </table>
+        </div>` : '<p class="empty-state">مفيش أسعار لسه — ضيف أنواع أسئلة الأول، وبعدها هتظهر هنا بأسعارها.</p>'}
     </section>
 
     <div class="two-col">
       <section class="card">
-        <div class="card-head"><h2>الحد الأدنى لسعر الامتحان</h2></div>
+        <div class="card-head">
+          <div>
+            <h2>الحد الأدنى لسعر الامتحان</h2>
+            <p class="card-sub">أقل عدد كريديت بيتخصم على أي امتحان، مهما كان عدد أسئلته.</p>
+          </div>
+        </div>
         <form method="post" action="/admin/settings/min-price" class="stack">
           <input type="hidden" name="_csrf" value="${esc(csrf)}">
-          <label class="field"><span>الحد الأدنى (كريديت)</span>
-            <input name="min_exam_price" type="number" min="0" max="1000" step="1" value="${num(minPrice)}"></label>
+          <label class="field"><span>الحد الأدنى (كريدت)</span>
+            <input name="min_exam_price" type="number" min="0" max="1000" step="1" value="${num(minPrice)}" placeholder="مثال: 10"></label>
           <p class="hint">بيتطبق على التسليم الكامل. التسليم الجزئي (اكتفاء) بيتحسب على الأسئلة المسلّمة بس.</p>
-          <button class="btn btn-primary" type="submit">حفظ</button>
+          <button class="btn btn-primary" type="submit">حفظ الحد الأدنى</button>
         </form>
       </section>
 
       <section class="card">
-        <div class="card-head"><h2>استقبال الطلبات</h2></div>
-        <p class="muted small">مفتاح عام بيوقف استقبال الطلبات من كل المدرسين في نفس الوقت. الإيقاف لكل مدرس لوحده موجود في صفحة المدرسين.</p>
+        <div class="card-head">
+          <div>
+            <h2>استقبال الطلبات</h2>
+            <p class="card-sub">مفتاح عام بيوقف استقبال الطلبات من كل المدرسين مرة واحدة.</p>
+          </div>
+        </div>
         <div class="switch-card switch-card-inline ${accepting ? '' : 'is-off'}">
           <div class="switch-info">
             <span class="pulse ${accepting ? 'on' : 'off'}"></span>
