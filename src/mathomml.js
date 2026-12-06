@@ -5,6 +5,7 @@
  * على يمين العلامة (فوق وتحت) زي ورقة الرياضيات، من غير أي شرطة أو مسافة
  * زايدة بينهم وبين العلامة.
  */
+const { toDigits } = require('./digits');
 const {
   Math: OmmlMath,
   MathRun,
@@ -13,6 +14,13 @@ const {
   MathSubSuperScript,
   MathRadical,
 } = require('docx');
+
+// لغة أرقام المعادلة — بتتحدد من لغة الورقة قبل البناء
+let DIGIT_LANG = null;
+function setDigits(lang) { DIGIT_LANG = lang || null; }
+
+/** MathRun بأرقام لغة الورقة */
+function mr(text) { return mr(toDigits(text, DIGIT_LANG)); }
 
 const SUP_MAP = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9', '⁺': '+', '⁻': '−' };
 const SUB_MAP = { '₀': '0', '₁': '1', '₂': '2', '₃': '3', '₄': '4', '₅': '5', '₆': '6', '₇': '7', '₈': '8', '₉': '9', '₊': '+', '₋': '−' };
@@ -57,19 +65,19 @@ function readLimits(text, i) {
 /** علامة التكامل مع حدودها — عنصر واحد ملزوق */
 function integral(text, i) {
   const { sub, sup, next } = readLimits(text, i + 1);
-  const base = [new MathRun('∫')];
+  const base = [mr('∫')];
   if (sub && sup) {
-    return { el: new MathSubSuperScript({ children: base, subScript: [new MathRun(sub)], superScript: [new MathRun(sup)] }), next };
+    return { el: new MathSubSuperScript({ children: base, subScript: [mr(sub)], superScript: [mr(sup)] }), next };
   }
-  if (sub) return { el: new MathSubScript({ children: base, subScript: [new MathRun(sub)] }), next };
-  if (sup) return { el: new MathSuperScript({ children: base, superScript: [new MathRun(sup)] }), next };
-  return { el: new MathRun('∫'), next };
+  if (sub) return { el: new MathSubScript({ children: base, subScript: [mr(sub)] }), next };
+  if (sup) return { el: new MathSuperScript({ children: base, superScript: [mr(sup)] }), next };
+  return { el: mr('∫'), next };
 }
 
 /** يقسّم تعبيرًا لمكوّنات: تكاملات، جذور، أسس، ونص عادي */
 /** مسافة داخل المعادلة — محرّكات الرندر بتقصّ المسافة العادية في أول المقطع */
 function spaceRun() {
-  return new MathRun({ text: '\u2009', normalText: true });
+  return new MathRun({ text: '\u2009', normalText: true }); // SPACERUN
 }
 
 /** يضيف نصًا مقسومًا على المسافات مع مسافة صريحة بين الأجزاء */
@@ -79,7 +87,7 @@ function pushText(out, text) {
   const parts = raw.split(/\s+/).filter((p) => p.length);
   parts.forEach((part, i) => {
     if (i || lead) out.push(spaceRun());
-    out.push(new MathRun(part));
+    out.push(mr(part));
   });
 }
 
@@ -128,7 +136,7 @@ function parseParts(text) {
       let j = i + 1;
       let inner = '';
       while (j < text.length && /[A-Za-z0-9.]/.test(text[j])) { inner += text[j]; j += 1; }
-      out.push(new MathRadical({ children: [new MathRun(inner || ' ')] }));
+      out.push(new MathRadical({ children: [mr(inner || ' ')] }));
       i = j - 1;
       continue;
     }
@@ -139,9 +147,9 @@ function parseParts(text) {
       buffer = buffer.slice(0, -1);
       flush();
       const r = readLimits(text, i);
-      if (ch === '^' && r.sup) out.push(new MathSuperScript({ children: [new MathRun(base)], superScript: [new MathRun(r.sup)] }));
-      else if (ch === '_' && r.sub) out.push(new MathSubScript({ children: [new MathRun(base)], subScript: [new MathRun(r.sub)] }));
-      else out.push(new MathRun(base + ch));
+      if (ch === '^' && r.sup) out.push(new MathSuperScript({ children: [mr(base)], superScript: [mr(r.sup)] }));
+      else if (ch === '_' && r.sub) out.push(new MathSubScript({ children: [mr(base)], subScript: [mr(r.sub)] }));
+      else out.push(mr(base + ch));
       i = r.next - 1;
       continue;
     }
@@ -152,7 +160,7 @@ function parseParts(text) {
       buffer = buffer.slice(0, -1);
       flush();
       const r = readScript(text, i, SUP_MAP);
-      out.push(new MathSuperScript({ children: [new MathRun(base)], superScript: [new MathRun(r.text)] }));
+      out.push(new MathSuperScript({ children: [mr(base)], superScript: [mr(r.text)] }));
       i = r.next - 1;
       continue;
     }
@@ -161,7 +169,7 @@ function parseParts(text) {
       buffer = buffer.slice(0, -1);
       flush();
       const r = readScript(text, i, SUB_MAP);
-      out.push(new MathSubScript({ children: [new MathRun(base)], subScript: [new MathRun(r.text)] }));
+      out.push(new MathSubScript({ children: [mr(base)], subScript: [mr(r.text)] }));
       i = r.next - 1;
       continue;
     }
@@ -181,4 +189,4 @@ function mathElement(src) {
   return new OmmlMath({ children: parts });
 }
 
-module.exports = { mathElement, parseParts };
+module.exports = { mathElement, parseParts, setDigits };

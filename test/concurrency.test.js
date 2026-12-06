@@ -192,6 +192,12 @@ const N = 6;
       .map((m) => Number(m[1])).filter((id) => ids.includes(id));
     check('عدد الخصومات لسه 6', () => eq(deductions2.length, N));
 
+    const hz = await admin.get('/healthz');
+    let snap = {};
+    try { snap = JSON.parse(hz.text).render || {}; } catch (_) { /* ignore */ }
+    check('سقف التوليد: القمة ≤ 3', () => eq(snap.peakActive <= 3, true));
+    console.log(`     توليد ملفات: قمة ${snap.peakActive} من سقف ${snap.limit}، إجمالي ${snap.total}`);
+
     console.log('\n5) الأرقام');
     console.log(`     إنشاء 6 طلبات متوازية: ${createMs} مللي`);
     console.log(`     تسليم 6 طلبات متوازية: ${deliverMs} مللي`);

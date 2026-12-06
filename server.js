@@ -16,6 +16,7 @@ const auth = require('./src/auth');
 const storage = require('./src/storage');
 const srcextract = require('./src/srcextract');
 const { renderPdfPages } = require('./src/pdfpages');
+const renderqueue = require('./src/renderqueue');
 const sheetlang = require('./src/sheetlang');
 const views = require('./src/views');
 const { buildExamDocx } = require('./src/export');
@@ -109,7 +110,7 @@ async function storePdfPages(files, requestId, userId) {
     const isPdf = String(file.mime || '').includes('pdf');
     if (!isPdf || !file.buffer) continue;
     try {
-      const { pages, ms } = await renderPdfPages(file.buffer);
+      const { pages, ms } = await renderqueue.enqueue(`pdf:${requestId}`, () => renderPdfPages(file.buffer));
       for (const p of pages) {
         const key = storage.makeKey(`requests/${requestId}/pages`, `page-${p.page}.png`);
         await storage.put(key, p.buffer, 'image/png');
@@ -435,21 +436,24 @@ async function deliverRequestCore({ bundle, mode = 'full', note = null, files = 
     });
 
     if (questions.length) {
-      const brand = await brandFor(teacher, { subjectNameOverride: request.subject_name });
-      const layout = templateForRequest(bundle);
-      for (const withAnswers of [false, true]) {
-        const buffer = await buildExamDocx({
-          request, brand, questions, withAnswers, template: layout,
-        });
-        const key = `requests/${request.id}/results/${crypto.randomBytes(16).toString('hex')}.docx`;
-        const mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-        await storage.put(key, buffer, mime);
-        uploaded.push({
-          kind: 'result',
-          originalName: `${request.title} - ${withAnswers ? 'بالحل' : 'بدون حل'}.docx`,
-          key, mime, size: buffer.length, userId: actorId,
-        });
-      }
+      // توليد الملفات بيمر على السقف — التسليم نفسه مش متقفول، الخصم لسه بترانزاكشن
+      await renderqueue.enqueue(request.id, async () => {
+        const brand = await brandFor(teacher, { subjectNameOverride: request.subject_name });
+        const layout = templateForRequest(bundle);
+        for (const withAnswers of [false, true]) {
+          const buffer = await buildExamDocx({
+            request, brand, questions, withAnswers, template: layout,
+          });
+          const key = `requests/${request.id}/results/${crypto.randomBytes(16).toString('hex')}.docx`;
+          const mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+          await storage.put(key, buffer, mime);
+          uploaded.push({
+            kind: 'result',
+            originalName: `${request.title} - ${withAnswers ? 'بالحل' : 'بدون حل'}.docx`,
+            key, mime, size: buffer.length, userId: actorId,
+          });
+        }
+      });
     }
 
     if (!uploaded.length) throw Object.assign(new Error('no_files'), { code: 'no_files' });
@@ -571,6 +575,7 @@ async function refreshResultFiles(requestId, actorId) {
   const brand = await brandFor(bundle.teacher, { subjectNameOverride: request.subject_name });
   const made = [];
   try {
+    await renderqueue.enqueue(request.id, async () => {
     for (const withAnswers of [false, true]) {
       // eslint-disable-next-line no-await-in-loop
       const buffer = await buildExamDocx({ request, brand, questions, withAnswers, template: layout });
@@ -584,6 +589,7 @@ async function refreshResultFiles(requestId, actorId) {
         key, mime, size: buffer.length, userId: actorId,
       });
     }
+    });
     let old = [];
     await db.tx(async (client) => {
       const rows = await client.query("select storage_path from files where request_id = $1 and kind = 'result'", [requestId]);
@@ -620,6 +626,7 @@ app.get('/admin/requests/:id', adminOnly, async (req, res) => {
     lessonFiles: bundle.lessonFiles,
     pageFiles: bundle.pageFiles,
     resultFiles: bundle.resultFiles,
+    rendering: renderqueue.stateFor(bundle.request.id),
     referenceFiles: bundle.referenceFiles,
     questions: bundle.questions,
     teacher: bundle.teacher,
@@ -1587,6 +1594,7 @@ app.get('/teacher/requests/:id', teacherOnly, async (req, res) => {
     lessonFiles: bundle.lessonFiles,
     pageFiles: bundle.pageFiles,
     resultFiles: bundle.resultFiles,
+    rendering: renderqueue.stateFor(bundle.request.id),
     referenceFiles: bundle.referenceFiles,
     questions: bundle.questions,
     teacher: bundle.teacher,
@@ -1893,6 +1901,7 @@ function apiRequestJson(bundle) {
       delivered: it.delivered,
     })),
     questions_count: questions.length,
+    rendering: renderqueue.stateFor(r.id),
     files: [...bundle.lessonFiles, ...bundle.referenceFiles, ...bundle.resultFiles].map(apiFileRow),
     links: { admin: `/admin/requests/${r.id}`, api: `/api/requests/${r.id}` },
   };
@@ -2090,7 +2099,7 @@ app.get('/healthz', async (req, res) => {
     dbError = `${err.code || ''} ${err.message}`.trim();
     console.error('[healthz]', dbError);
   }
-  res.json({ ok: true, db: dbState, db_error: dbError, storage: storage.DRIVER });
+  res.json({ ok: true, db: dbState, db_error: dbError, storage: storage.DRIVER, render: renderqueue.snapshot() });
 });
 
 /* -------------------------------- errors ---------------------------------- */

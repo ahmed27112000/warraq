@@ -1,4 +1,5 @@
 'use strict';
+const { toDigits } = require('./digits');
 
 /**
  * كل صفحات الواجهة بتتبني هنا كـ HTML جاهز من السيرفر (بدون أي build step).
@@ -1270,7 +1271,7 @@ function questionItem(question, index, { isAdmin, csrf }) {
     </li>`;
 }
 
-function requestPage({ req, items = [], lessonFiles, resultFiles, referenceFiles = [], pageFiles = [], questions = [], isAdmin, teacher, user, csrf, flash, minPrice }) {
+function requestPage({ req, items = [], lessonFiles, resultFiles, referenceFiles = [], pageFiles = [], questions = [], isAdmin, teacher, user, csrf, flash, minPrice, rendering }) {
   const active = ['pending', 'in_progress'].includes(req.status);
   const sourceMode = req.source_mode === 'ready' ? 'ready' : 'content';
   const fullCost = calcCost(items.map((i) => ({ count: i.requested, price: i.price })), minPrice);
@@ -1475,7 +1476,7 @@ function requestPage({ req, items = [], lessonFiles, resultFiles, referenceFiles
         <h1>${esc(req.title)}</h1>
         <p class="muted">طلب #${req.id} · ${esc(req.teacher_name)} · ${fmtDate(req.created_at)}</p>
       </div>
-      <div class="head-actions">${statusBadge(req.status)}${stopBadge(req)}${isAdmin && req.archived_at ? ' <span class="badge badge-rejected"><i></i>مؤرشف</span>' : ''}</div>
+      <div class="head-actions">${rendering && (rendering.queued || rendering.generating) ? '<span class="badge badge-progress"><i></i>جاري تجهيز الملفات</span> ' : ''}${statusBadge(req.status)}${stopBadge(req)}${isAdmin && req.archived_at ? ' <span class="badge badge-rejected"><i></i>مؤرشف</span>' : ''}</div>
     </section>`;
 
   const body = `
@@ -2416,7 +2417,7 @@ Object.assign(module.exports, { brandPage, adminTemplates, templatePreviewPage, 
  * والألوان والخطوط تطلع زي الشاشة بالظبط.
  */
 
-function pdfHeader({ brand, template, T = pdfLabels(false) }) {
+function pdfHeader({ brand, template, T = pdfLabels(false), lang = 'ar' }) {
   const logo = brand.logo_url
     ? `<img src="${esc(brand.logo_url)}" alt="">`
     : `<span>${esc((brand.name || 'م').trim().charAt(0))}</span>`;
@@ -2430,7 +2431,7 @@ function pdfHeader({ brand, template, T = pdfLabels(false) }) {
         <strong>${esc(brand.name || 'اسم المدرس')}</strong>
         ${brand.tagline ? `<span>${esc(brand.tagline)}</span>` : ''}
       </div>
-      <div class="pdf-meta">${esc(meta)}</div>
+      <div class="pdf-meta">${esc(toDigits(meta, lang))}</div>
     </header>`;
 }
 
@@ -2465,7 +2466,7 @@ function questionBlock(question, counter, withAnswers, L = LETTERS_AR, T = pdfLa
       <div class="pdf-q">
         <div class="pdf-q-line">
           <span class="pdf-q-head">
-            <span class="pdf-q-num">${counter})</span>
+            <span class="pdf-q-num">${toDigits(counter, L === LETTERS_AR ? 'ar' : 'en')})</span>
           </span>
           <span class="pdf-q-text">${mathSafe(question.text)}</span>
         </div>
@@ -2492,7 +2493,7 @@ function endBlock(withAnswers, T = pdfLabels(false)) {
 function pageShell({ brand, template, title, withAnswers, T = labelsFor('ar'), lang = 'ar' }) {
   return `
     <section class="pdf-page pdf-page-${template} ${lang === 'en' ? 'pdf-ltr' : 'pdf-rtl'}" style="--brand:${esc(brand.color || '#1a73a7')}">
-      ${pdfHeader({ brand, template, T })}
+      ${pdfHeader({ brand, template, T, lang })}
       <div class="pdf-title">
         <strong>${esc(title)}</strong>
         <span>${withAnswers ? T.model : T.student}</span>
@@ -2511,6 +2512,15 @@ function printPage({ req, brand, questions, withAnswers, template, isAdmin, user
   const lang = detectSheetLang({ request: req, questions, brand });
   const L = lettersFor(lang);
   const T = labelsFor(lang);
+  // أرقام الورقة بلغتها (عربي ٠-٩ / إنجليزي 0-9) في كل نص بيتعرض
+  const dg = (v) => toDigits(v, lang);
+  questions = questions.map((q) => ({
+    ...q,
+    text: dg(q.text),
+    options: Array.isArray(q.options) ? q.options.map(dg) : q.options,
+    model_answer: dg(q.model_answer),
+  }));
+  req = { ...req, title: dg(req.title) };
   const blocks = questions.map((q, i) => questionBlock(q, i + 1, withAnswers, L, T)).join('');
   const shell = pageShell({ brand, template, title: req.title, withAnswers, T, lang });
 
@@ -2549,6 +2559,8 @@ function printPage({ req, brand, questions, withAnswers, template, isAdmin, user
 
         // توزيع الأسئلة على صفحات A4 بحسب الطول الحقيقي لكل سؤال بعد الرندر،
         // والصفحة اللي فيها مساحة فاضية بتتوزع أسئلتها بمسافات متساوية.
+        var DIGLANG = '${lang}';
+        function dig(n) { var s = String(n); return DIGLANG === 'ar' ? s.replace(/[0-9]/g, function (d) { return String.fromCharCode(0x660 + Number(d)); }) : s; }
         function fitPages() {
           var blocks = Array.prototype.slice.call(source.querySelectorAll('.pdf-q'));
           var shell = shellBox.firstElementChild;
@@ -2599,7 +2611,7 @@ function printPage({ req, brand, questions, withAnswers, template, isAdmin, user
 
           pages.forEach(function (p, i) {
             var n = p.querySelector('.pdf-foot-num');
-            if (n) n.textContent = '${T.page} ' + (i + 1) + ' ${T.of} ' + pages.length;
+            if (n) n.textContent = '${T.page} ' + dig(i + 1) + ' ${T.of} ' + dig(pages.length);
             stack.appendChild(p);
           });
 

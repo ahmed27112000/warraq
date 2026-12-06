@@ -43,7 +43,9 @@ const MUTED = '5C6B7A';
 const GREEN = '1A7F4B';
 const LINE = 'C9D3DD';
 
-const { mathElement } = require('./mathomml');
+const { mathElement, setDigits } = require('./mathomml');
+const { toDigits } = require('./digits');
+let DL = null; // لغة أرقام الورقة الحالية
 const { postProcess } = require('./docxpost');
 const { forceLtrDocx } = require('./docxltr');
 
@@ -106,7 +108,7 @@ function runs(text, { size = 26, bold = false, color = INK } = {}) {
   vertParts(text).forEach((part) => {
     if (part.vert) {
       out.push(new TextRun({
-        text: part.text, bold, size: Math.max(12, size - 7), color, font: LAT_FONT,
+        text: toDigits(part.text, DL), bold, size: Math.max(12, size - 7), color, font: LAT_FONT,
         superScript: part.vert === 'sup', subScript: part.vert === 'sub', rightToLeft: false,
       }));
       return;
@@ -117,7 +119,7 @@ function runs(text, { size = 26, bold = false, color = INK } = {}) {
       } else if (s.rtl) {
         out.push(new TextRun({ text: s.text, bold, size, color, font: AR_FONT, rightToLeft: true }));
       } else {
-        out.push(new TextRun({ text: `\u2066${s.text}\u2069`, bold, size, color, font: LAT_FONT, rightToLeft: false }));
+        out.push(new TextRun({ text: `\u2066${toDigits(s.text, DL)}\u2069`, bold, size, color, font: LAT_FONT, rightToLeft: false }));
       }
     });
   });
@@ -276,6 +278,16 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
   // اتجاه الورقة كلها = لغتها: إنجليزي = LTR كامل، عربي = RTL كامل
   const isRtl = lang === 'ar';
   const L = lettersForLang(lang);
+  DL = lang; setDigits(lang);
+  // أرقام الورقة بلغتها: نحوّل كل نص يتعرض قبل البناء
+  const dg = (v) => toDigits(v, lang);
+  questions = questions.map((q) => ({
+    ...q,
+    text: dg(q.text),
+    options: Array.isArray(q.options) ? q.options.map(dg) : q.options,
+    model_answer: dg(q.model_answer),
+  }));
+  request = request ? { ...request, title: dg(request.title), duration_min: dg(request.duration_min), total_marks: dg(request.total_marks) } : request;
   const AL = isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT;
   const IND = isRtl ? { right: 360 } : { left: 360 };
   const T = isRtl
@@ -384,9 +396,9 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
       children: [
         metaCell(T.subject, subject || '—', { first: true }),
         metaCell(T.grade, grade || '—'),
-        metaCell(T.time, duration ? String(duration) : '—'),
-        metaCell(T.total, totalMarks ? String(totalMarks) : '—'),
-        metaCell(T.count, String(qCount)),
+        metaCell(T.time, duration ? dg(String(duration)) : '—'),
+        metaCell(T.total, totalMarks ? dg(String(totalMarks)) : '—'),
+        metaCell(T.count, dg(String(qCount))),
         metaCell(T.pages, '', { field: PageNumber.TOTAL_PAGES }),
       ],
     })],
@@ -426,7 +438,7 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
         children: [new Paragraph({
           bidirectional: true,
           alignment: AlignmentType.CENTER,
-          children: [...runs(`${T.score}:  ______  /  ${totalMarks || '—'}`, { size: 22, bold: true, color: NAVY })],
+          children: [...runs(`${T.score}:  ______  /  ${dg(totalMarks) || '—'}`, { size: 22, bold: true, color: NAVY })],
         })],
       })],
     })],
@@ -447,7 +459,7 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
               spacing: { before: 10, after: 60 },
               keepNext: true,
               children: [new TextRun({
-                text: ` ${index + 1} `, bold: true, size: 22, color: 'FFFFFF', font: LAT_FONT, rightToLeft: false,
+                text: ` ${toDigits(index + 1, lang)} `, bold: true, size: 22, color: 'FFFFFF', font: LAT_FONT, rightToLeft: false,
                 shading: { type: ShadingType.CLEAR, fill: NAVY, color: 'auto' },
               })],
             })],
