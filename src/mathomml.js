@@ -86,6 +86,7 @@ function spaceRun() {
 /** يضيف نصًا مقسومًا على المسافات مع مسافة صريحة بين الأجزاء */
 function pushText(out, text) {
   const raw = String(text);
+  if (!raw.trim()) return;
   const lead = /^\s/.test(raw);
   const parts = raw.split(/\s+/).filter((p) => p.length);
   parts.forEach((part, i) => {
@@ -221,7 +222,7 @@ function boundParts(tok) {
 
 /** ∫ مع الحدود فوق وتحت العلامة (m:nary) — التكامل كله عنصر واحد */
 function buildIntegral(integrand, low, high) {
-  const opts = { children: parseParts(integrand), limits: 'aboveBelow' };
+  const opts = { children: parseParts(String(integrand || '').trim()), limits: 'aboveBelow' };
   if (low) opts.subScript = boundParts(low);
   if (high) opts.superScript = boundParts(high);
   return new MathIntegral(opts);
