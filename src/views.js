@@ -145,7 +145,7 @@ const ANSWER_KINDS = {
 const FLASH = {
   login_failed: ['err', 'اسم المستخدم أو كلمة السر غلط.'],
   logged_out: ['ok', 'تم تسجيل الخروج.'],
-  request_created: ['ok', 'تم إرسال الطلب. مستني مراجعة الأدمن.'],
+  request_created: ['ok', 'تم إرسال الطلب. اتقبل على طول، واتحجز مبلغه من رصيدك لحد ما يتسلّم.'],
   request_started: ['ok', 'الطلب بقى «جاري التنفيذ».'],
   request_delivered: ['ok', 'تم التسليم وخصم الكريديت من رصيد المدرس.'],
   request_rejected: ['ok', 'تم رفض الطلب. مفيش أي خصم.'],
@@ -156,7 +156,7 @@ const FLASH = {
   global_off: ['ok', 'تم إيقاف استقبال الطلبات من الكل.'],
   global_on: ['ok', 'تم تشغيل استقبال الطلبات من الكل.'],
   settings_saved: ['ok', 'تم حفظ الإعدادات.'],
-  insufficient_credits: ['err', 'رصيدك مش كافي للطلب ده. لازم شحن كريديت من الأدمن.'],
+  insufficient_credits: ['err', 'رصيدك المتاح مش كافي. الطلب محتاج {1} كريديت والمتاح عندك {2} كريديت.'],
   account_blocked: ['err', 'استقبال الطلبات موقوف لحسابك مؤقتًا. كلّم الأدمن.'],
   requests_closed: ['err', 'استقبال الطلبات متوقف حاليًا من إدارة المنصة.'],
   delivery_no_credits: ['err', 'رصيد المدرس مش كافي لتسليم الطلب ده. لازم شحن الأول.'],
@@ -194,8 +194,12 @@ const FLASH = {
 };
 
 function flashBlock(code) {
-  if (!code || !FLASH[code]) return '';
-  const [kind, text] = FLASH[code];
+  if (!code) return '';
+  const parts = String(code).split('|');
+  const base = parts.shift();
+  if (!FLASH[base]) return '';
+  const [kind, raw] = FLASH[base];
+  const text = parts.reduce((acc, val, i) => acc.split(`{${i + 1}}`).join(val), raw);
   return `<div class="flash flash-${kind}" role="status">${esc(text)}</div>`;
 }
 
@@ -1648,9 +1652,12 @@ function teacherDashboard({ teacher, requests, itemsByRequest = {}, stats, user,
 
     <section class="card lead">
       <div class="lbl">رصيدك من الكريديت</div>
-      <div class="bal"><b>${num(teacher.credits)}</b><span>كريديت</span><span class="pill">الخصم عند التسليم</span></div>
+      <div class="bal"><b>${num(Number(teacher.credits) - Number(teacher.reserved_credits || 0))}</b><span>كريديت متاح</span><span class="pill">الخصم عند التسليم</span></div>
+      ${Number(teacher.reserved_credits || 0) > 0
+        ? `<div class="hint">محجوز لطلبات شغالة: ${num(teacher.reserved_credits)} كريديت · إجمالي رصيدك ${num(teacher.credits)} كريديت.</div>`
+        : ''}
       <div class="hint">${teacher.credits > 0
-        ? 'الخصم بيتم عند تسليم الطلب بس — مش عند الإرسال.'
+        ? 'المتاح هو اللي تقدر تبعت بيه. الخصم الفعلي بيتم عند تسليم الطلب بس.'
         : 'رصيدك صفر. كلّم الأدمن لشحن رصيدك قبل ما تبعت طلب جديد.'}</div>
       ${canRequest
         ? `<a class="btn" href="/teacher/new" style="margin-top:12px;text-decoration:none">
@@ -1707,7 +1714,7 @@ function newRequestPage({ teacher, types, user, csrf, flash, minPrice, accepting
       ${watermark(theme.wm)}
       <div class="thero">
         <a class="back" href="/teacher">→ رجوع</a>
-        <span class="chip2">رصيدك ${num(teacher.credits)} كريديت</span>
+        <span class="chip2">المتاح ${num(Number(teacher.credits) - Number(teacher.reserved_credits || 0))} كريديت${Number(teacher.reserved_credits || 0) > 0 ? ` · محجوز ${num(teacher.reserved_credits)}` : ''}</span>
         <h1>طلب امتحان جديد</h1>
         <div class="sub">ارفع ملف الدرس، اختار أنواع الأسئلة وأعدادها، وشوف التكلفة قبل الإرسال.</div>
       </div>
@@ -1720,7 +1727,7 @@ function newRequestPage({ teacher, types, user, csrf, flash, minPrice, accepting
         id="request-form"
         data-min-price="${esc(minPrice)}"
         data-draft-key="u${esc(teacher.id)}"
-        data-balance="${esc(teacher.credits)}">
+        data-balance="${esc(Number(teacher.credits) - Number(teacher.reserved_credits || 0))}">
         <input type="hidden" name="_csrf" value="${esc(csrf)}">
 
         <div class="card-head"><h2>بيانات الطلب</h2></div>
@@ -1783,8 +1790,8 @@ function newRequestPage({ teacher, types, user, csrf, flash, minPrice, accepting
           </div>
           <p class="cost-summary" id="cost-summary">اختار أنواع الأسئلة وأعدادها عشان تشوف التكلفة.</p>
           <div class="cost-balance">
-            <span>رصيدك</span><strong>${num(teacher.credits)} كريديت</strong>
-            <span id="cost-remaining">هيتبقى ${num(teacher.credits)} كريديت</span>
+            <span>المتاح</span><strong>${num(Number(teacher.credits) - Number(teacher.reserved_credits || 0))} كريديت</strong>
+            <span id="cost-remaining">هيتبقى ${num(Number(teacher.credits) - Number(teacher.reserved_credits || 0))} كريديت</span>
           </div>
           <p class="hint" id="cost-warning"></p>
           <div class="example-box">

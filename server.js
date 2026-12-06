@@ -115,7 +115,13 @@ const teacherOnly = auth.requireRole('teacher');
 /* ------------------------------- helpers --------------------------------- */
 
 function flashFrom(req, fallback = '') {
-  return req.query.flash || fallback;
+  const code = String(req.query.flash || fallback || '');
+  if (code === 'insufficient_credits' && req.query.need != null && req.query.have != null) {
+    const need = Number(req.query.need) || 0;
+    const have = Number(req.query.have) || 0;
+    return `insufficient_credits|${need}|${have}`;
+  }
+  return code;
 }
 
 async function userRow(id) {
@@ -540,7 +546,8 @@ app.post('/admin/requests/:id/deliver', adminOnly,
         const updated = await client.query(
           `update requests
               set status = 'delivered', partial = $1, delivered_questions = $2, credits_charged = $3,
-                  deliver_note = $4, delivered_at = now(), started_at = coalesce(started_at, now())
+                  deliver_note = $4, delivered_at = now(), started_at = coalesce(started_at, now()),
+                  credits_reserved = 0
             where id = $5 and status in ('pending','in_progress')
             returning id`,
           [mode === 'partial', deliveredQuestions, cost, note, id]
@@ -552,6 +559,10 @@ app.post('/admin/requests/:id/deliver', adminOnly,
         }
 
         await insertFileRows(client, id, uploaded);
+        await client.query(
+          'update users set reserved_credits = greatest(reserved_credits - $1, 0) where id = $2',
+          [Number(request.credits_reserved || 0), request.teacher_id]
+        );
         await db.applyCredit(client, {
           teacherId: request.teacher_id,
           delta: -cost,
@@ -573,12 +584,29 @@ app.post('/admin/requests/:id/deliver', adminOnly,
 app.post('/admin/requests/:id/reject', adminOnly, auth.requireCsrf, async (req, res) => {
   const id = Number(req.params.id);
   const reason = String(req.body.reason || '').trim() || 'مفيش سبب مكتوب';
-  const out = await db.q(
-    `update requests set status = 'rejected', reject_reason = $1, rejected_at = now()
-      where id = $2 and status in ('pending','in_progress') returning id`,
-    [reason, id]
-  );
-  res.redirect(`/admin/requests/${id}${out.length ? '?flash=request_rejected' : ''}`);
+  const changed = await db.tx(async (client) => {
+    const cur = await client.query(
+      `select teacher_id, credits_reserved from requests
+        where id = $1 and status in ('pending','in_progress') for update`,
+      [id]
+    );
+    if (cur.rowCount === 0) return false;
+    const held = Number(cur.rows[0].credits_reserved || 0);
+    await client.query(
+      `update requests set status = 'rejected', reject_reason = $1, rejected_at = now(), credits_reserved = 0
+        where id = $2`,
+      [reason, id]
+    );
+    // رد الحجز للمدرس
+    if (held > 0) {
+      await client.query(
+        'update users set reserved_credits = greatest(reserved_credits - $1, 0) where id = $2',
+        [held, cur.rows[0].teacher_id]
+      );
+    }
+    return true;
+  });
+  res.redirect(`/admin/requests/${id}${changed ? '?flash=request_rejected' : ''}`);
 });
 
 app.post('/admin/requests/:id/complete', adminOnly, auth.requireCsrf, async (req, res) => {
@@ -1111,7 +1139,10 @@ app.post('/teacher/requests', teacherOnly,
 
     const minPrice = await db.getMinPrice();
     const cost = db.calcCost(chosen.map((c) => ({ count: c.count, price: c.type.price })), minPrice);
-    if (teacher.credits < cost) return fail('insufficient_credits');
+    const available = Number(teacher.credits || 0) - Number(teacher.reserved_credits || 0);
+    if (available < cost) {
+      return res.redirect(`/teacher/new?flash=insufficient_credits&need=${cost}&have=${Math.max(0, available)}`);
+    }
 
     const lessonFiles = (req.files && req.files.lessons) || [];
     const referenceFiles = (req.files && req.files.reference) || [];
@@ -1127,11 +1158,17 @@ app.post('/teacher/requests', teacherOnly,
 
       const requestId = await db.tx(async (client) => {
         const out = await client.query(
-          `insert into requests (teacher_id, subject_id, title, duration_min, total_marks, credits_quoted, notes)
-           values ($1, $2, $3, $4, $5, $6, $7) returning id`,
-          [teacher.id, teacher.subject_id, title, duration, marks, cost, notes]
+          `insert into requests (teacher_id, subject_id, title, duration_min, total_marks, credits_quoted, notes, credits_reserved)
+           values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
+          [teacher.id, teacher.subject_id, title, duration, marks, cost, notes, cost]
         );
         const id = out.rows[0].id;
+
+        // حجز مبلغ الطلب من رصيد المدرس لحد التسليم
+        await client.query(
+          'update users set reserved_credits = reserved_credits + $1 where id = $2',
+          [cost, teacher.id]
+        );
 
         for (const { type, count } of chosen) {
           await client.query(

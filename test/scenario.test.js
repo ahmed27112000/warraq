@@ -142,7 +142,12 @@ async function requestIds(client, base = '/admin') {
       includes(res.text, 'مسائل');
     });
     const after = await balance(teacher);
-    check('الرصيد ما اتخصمش عند الطلب', () => eq(after, 15));
+    check('المتاح بقى صفر بعد حجز 15', () => eq(after, 0));
+    const dash = await teacher.get('/teacher');
+    check('الإجمالي لسه 15 والمحجوز ظاهر', () => {
+      includes(dash.text, 'محجوز لطلبات شغالة');
+      includes(dash.text, 'إجمالي رصيدك 15 كريديت');
+    });
 
     console.log('\n4) بدء العمل + التقدّم + بنك الأسئلة + تصدير Word');
     res = await admin.post(`/admin/requests/${newId}/start`);

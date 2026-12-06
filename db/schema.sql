@@ -227,3 +227,7 @@ alter table public.brand_templates enable row level security;
 -- وصف قصير لكل نوع سؤال (اختياري)
 alter table public.question_types add column if not exists note text;
 alter table public.question_types add column if not exists created_by bigint references public.users(id) on delete set null;
+
+-- حجز الكريديت وقت إرسال الطلب (الخصم الفعلي عند التسليم)
+alter table public.users    add column if not exists reserved_credits integer not null default 0;
+alter table public.requests add column if not exists credits_reserved integer not null default 0;
