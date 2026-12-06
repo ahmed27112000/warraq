@@ -594,7 +594,7 @@ function adminTeachers({ teachers, subjects, user, csrf, flash }) {
           <label class="field"><span>رقم الموبايل (اختياري)</span>
             <input name="phone" placeholder="01000000000"></label>
           <label class="field"><span>رصيد ابتدائي بالكريديت</span>
-            <input name="credits" type="number" min="0" step="1" value="0"></label>
+            <input name="credits" type="number" min="0" step="1" value="0" placeholder="مثال: 20"></label>
         </div>
         <button class="btn btn-primary" type="submit" ${subjects.length ? '' : 'disabled'}>إنشاء الحساب</button>
         ${subjects.length ? '' : '<p class="hint">لازم تضيف مادة الأول من الإعدادات.</p>'}
@@ -670,7 +670,10 @@ function adminTeacher({ teacher, requests, itemsByRequest = {}, ledger, user, cs
       <div class="card-head"><h2>إعادة تعيين كلمة السر</h2></div>
       <form method="post" action="/admin/teachers/${teacher.id}/password" class="inline-form-row">
         <input type="hidden" name="_csrf" value="${esc(csrf)}">
-        <input name="password" type="text" required minlength="8" placeholder="كلمة سر جديدة (8 حروف على الأقل)" autocomplete="new-password">
+        <label class="field field-inline">
+          <span>كلمة سر جديدة</span>
+          <input name="password" type="text" required minlength="8" placeholder="8 حروف على الأقل" autocomplete="new-password">
+        </label>
         <button class="btn btn-ghost" type="submit">تعيين</button>
       </form>
     </section>
@@ -1057,7 +1060,11 @@ function requestPage({ req, items = [], lessonFiles, resultFiles, referenceFiles
       <form method="post" action="/admin/requests/${req.id}/deliver" enctype="multipart/form-data" class="stack">
         <input type="hidden" name="_csrf" value="${esc(csrf)}">
         <label class="field"><span>ملفات النتيجة (Word / PDF)</span>
-          <input type="file" name="results" multiple accept=".pdf,.doc,.docx">
+          <span class="file-drop">
+            <span class="file-cta">اختار ملفات النتيجة</span>
+            <span class="file-name">مفيش ملفات مختارة</span>
+            <input type="file" name="results" multiple accept=".pdf,.doc,.docx" class="file-native">
+          </span>
           <small class="hint">${hasQuestions
             ? 'النظام هيولّد نسختين Word من الأسئلة المسجلة تلقائيًا (بالحل / بدون حل) ويضيفهم للتسليم.'
             : 'مفيش أسئلة مسجلة على الطلب — ارفع ملفات التسليم بنفسك.'}</small>
@@ -1478,7 +1485,7 @@ function newRequestPage({ teacher, types, user, csrf, flash, minPrice, accepting
         <span>${esc(type.name)}</span>
       </label>
       <input class="type-count" name="count_${type.id}" type="number" min="0" max="200" step="1"
-             value="0" data-cost-input>
+             value="0" placeholder="0" aria-label="عدد أسئلة ${esc(type.name)}" data-cost-input>
       <span class="type-price" data-price="${type.price}">× ${num(type.price)} كريديت</span>
     </div>`;
 
@@ -1507,13 +1514,21 @@ function newRequestPage({ teacher, types, user, csrf, flash, minPrice, accepting
           <input name="title" required maxlength="120" placeholder="مثال: امتحان على النهايات والاتصال"></label>
 
         <label class="field"><span>ملفات الدرس (PDF أو صور)</span>
-          <input type="file" name="lessons" multiple accept=".pdf,.png,.jpg,.jpeg,.webp" data-max-files="5">
+          <span class="file-drop">
+            <span class="file-cta">اختار ملفات الدرس</span>
+            <span class="file-name" data-file-list>مفيش ملفات مختارة</span>
+            <input type="file" name="lessons" multiple accept=".pdf,.png,.jpg,.jpeg,.webp" data-max-files="5" class="file-native">
+          </span>
           <small class="hint">لحد 5 ملفات، كل ملف 10 م.ب كحد أقصى.</small>
           <span class="file-picked" data-file-list></span>
         </label>
 
         <label class="field"><span>صورة تصميم مرجعي (اختياري)</span>
-          <input type="file" name="reference" accept=".png,.jpg,.jpeg,.webp,.pdf">
+          <span class="file-drop">
+            <span class="file-cta">اختار صورة</span>
+            <span class="file-name">مفيش ملف مختار</span>
+            <input type="file" name="reference" accept=".png,.jpg,.jpeg,.webp,.pdf" class="file-native">
+          </span>
           <small class="hint">لو عندك امتحان عاجبك شكله، ارفع صورته ونحاول نطلع بنفس الروح والألوان.</small>
         </label>
 
@@ -1586,13 +1601,14 @@ function accountPage({ user, csrf, flash }) {
         <form method="post" action="/account/password" class="stack">
           <input type="hidden" name="_csrf" value="${esc(csrf)}">
           <label class="field"><span>كلمة السر الحالية</span>
-            <input name="current_password" type="password" required autocomplete="current-password"></label>
+            <input name="current_password" type="password" required autocomplete="current-password" placeholder="اكتب كلمة السر اللي بتدخل بيها دلوقتي"></label>
           <div class="grid-2">
             <label class="field"><span>كلمة السر الجديدة</span>
-              <input name="new_password" type="password" required minlength="8" autocomplete="new-password"></label>
+              <input name="new_password" type="password" required minlength="8" autocomplete="new-password" placeholder="8 حروف على الأقل"></label>
             <label class="field"><span>تأكيد كلمة السر</span>
-              <input name="confirm_password" type="password" required minlength="8" autocomplete="new-password"></label>
+              <input name="confirm_password" type="password" required minlength="8" autocomplete="new-password" placeholder="اكتبها تاني"></label>
           </div>
+          <p class="hint">الحد الأدنى 8 حروف. لو نسيت كلمة السر الحالية، الأدمن يقدر يعيّنلك واحدة جديدة من صفحة المدرسين.</p>
           <p class="hint">8 حروف على الأقل.</p>
           <button class="btn btn-primary" type="submit">حفظ كلمة السر</button>
         </form>

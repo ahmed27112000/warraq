@@ -177,6 +177,21 @@
     });
   }
 
+  /* ------------------------ اسم الملف المختار بالعربي ------------------------ */
+  document.querySelectorAll('.file-drop').forEach((drop) => {
+    const input = drop.querySelector('input[type=file]');
+    const label = drop.querySelector('.file-name');
+    if (!input || !label) return;
+    input.addEventListener('change', () => {
+      const files = Array.from(input.files || []);
+      if (!files.length) {
+        label.textContent = input.multiple ? 'مفيش ملفات مختارة' : 'مفيش ملف مختار';
+        return;
+      }
+      label.textContent = files.map((f) => `${f.name} (${(f.size / (1024 * 1024)).toFixed(1)} م.ب)`).join(' · ');
+    });
+  });
+
   /* --------------------------- فورم إضافة سؤال --------------------------- */
   const questionForm = document.querySelector('[data-question-form]');
   if (questionForm) {
@@ -300,10 +315,13 @@
       });
     }
 
+    const isMobile = () => isAndroid() || isIOS();
+
     window.addEventListener('beforeinstallprompt', (event) => {
       event.preventDefault();
       deferred = event;
       if (installed()) return;
+      if (!isMobile()) return; // على الديسكتوب مش بنعرض الشريط
       buildPromptBar();
     });
 
