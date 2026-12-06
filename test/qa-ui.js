@@ -25,6 +25,7 @@ async function newUser(browser) {
   const ctx = await browser.createBrowserContext();
   const page = await ctx.newPage();
   await page.setViewport({ width: W, height: 900 });
+  await page.setCacheEnabled(false);
   page.errors = [];
   page.on('pageerror', (e) => page.errors.push('pageerror: ' + e.message));
   page.on('console', (m) => { if (m.type() === 'error') page.errors.push('console: ' + m.text().slice(0, 200)); });
@@ -106,6 +107,38 @@ async function pickTypes(page, howMany = 1, count = 2) {
     checks: [...document.querySelectorAll('[data-type-toggle]')].map((n) => n.checked),
   }));
   if (st.disabled) throw new Error('الزرار فضل معطّل — السبب من الصفحة: ' + JSON.stringify(st));
+}
+
+async function topUp(browser, base, amount = 100) {
+  const ctx = await browser.createBrowserContext();
+  const a = await ctx.newPage();
+  await a.setViewport({ width: W, height: 900 });
+  await login(a, base, 'admin', 'Admin@2026');
+  await go(a, base + '/admin/teachers');
+  const tid = await a.evaluate(() => {
+    const link = [...document.querySelectorAll('a[href^="/admin/teachers/"]')]
+      .map((x) => x.getAttribute('href')).find((x) => /^\/admin\/teachers\/\d+$/.test(x));
+    return link ? link.split('/').pop() : '';
+  });
+  if (!tid) throw new Error('مفيش مدرس تجريبي');
+  await go(a, base + '/admin/teachers/' + tid);
+  await a.$eval('form[action$="/credit"] input[name=amount]', (el) => { el.value = ''; });
+  await a.type('form[action$="/credit"] input[name=amount]', String(amount));
+  await Promise.all([
+    a.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 15000 }).catch(() => {}),
+    a.$eval('form[action$="/credit"] button[type=submit]', (b) => b.click()),
+  ]);
+  await ctx.close();
+}
+
+async function createRequest(page, base, title = 'طلب تجربة واجهة') {
+  await go(page, base + '/teacher/new');
+  await page.type('input[name=title]', title);
+  await page.type('textarea[name=lesson_text]', 'شرح تجريبي للدرس: النهايات والاتصال.');
+  await pickTypes(page, 1, 2);
+  await submit(page, '#submit-btn');
+  const m = page.url().match(/\/teacher\/requests\/(\d+)/);
+  return m ? m[1] : '';
 }
 
 async function step(name, fn) {
@@ -206,6 +239,7 @@ function makeFiles() {
       teacherPage = await newUser(browser);
       await login(teacherPage, h.base, 'qa_demo', 'Teacher@2026');
       if (want('teacher')) {
+        await topUp(browser, h.base, 100);
         const p = teacherPage;
         // (أ) وضع المحتوى: نص بدون ملف
         await go(p, h.base + '/teacher/new');
@@ -267,13 +301,22 @@ function makeFiles() {
 
     /* ============ 3) الأدمن: الطلبات ============ */
     if (want('adminreq')) {
+      if (!teacherPage) {
+        teacherPage = await newUser(browser);
+        await login(teacherPage, h.base, 'qa_demo', 'Teacher@2026');
+      }
+      await topUp(browser, h.base, 100);
+      const seeded = await createRequest(teacherPage, h.base, 'طلب مراجعة الأدمن');
+      if (seeded) { created.requests.push(seeded); ok('طلب تجربة اتعمل للأدمن → ' + seeded); }
+      else bad('الطلب التجريبي للأدمن ماتعملش: ' + teacherPage.url());
+
       const a = await newUser(browser);
       await login(a, h.base, 'admin', 'Admin@2026');
       a.url().includes('/admin') ? ok('دخول الأدمن → ' + a.url()) : bad('دخول الأدمن راح لـ ' + a.url());
       await a.screenshot({ path: SHOTS + '/admin-dash-' + W + '.png' });
 
-      for (const q of ['', '?status=new', '?status=in_progress', '?status=delivered', '?status=rejected', '?status=all', '?status=weird']) {
-        const res = await a.goto(h.base + '/admin/requests' + q, { waitUntil: 'domcontentloaded' }).catch(() => null);
+      for (const q of ['', '?status=pending', '?status=in_progress', '?status=delivered', '?status=completed', '?status=rejected', '?status=all', '?status=weird']) {
+        const res = await a.goto(h.base + '/admin' + q, { waitUntil: 'domcontentloaded' }).catch(() => null);
         const code = res ? res.status() : 0;
         if (code === 200) ok('قائمة الطلبات' + (q || ' (افتراضي)') + ' بيفتح');
         else bad('قائمة الطلبات' + q + ' → ' + code);
@@ -287,7 +330,7 @@ function makeFiles() {
       } else note('مفيش خانة بحث في الطلبات');
 
       // فتح أحدث طلب
-      await go(a, h.base + '/admin/requests?status=all');
+      await go(a, h.base + '/admin?status=all');
       const href = await a.evaluate(() => {
         const links = [...document.querySelectorAll('a[href^="/admin/requests/"]')].map((x) => x.getAttribute('href'));
         return links[0] || '';
@@ -308,8 +351,9 @@ function makeFiles() {
         if (!addForm) bad('مفيش فورم إضافة سؤال في صفحة الطلب');
         else {
           await a.type('form[action$="/questions"] textarea[name=text]', 'سؤال تجربة: أوجد نهاية (س²−4)/(س−2) عند س=2.');
-          const sel = await a.$('form[action$="/questions"] select[name=type_id]');
-          if (sel) await sel.select((await a.$$eval('form[action$="/questions"] select[name=type_id] option', (os) => os.map((o) => o.value).filter(Boolean)))[0]);
+          const opts = await a.$$eval('form[action$="/questions"] select[name=item_id] option', (os) => os.map((o) => o.value).filter(Boolean));
+          if (opts.length) await a.select('form[action$="/questions"] select[name=item_id]', opts[0]);
+          else note('مفيش أنواع أسئلة في فورم إضافة السؤال');
           await submit(a, 'form[action$="/questions"] button[type=submit]');
           const t = await flash(a);
           /تم|اتضاف|بنجاح/.test(t) ? ok('إضافة سؤال: ' + t) : bad('إضافة سؤال: ' + (t || a.url()));
@@ -322,6 +366,9 @@ function makeFiles() {
           // حذف السؤال
           const delBtn = await a.$('form[action^="/admin/questions/"] button');
           if (delBtn) {
+            const confirmTxt = await a.$eval('form[action^="/admin/questions/"] button', (b) => b.getAttribute('data-confirm') || '');
+            note('تأكيد حذف السؤال: ' + (confirmTxt || 'مفيش تأكيد'));
+            a.once('dialog', (d) => d.accept());
             await submit(a, 'form[action^="/admin/questions/"] button');
             const t2 = await flash(a);
             /تم|اتحذف|بنجاح/.test(t2) ? ok('حذف سؤال: ' + t2) : bad('حذف سؤال: ' + (t2 || a.url()));
