@@ -76,8 +76,9 @@ function mathRuns(text, { size = 24, bold = false, color = '0C2230' } = {}) {
     if (bufferIsArabic) {
       runs.push(new TextRun({ text: buffer, bold, size, color, font: FONT, rightToLeft: true }));
     } else {
+      // عزل كامل (LRI…PDI) حوالين كل مقطع لاتيني/رياضي: يمنع قلب الأسس والحدود
       runs.push(new TextRun({
-        text: `${LRM}${buffer}${LRM}`, bold, size, color, font: FONT, rightToLeft: false,
+        text: `\u2066${buffer}\u2069`, bold, size, color, font: FONT, rightToLeft: false,
       }));
     }
     buffer = '';
