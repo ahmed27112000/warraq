@@ -48,7 +48,7 @@ const MUTED = '5C6B7A';
 const GREEN = '1A7F4B';
 const LINE = 'C9D3DD';
 
-const { mathElement, setDigits } = require('./mathomml');
+const { mathElement, mathSegments, Math: OmmlMath, setDigits } = require('./mathomml');
 const { toDigits } = require('./digits');
 let DL = null; // لغة أرقام الورقة الحالية
 const { postProcess } = require('./docxpost');
@@ -163,7 +163,7 @@ function runs(text, { size = 26, bold = false, color = INK } = {}) {
 /** أي مقطع فيه رموز رياضية يتحوّل معادلة OMML بدل نص */
 // معادلة OMML لما فيه بنية رياضية حقيقية بس (تكامل/جذر/أس بعلامة ^).
 // الشرطة / مش علامة رياضة: «2/3» في سطر الإجابة كانت بتتحول معادلة و«)» تطلع غلط.
-const MATH_HINT = /[\u222b\u221a^]/;
+const MATH_HINT = /[\u222b\u221a^]|\d\s*\/\s*\d|from\s+x\s*=|من\s+س\s*=/;
 
 /** يفصل الكلام العادي اللي قبل المعادلة (مثل «احسب» أو "Evaluate") عن المعادلة */
 function splitLeadingMath(text) {
@@ -192,12 +192,19 @@ function richRuns(text, opts = {}) {
     // مقطع فيه حروف صغيرة/كبيرة: sup/sub حقيقي — أدق من معادلة OMML نصها Unicode
     if (VERT_CHAR.test(seg.text)) { out.push(...runs(seg.text, opts)); return; }
     if (MATH_HINT.test(seg.text)) {
-      const [pre, mathText] = splitLeadingMath(seg.text);
-      if (pre) out.push(...runs(pre, opts));
-      const el = mathElement(mathText);
-      if (el) { out.push(el); return; }
-      out.push(...runs(seg.text, opts));
-      return;
+      // نص + رياضيات مع بعض: الرياضيات oMath والكلام نص حقيقي
+      const segs = mathSegments(seg.text);
+      if (segs.some((sg) => sg.t === 'parts')) {
+        segs.forEach((sg) => {
+          if (sg.t === 'parts') { out.push(new OmmlMath({ children: sg.parts })); return; }
+          const rtlSeg = /[\u0600-\u06FF]/.test(sg.v);
+          out.push(new TextRun({
+            text: sg.v, bold: !!opts.bold, size: opts.size || 26, color: opts.color || INK,
+            font: rtlSeg ? AR_FONT : LAT_FONT, rightToLeft: rtlSeg,
+          }));
+        });
+        return;
+      }
     }
     out.push(...runs(seg.text, opts));
   });

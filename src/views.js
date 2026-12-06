@@ -80,9 +80,78 @@ function mathScripts(html) {
     .replace(/_(\{[^}]*\}|\([^)]*\)|[\w+−-]+)/g, (m, g) => `<sub>${toDigits(g.replace(/^[{(]|[})]$/g, ''), MATH_LANG)}</sub>`);
 }
 
+/* ---------------- رياضيات حقيقية في الـHTML: حدود فوق/تحت وكسور ---------------- */
+const LIM_TOK = '[^\\s,.;|⟧]+';
+const CANON_LIMIT_RULES = [
+  [new RegExp(`\\bfrom\\s+x\\s*=\\s*(${LIM_TOK})\\s+to\\s+x\\s*=\\s*(${LIM_TOK})`, 'gi'), '⟦$1|$2⟧'],
+  [new RegExp(`\\bfrom\\s+(${LIM_TOK})\\s+to\\s+(${LIM_TOK})`, 'gi'), '⟦$1|$2⟧'],
+  [new RegExp(`من\\s+س\\s*=\\s*(${LIM_TOK})\\s+إلى\\s+س\\s*=\\s*(${LIM_TOK})`, 'g'), '⟦$1|$2⟧'],
+  [new RegExp(`من\\s+(${LIM_TOK})\\s+إلى\\s+(${LIM_TOK})`, 'g'), '⟦$1|$2⟧'],
+];
+function canonLimitsHtml(text) {
+  let out = String(text || '');
+  CANON_LIMIT_RULES.forEach(([re, rep]) => { out = out.replace(re, rep); });
+  return out;
+}
+
+/** كسر a/b ككسر فوق بعضه */
+function fracHtml(tok) {
+  const m = String(tok).match(/^([^/]+)\/([^/]+)$/);
+  if (!m) return null;
+  return `<span class="frac"><span class="frac-num">${mathScripts(esc(m[1]))}</span><span class="frac-den">${mathScripts(esc(m[2]))}</span></span>`;
+}
+
+/** علامة رياضية بحدود فوق وتحت (تكامل أو قوس تقييم) */
+function limitsHtml(symHtml, low, high) {
+  return `<span class="nary"><span class="nary-sup">${mathScripts(esc(high))}</span>`
+    + `<span class="nary-sym">${symHtml}</span>`
+    + `<span class="nary-sub">${mathScripts(esc(low))}</span></span>`;
+}
+
+/**
+ * نص فيه رياضيات → HTML: ∫ بحدود فوق وتحت، [تعبير] بحدود، وكسور فوق بعضها.
+ * الكلام العادي بيفضل نص.
+ */
+function mathHtml(value) {
+  const canon = canonLimitsHtml(value);
+  const re = /∫\s*([^∫⟦]*?)\s*⟦([^|⟧]*)\|([^⟧]*)⟧|\[([^\[\]]*)\]\s*⟦([^|⟧]*)\|([^⟧]*)⟧/g;
+  let out = '';
+  let last = 0;
+  let m;
+  while ((m = re.exec(canon))) {
+    out += plainMathHtml(canon.slice(last, m.index));
+    if (m[1] !== undefined) {
+      const integrand = plainMathHtml(m[1]);
+      out += limitsHtml('∫', m[2], m[3]) + `<span class="math" dir="ltr">${integrand}</span>`;
+    } else {
+      out += limitsHtml(`[${plainMathHtml(m[4])}]`, m[5], m[6]);
+    }
+    last = m.index + m[0].length;
+  }
+  out += plainMathHtml(canon.slice(last));
+  return out;
+}
+
+/** النص العادي جوه تعبير رياضي: كسور + أسس، بدون التفاف */
+function plainMathHtml(chunk) {
+  const raw = String(chunk || '').replace(/⟦[^⟧]*⟧/g, ' ');
+  if (!raw.trim()) return raw ? ' ' : '';
+  return raw.split(/(\s+)/).map((tok) => {
+    if (!tok) return '';
+    if (/^\s+$/.test(tok)) return ' ';
+    const f = fracHtml(tok);
+    if (f) return f;
+    return mathScripts(esc(tok));
+  }).join('');
+}
+
 function mathSafe(value) {
   const text = String(value ?? '');
   if (!text) return '';
+  // رياضيات حقيقية (حدود تكامل فوق/تحت، كسور): تتولي قبل المسار العادي
+  if (/∫|from\s+x\s*=|من\s+س\s*=|\d\s*\/\s*\d/.test(text)) {
+    return mathHtml(text);
+  }
 
   const tokens = text.split(/(\s+)/);
   let out = '';
@@ -2088,6 +2157,13 @@ const PAPER_CSS = `
       .q-marks, .q-type { font-size: 12.5px; }
       .pdf-q-marks, .pdf-meta, .pdf-foot, .pdf-end-box span { font-size: 9pt; }
       .pdf-hint { display: inline-block; max-width: 240px; line-height: 1.5; }
+      /* رياضيات حقيقية: حدود فوق وتحت العلامة، وكسور فوق بعضها */
+      .nary { display: inline-flex; flex-direction: column; align-items: center; vertical-align: -0.32em; line-height: 1; margin: 0 0.14em; }
+      .nary-sup, .nary-sub { font-size: 0.56em; line-height: 1.05; }
+      .nary-sym { font-size: 1.12em; line-height: 1.06; }
+      .frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: -0.42em; line-height: 1; margin: 0 0.12em; }
+      .frac-num { padding: 0 0.18em 0.04em; border-bottom: 1px solid currentColor; }
+      .frac-den { padding: 0.04em 0.18em 0; }
       /* خط الورقة الوحيد في المعاينة والطباعة: IBM Plex Sans Arabic */
       .pdf-page, .pdf-page * { font-family: 'IBM Plex Sans Arabic', 'Cairo', system-ui, sans-serif !important; }
       /* الطباعة/الحفظ كـPDF: صفحة A4 بدون هوامش المتصفح، وكل .pdf-page لوحدها */

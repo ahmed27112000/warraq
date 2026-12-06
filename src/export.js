@@ -13,6 +13,7 @@ const {
   Document, Packer, Paragraph, TextRun, AlignmentType, PageBreak,
   Header, Footer, ImageRun, BorderStyle, PageNumber,
   Table, TableRow, TableCell, WidthType, ShadingType, VerticalAlign,
+  Math: OmmlMath,
 } = require('docx');
 const { forceLtrDocx } = require('./docxltr');
 
@@ -36,6 +37,7 @@ function setFont(name) { if (name) FONT = name; }
 
 const LAYOUTS = ['sheet', 'cards', 'classic', 'modern', 'minimal'];
 const { buildSheetDoc } = require('./sheet');
+const { mathParts, mathSegments, setDigits: setMathDigits } = require('./mathomml');
 
 function cleanColor(value) {
   const hex = String(value || '').replace('#', '').trim();
@@ -111,7 +113,23 @@ function segmentRuns(src) {
  * تقسيم النص لمقاطع عربي (RTL) وغير عربي (LTR معزول).
  * الأرقام والإنجليزي والرموز الرياضية بتتكتب LTR جوه فقرة عربية من غير ما تنعكس.
  */
+const LEGACY_MATH = /[\u222b\u221a^]|\d\s*\/\s*\d|from\s+x\s*=|من\s+س\s*=/;
+
 function mathRuns(text, { size = 24, bold = false, color = '0C2230' } = {}) {
+  // أي مقطع فيه رياضيات حقيقية (∫ بحدود، كسور، أسس) بيتحول معادلة OMML،
+  // والكلام العادي حواليه بيفضل نص حقيقي مش جوه المعادلة.
+  if (LEGACY_MATH.test(String(text ?? ''))) {
+    const segs = mathSegments(String(text ?? ''));
+    if (segs.some((sg) => sg.t === 'parts')) {
+      const out = [];
+      segs.forEach((sg) => {
+        if (sg.t === 'parts') { out.push(new OmmlMath({ children: sg.parts })); return; }
+        const rtlSeg = RTL_CHAR.test(sg.v);
+        out.push(new TextRun({ text: clean(sg.v), bold, size, color, font: FONT, rightToLeft: rtlSeg }));
+      });
+      return out;
+    }
+  }
   // نفصل الحروف الصغيرة/الكبيرة (x² / ⁻₂) الأول عشان تطلع sup/sub حقيقي في Word
   const parts = [];
   let buf = '';

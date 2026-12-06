@@ -13,6 +13,9 @@ const {
   MathSubScript,
   MathSubSuperScript,
   MathRadical,
+  MathIntegral,
+  MathFraction,
+  MathSquareBrackets,
 } = require('docx');
 
 // لغة أرقام المعادلة — بتتحدد من لغة الورقة قبل البناء
@@ -87,6 +90,16 @@ function pushText(out, text) {
   const parts = raw.split(/\s+/).filter((p) => p.length);
   parts.forEach((part, i) => {
     if (i || lead) out.push(spaceRun());
+    // كسر حقيقي فوق بعضه: 44/3 أو x³/3 (m:f)
+    const fr = part.match(/^([^/]+)\/([^/]+)$/);
+    if (fr && /[\d\u0660-\u0669\u06F0-\u06F9]/.test(part)) {
+      out.push(new MathFraction({
+        numerator: parseParts(fr[1]),
+        denominator: parseParts(fr[2]),
+        type: 'stacked',
+      }));
+      return;
+    }
     out.push(mr(part));
   });
 }
@@ -180,13 +193,137 @@ function parseParts(text) {
   return out;
 }
 
+/* ------------------- حدود التكامل كشكل رياضي حقيقي ------------------- */
+
+// «from x = 1 to x = 3» / «from 1 to 3» / «من س = ١ إلى س = ٣» كلها بتتحول
+// لعلامة واحدة ⟦حد سفلي|حد علوي⟧ قبل التحليل، وبعدها بتتلزق على ∫ أو على القوس.
+const LIMIT_TOK = String.raw`[^\s,.;|⟧]+`;
+const CANON_RULES = [
+  [new RegExp(String.raw`\bfrom\s+x\s*=\s*(${LIMIT_TOK})\s+to\s+x\s*=\s*(${LIMIT_TOK})`, 'gi'), '⟦$1|$2⟧'],
+  [new RegExp(String.raw`\bfrom\s+(${LIMIT_TOK})\s+to\s+(${LIMIT_TOK})`, 'gi'), '⟦$1|$2⟧'],
+  [new RegExp(String.raw`من\s+س\s*=\s*(${LIMIT_TOK})\s+إلى\s+س\s*=\s*(${LIMIT_TOK})`, 'g'), '⟦$1|$2⟧'],
+  [new RegExp(String.raw`من\s+(${LIMIT_TOK})\s+إلى\s+(${LIMIT_TOK})`, 'g'), '⟦$1|$2⟧'],
+];
+
+function canonLimits(text) {
+  let out = String(text || '');
+  CANON_RULES.forEach(([re, rep]) => { out = out.replace(re, rep); });
+  return out;
+}
+
+/** حد ككسر لو مكتوب a/b، وإلا رقم/حرف عادي */
+function boundParts(tok) {
+  const t = String(tok || '').trim();
+  const m = t.match(/^([^/]+)\/([^/]+)$/);
+  if (m) return [new MathFraction({ numerator: parseParts(m[1]), denominator: parseParts(m[2]), type: 'stacked' })];
+  return parseParts(t);
+}
+
+/** ∫ مع الحدود فوق وتحت العلامة (m:nary) — التكامل كله عنصر واحد */
+function buildIntegral(integrand, low, high) {
+  const opts = { children: parseParts(integrand), limits: 'aboveBelow' };
+  if (low) opts.subScript = boundParts(low);
+  if (high) opts.superScript = boundParts(high);
+  return new MathIntegral(opts);
+}
+
+/** [تعبير] بحدود فوق وتحت (m:sSubSup فوق m:d) */
+function buildBracketLimits(inner, low, high) {
+  const base = new MathSquareBrackets({ children: parseParts(inner) });
+  if (low && high) {
+    return new MathSubSuperScript({ children: [base], subScript: boundParts(low), superScript: boundParts(high) });
+  }
+  if (low) return new MathSubScript({ children: [base], subScript: boundParts(low) });
+  if (high) return new MathSuperScript({ children: [base], superScript: boundParts(high) });
+  return base;
+}
+
+const INTEGRAL_WITH_BOUNDS = /∫([^∫⟦]*?)\s*⟦([^|⟧]*)\|([^⟧]*)⟧/g;
+const BRACKET_WITH_BOUNDS = /\[([^\[\]]*)\]\s*⟦([^|⟧]*)\|([^⟧]*)⟧/g;
+
+/** النص → مكوّنات OMML كاملة (تكاملات، أقواس بحدود، كسور، أسس) */
+function mathParts(text) {
+  const canon = canonLimits(text);
+  const out = [];
+  const pushPlain = (chunk) => {
+    if (!chunk) return;
+    const rest = chunk.replace(/⟦[^⟧]*⟧/g, ' ');
+    if (rest.trim()) out.push(...parseParts(rest));
+  };
+
+  // نلقط التكاملات والأقواس بالحدود بالترتيب اللي جايين بيه في النص
+  const hits = [];
+  let m;
+  INTEGRAL_WITH_BOUNDS.lastIndex = 0;
+  while ((m = INTEGRAL_WITH_BOUNDS.exec(canon))) hits.push({ i: m.index, len: m[0].length, el: buildIntegral(m[1], m[2], m[3]) });
+  BRACKET_WITH_BOUNDS.lastIndex = 0;
+  while ((m = BRACKET_WITH_BOUNDS.exec(canon))) hits.push({ i: m.index, len: m[0].length, el: buildBracketLimits(m[1], m[2], m[3]) });
+  hits.sort((a, b) => a.i - b.i);
+
+  let pos = 0;
+  hits.forEach((hit) => {
+    if (hit.i < pos) return;
+    pushPlain(canon.slice(pos, hit.i));
+    out.push(hit.el);
+    pos = hit.i + hit.len;
+  });
+  pushPlain(canon.slice(pos));
+  return out;
+}
+
+const TOKEN_MATH = /[\u222b\u221a^]|\d\s*\/\s*\d|[\u00b9\u00b2\u00b3\u2070-\u2079\u2080-\u2089]/;
+
+/**
+ * يقسّم نص السؤال/الإجابة لمقاطع: نص عادي يتكتب TextRun، ورياضيات تتحول
+ * oMath لوحدها. كده الكلمات زي "Evaluate" تفضل نص حقيقي مش جوه المعادلة.
+ */
+function mathSegments(text) {
+  const canon = canonLimits(text);
+  const hits = [];
+  let m;
+  INTEGRAL_WITH_BOUNDS.lastIndex = 0;
+  while ((m = INTEGRAL_WITH_BOUNDS.exec(canon))) hits.push({ i: m.index, len: m[0].length, el: buildIntegral(m[1], m[2], m[3]) });
+  BRACKET_WITH_BOUNDS.lastIndex = 0;
+  while ((m = BRACKET_WITH_BOUNDS.exec(canon))) hits.push({ i: m.index, len: m[0].length, el: buildBracketLimits(m[1], m[2], m[3]) });
+  hits.sort((a, b) => a.i - b.i);
+
+  const segs = [];
+  const addText = (chunk) => {
+    String(chunk || '').replace(/⟦[^⟧]*⟧/g, ' ').split(/(\s+)/).forEach((tok) => {
+      if (!tok) return;
+      if (!tok.trim()) { segs.push({ t: 'text', v: tok }); return; }
+      if (TOKEN_MATH.test(tok)) {
+        const last = segs[segs.length - 1];
+        if (last && last.t === 'math' && last.open) { last.src += tok; return; }
+        segs.push({ t: 'math', src: tok, open: true });
+        return;
+      }
+      segs.push({ t: 'text', v: tok });
+    });
+    const last = segs[segs.length - 1];
+    if (last && last.t === 'math') last.open = false;
+  };
+
+  let pos = 0;
+  hits.forEach((hit) => {
+    if (hit.i < pos) return;
+    addText(canon.slice(pos, hit.i));
+    segs.push({ t: 'parts', parts: [hit.el] });
+    pos = hit.i + hit.len;
+  });
+  addText(canon.slice(pos));
+
+  return segs.map((sg) => (sg.t === 'math' ? { t: 'parts', parts: parseParts(sg.src) } : sg))
+    .filter((sg) => sg.t === 'text' ? sg.v !== '' : (sg.parts && sg.parts.length));
+}
+
 /** مقطع رياضي كامل جاهز للفقرة */
 function mathElement(src) {
   const text = String(src || '').trim();
   if (!text) return null;
-  const parts = parseParts(text);
+  const parts = mathParts(text);
   if (!parts.length) return null;
   return new OmmlMath({ children: parts });
 }
 
-module.exports = { mathElement, parseParts, setDigits };
+module.exports = { Math: OmmlMath, mathElement, mathParts, mathSegments, parseParts, canonLimits, setDigits };

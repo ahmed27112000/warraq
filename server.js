@@ -2099,7 +2099,15 @@ app.get('/healthz', async (req, res) => {
     dbError = `${err.code || ''} ${err.message}`.trim();
     console.error('[healthz]', dbError);
   }
-  res.json({ ok: true, db: dbState, db_error: dbError, storage: storage.DRIVER, render: renderqueue.snapshot() });
+  res.json({
+    ok: true,
+    db: dbState,
+    db_error: dbError,
+    storage: storage.DRIVER,
+    render: renderqueue.snapshot(),
+    // إصدار الكود اللي شغّال فعلاً على الاستضافة (Render بيحطه في البيئة)
+    commit: (process.env.RENDER_GIT_COMMIT || process.env.GIT_COMMIT || '').slice(0, 7) || null,
+  });
 });
 
 /* -------------------------------- errors ---------------------------------- */
