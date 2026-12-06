@@ -106,6 +106,24 @@ function num(value) {
   return new Intl.NumberFormat('en-US').format(Number(value) || 0);
 }
 
+// حروف الاختيارات: الورقة كلها بحروف واحدة (الرياضيات والإنجليزي لاتيني،
+// والباقي عربي) — نفس الحروف في المتن وفي سطر الإجابة.
+const LETTERS_AR = ['أ', 'ب', 'ج', 'د', 'هـ', 'و'];
+const LETTERS_EN = ['A', 'B', 'C', 'D', 'E', 'F'];
+function latinDominant(text) {
+  const t = String(text || '');
+  return (t.match(/[A-Za-z]/g) || []).length > (t.match(/[\u0600-\u06FF]/g) || []).length;
+}
+function lettersForSheet(subject) {
+  return /رياضيات|math|إنجليزي|english/i.test(String(subject || '')) ? LETTERS_EN : LETTERS_AR;
+}
+function letterIndex(ch) {
+  const c = String(ch || '').trim();
+  const en = LETTERS_EN.indexOf(c.toUpperCase());
+  return en >= 0 ? en : LETTERS_AR.indexOf(c);
+}
+function answerHead(L, i) { return `${L[i] || i + 1}${L === LETTERS_AR ? ' - ' : ') '}`; }
+
 /** يحوّل وقت قاعدة البيانات لوقت القاهرة بصيغة عربية. */
 function fmtDate(value, { withTime = true } = {}) {
   if (!value) return '—';
@@ -1985,6 +2003,8 @@ const PAPER_CSS = `
       .q-opts { font-size: 13px; }
       .q-marks, .q-type { font-size: 12.5px; }
       .pdf-q-marks, .pdf-meta, .pdf-foot, .pdf-end-box span { font-size: 9pt; }
+      /* الورقة اللاتينية: السؤال بلوك LTR — الرقم والدرجة على الشمال ورا بعض */
+      .pdf-ltr .pdf-q-line, .pdf-ltr .pdf-opts, .pdf-ltr .pdf-answer { direction: ltr; text-align: left; }
     </style>`;
 
 function withPaperCss(html) {
@@ -2349,8 +2369,8 @@ function pdfHeader({ brand, template }) {
     </header>`;
 }
 
-function questionBlock(question, counter, withAnswers) {
-  const letters = ['أ', 'ب', 'ج', 'د', 'هـ', 'و'];
+function questionBlock(question, counter, withAnswers, L = LETTERS_AR) {
+  const letters = L;
   const options = Array.isArray(question.options) ? question.options : [];
   const optionsHtml = options.length ? `
       <div class="pdf-opts">
@@ -2362,13 +2382,20 @@ function questionBlock(question, counter, withAnswers) {
 
   let answer = '';
   if (withAnswers) {
-    if (question.answer_kind === 'truefalse') {
+    const correctIdx = Number(question.correct_index);
+    if (options.length >= 2 && Number.isFinite(correctIdx) && options[correctIdx]) {
+      // سطر الإجابة يتبع الاختيار المعلّم بـ✓ نفسه
+      answer = `${answerHead(letters, correctIdx)}${options[correctIdx]}`;
+    } else if (question.answer_kind === 'truefalse') {
       answer = question.model_answer === 'false' ? 'خطأ' : 'صح';
     } else if (question.answer_kind === 'text') {
-      answer = question.model_answer || '';
+      const raw = String(question.model_answer || '').trim();
+      const m = raw.match(/^([A-Za-z]|[أ-ي])\s*([)\-.])\s*(.+)$/);
+      const idx = m ? letterIndex(m[1]) : -1;
+      answer = idx >= 0 ? `${answerHead(letters, idx)}${m[3].trim()}` : raw;
     } else {
       const idx = Number(question.correct_index);
-      if (Number.isFinite(idx) && options[idx]) answer = `${letters[idx] || idx + 1}) ${options[idx]}`;
+      if (Number.isFinite(idx) && options[idx]) answer = `${answerHead(letters, idx)}${options[idx]}`;
     }
   }
 
@@ -2403,7 +2430,7 @@ function endBlock(withAnswers) {
 /** هيكل صفحة A4 فاضية — المتصفح هو اللي بيقسّم الأسئلة عليها بعدين. */
 function pageShell({ brand, template, title, withAnswers }) {
   return `
-    <section class="pdf-page pdf-page-${template}" style="--brand:${esc(brand.color || '#1a73a7')}">
+    <section class="pdf-page pdf-page-${template} ${latinDominant(brand.subject || '') ? 'pdf-ltr' : 'pdf-rtl'}" style="--brand:${esc(brand.color || '#1a73a7')}">
       ${pdfHeader({ brand, template })}
       <div class="pdf-title">
         <strong>${esc(title)}</strong>
@@ -2420,7 +2447,8 @@ function pageShell({ brand, template, title, withAnswers }) {
 function printPage({ req, brand, questions, withAnswers, template, isAdmin, user, csrf, flash }) {
   // الأسئلة بتترندر كلها في مخزن مخفي، والمتصفح بيقسّمها على صفحات A4
   // حسب طول كل سؤال فعليًا (مش عدد ثابت لكل صفحة).
-  const blocks = questions.map((q, i) => questionBlock(q, i + 1, withAnswers)).join('');
+  const L = lettersForSheet(brand.subject || '');
+  const blocks = questions.map((q, i) => questionBlock(q, i + 1, withAnswers, L)).join('');
   const shell = pageShell({ brand, template, title: req.title, withAnswers });
 
   const fileName = `${req.title} - ${withAnswers ? 'بالحل' : 'بدون حل'}`;

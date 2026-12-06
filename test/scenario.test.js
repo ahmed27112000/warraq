@@ -471,6 +471,12 @@ async function requestIds(client, base = '/admin') {
 
     res = await admin.get('/healthz');
     check('فحص الصحة شغال', () => eq(res.status, 200));
+
+    console.log('\n14) حروف الاختيارات حسب لغة الورقة');
+    const { lettersForSheet } = require('../src/sheet');
+    check('الرياضيات بحروف لاتينية', () => eq(lettersForSheet('الرياضيات').join(''), 'ABCDEF'));
+    check('اللغة العربية بحروف عربية', () => eq(lettersForSheet('اللغة العربية')[0], 'أ'));
+    check('الإنجليزي بحروف لاتينية', () => eq(lettersForSheet('English')[0], 'A'));
   } catch (err) {
     failed += 1;
     failures.push({ name: 'خطأ غير متوقع', message: err.stack || err.message });

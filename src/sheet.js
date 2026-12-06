@@ -116,18 +116,43 @@ function latinDominant(text) {
 }
 
 const LETTERS_AR = ['أ', 'ب', 'ج', 'د', 'هـ', 'و'];
-const LETTERS_EN = ['a', 'b', 'c', 'd', 'e', 'f'];
+const LETTERS_EN = ['A', 'B', 'C', 'D', 'E', 'F'];
+// حروف الاختيارات بتاعة الورقة كلها (مش كل سؤال لوحده) — الرياضيات والإنجليزي
+// لاتيني، والباقي عربي. نفس الحروف بتستخدم في المتن وفي سطر الإجابة.
+function lettersForSheet(subject) {
+  const s = String(subject || '');
+  return /رياضيات|math|إنجليزي|english/i.test(s) ? LETTERS_EN : LETTERS_AR;
+}
 function lettersFor(text) { return latinDominant(text) ? LETTERS_EN : LETTERS_AR; }
+function letterIndex(ch) {
+  const c = String(ch || '').trim();
+  const en = LETTERS_EN.indexOf(c.toUpperCase());
+  if (en >= 0) return en;
+  return LETTERS_AR.indexOf(c);
+}
+function answerHead(L, i) { return `${L[i] || i + 1}${L === LETTERS_AR ? ' - ' : ') '}`; }
 
-function answerOf(q) {
+function answerOf(q, L = LETTERS_AR) {
   if (q.answer_kind === 'truefalse') return q.model_answer === 'false' ? 'خطأ' : 'صح';
-  if (q.answer_kind === 'text') return q.model_answer || '';
   const opts = Array.isArray(q.options) ? q.options : [];
-  const i = Number(q.correct_index);
-  if (Number.isFinite(i) && opts[i]) {
-    const L = lettersFor(q.text);
-    return `${L[i] || i + 1} - ${opts[i]}`;
+  // لو فيه اختيارات وفيه إجابة صحيحة محددة، سطر الإجابة يتبعها بالظبط
+  // (نفس اللي عليه علامة ✓) — مش حرف محفوظ في نص الإجابة
+  const correct = Number(q.correct_index);
+  if (opts.length >= 2 && Number.isFinite(correct) && opts[correct]) {
+    return `${answerHead(L, correct)}${opts[correct]}`;
   }
+  if (q.answer_kind === 'text') {
+    // الإجابة المحفوظة ممكن تبدأ بحرف من طقم تاني (a) أو أ)) — بنحولها لحروف الورقة
+    const raw = String(q.model_answer || '').trim();
+    const m = raw.match(/^([A-Za-z]|[أ-ي])\s*([)\-.])\s*(.+)$/);
+    if (m) {
+      const idx = letterIndex(m[1]);
+      if (idx >= 0) return `${answerHead(L, idx)}${m[3].trim()}`;
+    }
+    return raw;
+  }
+  const i = Number(q.correct_index);
+  if (Number.isFinite(i) && opts[i]) return `${answerHead(L, i)}${opts[i]}`;
   return '';
 }
 
@@ -196,6 +221,7 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
   const qCount = questions.length;
   // اتجاه الورقة كلها = لغة المادة (مش لغة كل سؤال)
   const isRtl = !latinDominant(subject || (request && request.title) || '');
+  const L = lettersForSheet(subject || (request && request.title) || '');
   const AL = isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT;
   const IND = isRtl ? { right: 360 } : { left: 360 };
   const T = isRtl
@@ -238,7 +264,7 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
               margins: { top: 0, bottom: 0, left: 0, right: 0 },
               children: [new Paragraph({
                 bidirectional: isRtl,
-                alignment: isRtl ? AlignmentType.LEFT : AlignmentType.RIGHT,
+                alignment: AlignmentType.LEFT,
                 spacing: { after: 0 },
                 children: [new TextRun({
                   text: withAnswers ? T.model : T.student,
@@ -356,14 +382,7 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
   questions.forEach((q, index) => {
     const children = [];
 
-    const qHead = new Table({
-      width: { size: 100, type: WidthType.PERCENTAGE },
-      visuallyRightToLeft: isRtl,
-      borders: noBorders,
-      rows: [new TableRow({
-        cantSplit: true,
-        children: [
-          new TableCell({
+    const numCell = new TableCell({
             borders: noBorders,
             width: { size: 7, type: WidthType.PERCENTAGE },
             verticalAlign: VerticalAlign.TOP,
@@ -378,8 +397,9 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
                 shading: { type: ShadingType.CLEAR, fill: NAVY, color: 'auto' },
               })],
             })],
-          }),
-          new TableCell({
+          });
+
+    const textCell = new TableCell({
             borders: noBorders,
             width: { size: 81, type: WidthType.PERCENTAGE },
             margins: { top: 0, bottom: 0, left: 0, right: 0 },
@@ -390,32 +410,41 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
               keepNext: true,
               children: [...richRuns(q.text || '', { size: 28, bold: true, color: INK })],
             })],
-          }),
-          new TableCell({
+          });
+
+    const marksCell = new TableCell({
             borders: noBorders,
             width: { size: 12, type: WidthType.PERCENTAGE },
             verticalAlign: VerticalAlign.TOP,
             margins: { top: 0, bottom: 0, left: 0, right: 0 },
             children: [new Paragraph({
               bidirectional: false,
-              alignment: isRtl ? AlignmentType.LEFT : AlignmentType.RIGHT,
+              alignment: AlignmentType.LEFT,
               spacing: { before: 20, after: 60 },
               keepNext: true,
               children: [new TextRun({ text: q.marks ? `(${q.marks})` : '', size: 18, color: MUTED, font: LAT_FONT, rightToLeft: false })],
             })],
-          }),
-        ],
+          });
+
+    const qHead = new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      visuallyRightToLeft: isRtl,
+      borders: noBorders,
+      rows: [new TableRow({
+        cantSplit: true,
+        // عربي: الرقم يمين والنص في الوسط والدرجة شمال. لاتيني: بلوك LTR —
+        // الرقم والدرجة على الشمال ورا بعض وبعدهم النص.
+        children: isRtl ? [numCell, textCell, marksCell] : [numCell, marksCell, textCell],
       })],
     });
     children.push(qHead);
 
     const options = Array.isArray(q.options) ? q.options : [];
-    const L = lettersFor(q.text);
     options.forEach((opt, i) => {
       const correct = Number(q.correct_index) === i;
       const marked = withAnswers && correct;
       const letter = L[i] || String(i + 1);
-      const head = isRtl ? `${letter}- ` : `${letter}) `;
+      const head = L === LETTERS_AR ? `${letter}- ` : `${letter}) `;
       children.push(new Paragraph({
         bidirectional: isRtl,
         alignment: AL,
@@ -441,7 +470,7 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
     }
 
     if (withAnswers) {
-      const ans = answerOf(q);
+      const ans = answerOf(q, L);
       if (ans) {
         children.push(new Paragraph({
           bidirectional: isRtl,
@@ -478,4 +507,4 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
   return Packer.toBuffer(doc).then((buf) => postProcess(buf, { mathSize: 28 }));
 }
 
-module.exports = { buildSheetDoc, latinDominant, lettersFor, segments };
+module.exports = { buildSheetDoc, latinDominant, lettersFor, lettersForSheet, segments };
