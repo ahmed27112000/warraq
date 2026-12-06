@@ -2257,6 +2257,7 @@ const PAPER_CSS = `
         background: #d4a32c; color: #3a2a05; font-weight: 700;
         border-radius: 1.2mm; padding: .7mm 3mm;
       }
+      .pdf-ltr .pdf-head, .pdf-ltr .pdf-foot, .pdf-ltr .pdf-chips { direction: ltr; }
       .pdf-end-rule { background: #d4a32c; opacity: .55; }
       .pdf-end-text { color: #4a1e6e; }
     </style>`;
