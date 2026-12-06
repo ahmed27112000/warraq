@@ -22,7 +22,7 @@ async function signIn(browser, base, username, password) {
   const h = await startHarness({ demo: true });
   const browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new', args: ['--no-sandbox', '--disable-dev-shm-usage', '--lang=ar-EG'], defaultViewport: { width: W, height: H, deviceScaleFactor: 1 } });
   try {
-    await signIn(browser, h.base, USER === 'admin' ? 'admin' : 'rabeeh', USER === 'admin' ? 'Admin@2026' : 'Teacher@2026');
+    await signIn(browser, h.base, USER === 'admin' ? 'admin' : 'qa_demo', USER === 'admin' ? 'Admin@2026' : 'Teacher@2026');
     const page = await browser.newPage();
     await page.goto(h.base + URLP, { waitUntil: 'domcontentloaded' });
     await page.evaluate(() => (document.fonts ? document.fonts.ready : null)).catch(() => {});

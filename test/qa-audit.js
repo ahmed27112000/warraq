@@ -142,7 +142,7 @@ const AUDIT = () => {
       ];
     };
 
-    const login = { admin: ['admin', 'Admin@2026'], teacher: ['rabeeh', 'Teacher@2026'] };
+    const login = { admin: ['admin', 'Admin@2026'], teacher: ['qa_demo', 'Teacher@2026'] };
     for (const user of USERS) {
       for (const size of SIZES) {
         const browser = await puppeteer.launch({

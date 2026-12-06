@@ -81,7 +81,7 @@ async function shot(page, name, { full = true } = {}) {
 
     console.log('تسجيل الدخول…');
     await signIn(adminBrowser, harness.base, 'admin', 'Admin@2026');
-    await signIn(teacherBrowser, harness.base, 'rabeeh', 'Teacher@2026');
+    await signIn(teacherBrowser, harness.base, 'qa_demo', 'Teacher@2026');
     console.log('جاهز للتصوير');
 
     // نجيب أرقام الطلبات من لوحة الأدمن
@@ -138,7 +138,7 @@ async function shot(page, name, { full = true } = {}) {
       const browser = await launch(size.w, size.h);
       try {
         await signIn(browser, harness.base, 'rabbeh_placeholder', 'x').catch(() => {});
-        await signIn(browser, harness.base, 'rabeeh', 'Teacher@2026');
+        await signIn(browser, harness.base, 'qa_demo', 'Teacher@2026');
         const page = await browser.newPage();
         for (const item of PAGES) {
           await page.goto(`${harness.base}${item.path}`, { waitUntil: 'domcontentloaded' });

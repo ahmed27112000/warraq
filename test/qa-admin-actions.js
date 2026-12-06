@@ -69,6 +69,7 @@ async function click(page, sel, wait = 4000) {
   };
   const reqA = await mk('طلب إجراءات أ');
   const reqB = await mk('طلب إجراءات ب');
+  const reqC = await mk('طلب تسليم جزئي');
   console.log('طلبات: ' + reqA + ' / ' + reqB);
 
   const browser = await puppeteer.launch({
@@ -177,6 +178,33 @@ async function click(page, sel, wait = 4000) {
       const st = await page.evaluate(() => document.body.innerText.includes('مرفوض'));
       st ? ok('حالة الطلب بقت مرفوض') : bad('الحالة مش مرفوض');
     }
+
+    // ---- الطلب ج: تسليم جزئي ----
+    if (reqC) {
+      await page.goto(h.base + '/admin/requests/' + reqC, { waitUntil: 'domcontentloaded' });
+      if (await page.$('form[action$="/start"] button')) await click(page, 'form[action$="/start"] button');
+      // سؤال واحد بس من سؤالين مطلوبين
+      const o3 = await page.$$eval('form[action$="/questions"] select[name=item_id] option', (os) => os.map((o) => o.value).filter(Boolean));
+      if (o3.length) {
+        await page.select('form[action$="/questions"] select[name=item_id]', o3[0]);
+        await page.type('form[action$="/questions"] textarea[name=text]', 'سؤال جزئي: عرّف النهاية.');
+        await click(page, 'form[action$="/questions"] button[type=submit]');
+        console.log('OK   سؤال الجزئي: ' + (await flash(page)));
+      }
+      await page.goto(h.base + '/admin/requests/' + reqC, { waitUntil: 'domcontentloaded' });
+      const partialRadio = await page.$('form[action$="/deliver"] input[name=mode][value=partial]');
+      if (!partialRadio) bad('مفيش اختيار تسليم جزئي');
+      else {
+        await page.evaluate(() => { const r = document.querySelector('form[action$="/deliver"] input[name=mode][value=partial]'); r.checked = true; });
+        const fileC = await page.$('form[action$="/deliver"] input[type=file]');
+        if (fileC) await fileC.uploadFile(pdf);
+        await click(page, 'form[action$="/deliver"] button[type=submit]');
+        const t = await flash(page);
+        /اتسلّم|تم التسليم|تم/.test(t) ? ok('تسليم جزئي: ' + t) : bad('تسليم جزئي: ' + (t || page.url()));
+        const st = await page.evaluate(() => document.body.innerText);
+        /جزئي|اكتفاء/.test(st) ? ok('الصفحة بتوضح إن التسليم جزئي') : note('الصفحة مش بتقول جزئي صريح');
+      }
+    } else note('طلب التسليم الجزئي ماتعملش');
 
     if (errs.length) note('أخطاء جافاسكربت في الصفحة: ' + errs.slice(0, 3).join(' | '));
   } catch (e) {

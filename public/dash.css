@@ -553,3 +553,8 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
   .table th, .table td { padding: 9px 12px; }
   .wq .card-head h2, .wq .card h2 { font-size: 13px; }
 }
+
+/* أهداف لمس: لينك «تعديل» في صفوف لوحة المدرس كان 29×12 */
+@media (max-width: 899px) {
+  .wq .idl { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; }
+}
