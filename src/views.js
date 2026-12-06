@@ -136,6 +136,8 @@ const FLASH = {
   request_completed: ['ok', 'تم إغلاق الطلب كمكتمل.'],
   subject_added: ['ok', 'تمت إضافة المادة.'],
   type_added: ['ok', 'تمت إضافة نوع السؤال.'],
+  type_exists: ['err', 'فيه نوع سؤال بنفس الاسم في مادتك بالفعل.'],
+  no_subject: ['err', 'مادتك مش متحددة عند الأدمن — كلّم الأدمن يحددها الأول.'],
   type_saved: ['ok', 'تم حفظ نوع السؤال.'],
   type_deleted: ['ok', 'تم حذف نوع السؤال.'],
   type_toggled: ['ok', 'تم تغيير حالة نوع السؤال.'],
@@ -200,6 +202,7 @@ function layout({ title, user, active = '', body, flash = '', csrf = '' }) {
       ? [
         { href: '/teacher', label: 'طلباتي', key: 'home' },
         { href: '/teacher/new', label: 'طلب جديد', key: 'new' },
+        { href: '/teacher/subject', label: 'مادتي', key: 'subject' },
         { href: '/teacher/brand', label: 'هويتي', key: 'brand' },
         { href: '/account', label: 'الحساب', key: 'account' },
       ]
@@ -1311,6 +1314,76 @@ function requestPage({ req, items = [], lessonFiles, resultFiles, referenceFiles
 
 /* ------------------------------ teacher pages ----------------------------- */
 
+function teacherSubjectPage({ teacher, subject, types, user, csrf, flash }) {
+  const kindLabel = (k) => ANSWER_KINDS[k] || ANSWER_KINDS.text;
+
+  const rows = types.map((t) => `
+    <div class="qt-row">
+      <div class="qt-main">
+        <strong class="qt-name">${esc(t.name)}</strong>
+        ${t.note ? `<span class="qt-note">${esc(t.note)}</span>` : ''}
+        <span class="qt-meta">
+          <span class="qt-badge">${esc(kindLabel(t.answer_kind))}</span>
+          <span class="qt-state ${t.is_active ? 'is-on' : 'is-off'}">${t.is_active ? 'متاح' : 'موقوف من الأدمن'}</span>
+        </span>
+      </div>
+      <div class="qt-price">سعر السؤال: <b>${num(t.price)}</b> كريدت</div>
+    </div>`).join('');
+
+  const body = `
+    <section class="page-head">
+      <div>
+        <h1>مادتي${subject ? ' — ' + esc(subject.name) : ''}</h1>
+        <p class="muted">دي أنواع الأسئلة اللي تقدر تطلبها في مادتك. ضيف اللي ناقص، والأدمن بيشوفه ويحدد سعره لو حب.</p>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div>
+          <h2>أنواع الأسئلة في مادتك</h2>
+          <p class="card-sub">كل نوع بيظهر في صفحة «طلب جديد» بسعر الكريدت بتاعه.</p>
+        </div>
+      </div>
+
+      ${!subject ? '<p class="empty-state">مادتك مش متحددة. كلّم الأدمن يحدد مادتك من صفحة المدرسين، وبعدها هتقدر تضيف أنواع الأسئلة.</p>' : `
+        ${rows ? `<div class="qt-list">${rows}</div>`
+          : '<p class="empty-state">مفيش أنواع أسئلة في مادتك لسه — اضغط «+ إضافة نوع سؤال» وضيف أول نوع.'}
+
+        <details class="add-box">
+          <summary class="btn btn-primary add-toggle">+ إضافة نوع سؤال</summary>
+          <form method="post" action="/teacher/question-types" class="add-type-form">
+            <input type="hidden" name="_csrf" value="${esc(csrf)}">
+            <label class="field">
+              <span>اسم النوع</span>
+              <input name="name" required maxlength="60" placeholder="مثال: علل">
+            </label>
+            <label class="field">
+              <span>السعر بالكريدت</span>
+              <input name="price" type="number" min="0" max="1000" step="1" value="1" placeholder="مثال: 1">
+            </label>
+            <label class="field">
+              <span>نوع الإجابة</span>
+              <select name="answer_kind">
+                ${Object.entries(ANSWER_KINDS).map(([value, label]) =>
+                  `<option value="${value}">${label}</option>`).join('')}
+              </select>
+            </label>
+            <label class="field field-wide">
+              <span>وصف سطر واحد (اختياري)</span>
+              <input name="note" maxlength="120" placeholder="مثال: سؤال بيطلب تفسير السبب في جملة">
+            </label>
+            <div class="add-actions">
+              <button class="btn btn-primary" type="submit">إضافة النوع لمادتي</button>
+              <span class="hint">النوع ده هيبان لمادتك بس، والأدمن هيشوفه في الإعدادات.</span>
+            </div>
+          </form>
+        </details>`}
+    </section>`;
+
+  return layout({ title: 'مادتي', user, csrf, active: 'subject', flash, body });
+}
+
 function teacherDashboard({ teacher, requests, itemsByRequest = {}, stats, user, csrf, flash, accepting, blocked }) {
   const canRequest = accepting && teacher.is_active && teacher.credits > 0;
 
@@ -1568,6 +1641,7 @@ module.exports = {
   adminSettings,
   requestPage,
   teacherDashboard,
+  teacherSubjectPage,
   newRequestPage,
   accountPage,
   errorPage,

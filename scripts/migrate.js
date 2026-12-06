@@ -9,10 +9,13 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const db = require('../src/db');
+const { seedDefaultQuestionTypes } = require('../src/seed-types');
 
 async function run() {
   const sql = fs.readFileSync(path.join(__dirname, '..', 'db', 'schema.sql'), 'utf8');
   await db.q(sql);
+  const summary = await seedDefaultQuestionTypes(db);
+  return summary;
 }
 
 /** إنشاء حساب الأدمن من متغيرات البيئة لو مفيش أدمن خالص. */
@@ -39,8 +42,12 @@ async function ensureAdmin() {
 
 if (require.main === module) {
   (async () => {
-    await run();
+    const summary = await run();
     console.log('[migrate] schema تمام');
+    if (summary) {
+      console.log('[migrate] أنواع الأسئلة الافتراضية: اتعمل %d نوع، اتخطى %d، مواد جديدة %d',
+        summary.typesCreated, summary.typesSkipped, summary.subjectsCreated);
+    }
     const admin = await ensureAdmin();
     if (admin) console.log('[migrate] الأدمن:', admin.created ? `اتعمل (${admin.username})` : 'موجود بالفعل');
     await db.close();

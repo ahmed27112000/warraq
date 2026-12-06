@@ -226,3 +226,4 @@ alter table public.brand_templates enable row level security;
 
 -- وصف قصير لكل نوع سؤال (اختياري)
 alter table public.question_types add column if not exists note text;
+alter table public.question_types add column if not exists created_by bigint references public.users(id) on delete set null;

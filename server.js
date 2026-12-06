@@ -990,6 +990,52 @@ app.get('/teacher', teacherOnly, async (req, res) => {
   }));
 });
 
+app.get('/teacher/subject', teacherOnly, async (req, res) => {
+  const teacher = await teacherRowOr404(req, res);
+  if (!teacher) return;
+
+  const subject = teacher.subject_id
+    ? await db.one('select * from subjects where id = $1', [teacher.subject_id])
+    : null;
+
+  res.send(views.teacherSubjectPage({
+    teacher,
+    subject,
+    types: subject ? await db.getSubjectTypes(subject.id, { activeOnly: false }) : [],
+    user: req.user,
+    csrf: req.session.csrf,
+    flash: flashFrom(req),
+  }));
+});
+
+app.post('/teacher/question-types', teacherOnly, auth.requireCsrf, async (req, res) => {
+  const teacher = await teacherRowOr404(req, res);
+  if (!teacher) return;
+  if (!teacher.subject_id) return res.redirect('/teacher/subject?flash=no_subject');
+
+  const name = String(req.body.name || '').trim().slice(0, 60);
+  const price = Math.max(0, Math.min(1000, Number(req.body.price) || 1));
+  const kind = ['options', 'truefalse', 'text'].includes(req.body.answer_kind) ? req.body.answer_kind : 'text';
+  const note = String(req.body.note || '').trim().slice(0, 120);
+  if (!name) return res.redirect('/teacher/subject?flash=invalid_input');
+
+  const exists = await db.one(
+    'select id from question_types where subject_id = $1 and lower(name) = lower($2)',
+    [teacher.subject_id, name]
+  );
+  if (exists) return res.redirect('/teacher/subject?flash=type_exists');
+
+  const next = await db.one(
+    'select coalesce(max(sort_order), 0)::int + 1 as n from question_types where subject_id = $1',
+    [teacher.subject_id]
+  );
+  await db.q(
+    'insert into question_types (subject_id, name, price, answer_kind, sort_order, note, created_by) values ($1, $2, $3, $4, $5, $6, $7)',
+    [teacher.subject_id, name, price, kind, next ? next.n : 1, note || null, teacher.id]
+  );
+  res.redirect('/teacher/subject?flash=type_added');
+});
+
 app.get('/teacher/new', teacherOnly, async (req, res) => {
   const teacher = await teacherRowOr404(req, res);
   if (!teacher) return;
