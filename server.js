@@ -326,7 +326,15 @@ async function addQuestionToRequest({ requestId, item, text, marks, options, cor
 }
 
 /** تسليم الطلب: يبني ملفات Word من الأسئلة، يسجّل التسليم، ويخصم الكريديت. */
-async function deliverRequestCore({ bundle, mode = 'full', note = null, files = [], adminUserId = null }) {
+/** القالب: المرجع المرفوع أو الافتراضي الجديد «كروت»، إلا لو المدرس اختار قالب تاني بنفسه. */
+function templateForRequest(bundle) {
+  const teacher = bundle.teacher || {};
+  const explicit = teacher.template_key;
+  if (explicit === 'modern' || explicit === 'minimal') return explicit;
+  return 'cards';
+}
+
+async function deliverRequestCore({ bundle, mode = 'full', note = null, files = [], adminUserId = null, reissue = false }) {
   const { request, items, questions, teacher } = bundle;
   const registeredRows = await db.q(
     'select question_type_id, type_name, count(*)::int as n from questions where request_id = $1 group by 1, 2',
@@ -368,6 +376,7 @@ async function deliverRequestCore({ bundle, mode = 'full', note = null, files = 
   const cost = db.calcCost(counts, minPrice, { partial: mode === 'partial' });
   if (deliveredQuestions === 0) throw Object.assign(new Error('empty_delivery'), { code: 'empty_delivery' });
 
+  const reissuing = reissue && ['delivered', 'completed'].includes(request.status);
   let uploaded = [];
   try {
     uploaded = await uploadFiles(files, {
@@ -376,9 +385,10 @@ async function deliverRequestCore({ bundle, mode = 'full', note = null, files = 
 
     if (questions.length) {
       const brand = await brandFor(teacher, { subjectNameOverride: request.subject_name });
+      const layout = templateForRequest(bundle);
       for (const withAnswers of [false, true]) {
         const buffer = await buildExamDocx({
-          request, brand, questions, withAnswers, template: brand.template,
+          request, brand, questions, withAnswers, template: layout,
         });
         const key = `requests/${request.id}/results/${crypto.randomBytes(16).toString('hex')}.docx`;
         const mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -392,6 +402,19 @@ async function deliverRequestCore({ bundle, mode = 'full', note = null, files = 
     }
 
     if (!uploaded.length) throw Object.assign(new Error('no_files'), { code: 'no_files' });
+
+    if (reissuing) {
+      await db.tx(async (client) => {
+        const oldFiles = await client.query("select * from files where request_id = $1 and kind = 'result'", [request.id]);
+        await client.query("delete from files where request_id = $1 and kind = 'result'", [request.id]);
+        for (const row of oldFiles.rows) {
+          await storage.remove(row.storage_path).catch(() => {});
+        }
+        await insertFileRows(client, request.id, uploaded);
+        await client.query('update requests set delivered_at = now() where id = $1', [request.id]);
+      });
+      return { deliveredQuestions, cost: 0, reissued: true };
+    }
 
     await db.tx(async (client) => {
       const updated = await client.query(
@@ -1709,13 +1732,15 @@ app.post('/api/requests/:id/deliver', async (req, res) => {
   const id = Number(req.params.id);
   const bundle = await apiBundle(id);
   if (!bundle) return res.status(404).json({ ok: false, error: 'not_found' });
-  if (!['pending', 'in_progress'].includes(bundle.request.status)) {
+  const reissue = req.body.reissue === true;
+  if (!['pending', 'in_progress'].includes(bundle.request.status) && !reissue) {
     return res.status(409).json({ ok: false, error: 'already_done', status: bundle.request.status });
   }
 
   try {
     const out = await deliverRequestCore({
       bundle,
+      reissue: req.body.reissue === true,
       mode: req.body.mode === 'partial' ? 'partial' : 'full',
       note: req.body.note ? String(req.body.note).trim() : null,
       files: [],

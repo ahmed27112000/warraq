@@ -530,10 +530,14 @@ function fileChip(file, { canDownload }) {
   const icon = file.mime.includes('pdf') ? 'PDF'
     : file.mime.startsWith('image/') ? 'IMG'
       : file.mime.includes('word') ? 'DOC' : 'FILE';
+  const fullName = String(file.original_name || 'ملف');
+  const dot = fullName.lastIndexOf('.');
+  const baseName = dot > 0 ? fullName.slice(0, dot) : fullName;
+  const extName = dot > 0 ? fullName.slice(dot) : '';
   const inner = `
     <span class="file-icon">${icon}</span>
     <span class="file-meta">
-      <strong>${esc(file.original_name)}</strong>
+      <strong><span class="file-base">${esc(baseName)}</span><span class="file-ext">${esc(extName)}</span></strong>
       <small>${fmtSize(file.size)} · ${fmtDate(file.created_at, { withTime: false })}</small>
     </span>`;
   return canDownload

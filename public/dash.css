@@ -501,3 +501,20 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
 .wq .quick-nav { min-height: 40px; display: inline-flex; align-items: center; }
 .wq .install-bar-close { min-width: 34px; min-height: 34px; }
 .wq .install-bar-btn { min-height: 34px; padding: 0 12px; font-size: 12px; }
+
+/* كروت الملفات في الوضع الليلي: خلفية داكنة ونص فاتح مقروء */
+.d.dark .file-chip,
+.d.dark .reference-name,
+.d.dark .file-picked {
+  background: #1b2431;
+  border-color: #2f3947;
+  color: var(--ink);
+}
+.d.dark a.file-chip:hover { background: #223040; border-color: #3d4a5c; color: var(--ink); }
+.d.dark .file-chip .file-meta strong,
+.d.dark .file-chip .file-meta strong span,
+.d.dark .file-chip .file-icon,
+.d.dark .reference-name { color: var(--ink); }
+.d.dark .file-chip .file-meta small { color: var(--mut); }
+.d.dark .file-chip .file-ext { color: var(--mut); }
+.d.dark .file-chip .file-dl { color: #6fd3c6; }

@@ -12,12 +12,13 @@
 const {
   Document, Packer, Paragraph, TextRun, AlignmentType, PageBreak,
   Header, Footer, ImageRun, BorderStyle, PageNumber,
+  Table, TableRow, TableCell, WidthType, ShadingType, VerticalAlign,
 } = require('docx');
 
 const OPTION_LETTERS = ['أ', 'ب', 'ج', 'د', 'هـ', 'و'];
 const FONT = 'Arial';
 
-const LAYOUTS = ['classic', 'modern', 'minimal'];
+const LAYOUTS = ['cards', 'classic', 'modern', 'minimal'];
 
 function cleanColor(value) {
   const hex = String(value || '').replace('#', '').trim();
@@ -45,34 +46,54 @@ function line(children, { align = AlignmentType.RIGHT, spacing = 120, keep = fal
 /** نفس عزل الاتجاه: مقاطع رياضية كـruns لاتينية عشان Word ميعكسهاش. */
 const MATH_TOKEN = /[0-9\u0660-\u0669A-Za-z+\-\u2212\u00d7\u00f7\u00b1=<>\u2264\u2265/\\^()\u221a\u03c0\u221e\u2248\u2260\u00b2\u00b3\u00b9\u2190-\u2193\u21d0-\u21d3\u2194]/;
 
+const ARABIC_CHAR = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/;
+const LRM = '\u200E';
+
+/**
+ * تقسيم النص لمقاطع عربي (RTL) وغير عربي (LTR معزول).
+ * الأرقام والإنجليزي والرموز الرياضية بتتكتب LTR جوه فقرة عربية من غير ما تنعكس.
+ */
 function mathRuns(text, { size = 24, bold = false, color = '0C2230' } = {}) {
-  const tokens = String(text ?? '').split(/(\s+)/);
+  const src = String(text ?? '');
+  if (!src) return [rtl(' ', { size, color })];
+
+  const tokens = src.split(/(\s+)/).filter((t) => t !== '');
   const runs = [];
-  let buffer = [];
+  let buffer = '';
+  let bufferIsArabic = null;
 
   const flush = () => {
-    if (!buffer.length) return;
-    runs.push(new TextRun({
-      text: buffer.join(''),
-      bold, size, color, font: FONT,
-      rightToLeft: false,
-    }));
-    buffer = [];
+    if (!buffer) return;
+    if (bufferIsArabic) {
+      runs.push(new TextRun({ text: buffer, bold, size, color, font: FONT, rightToLeft: true }));
+    } else {
+      runs.push(new TextRun({
+        text: `${LRM}${buffer}${LRM}`, bold, size, color, font: FONT, rightToLeft: false,
+      }));
+    }
+    buffer = '';
+    bufferIsArabic = null;
   };
 
   tokens.forEach((token) => {
-    if (!token) return;
-    if (/^\s+$/.test(token)) {
-      if (buffer.length) buffer.push(token);
-      else runs.push(new TextRun({ text: token, size, color, font: FONT, rightToLeft: true }));
+    const isSpace = /^\s+$/.test(token);
+    const isArabic = ARABIC_CHAR.test(token);
+    if (bufferIsArabic === null) {
+      buffer = token;
+      bufferIsArabic = isArabic;
       return;
     }
-    if (MATH_TOKEN.test(token)) {
-      buffer.push(token);
+    if (isSpace) {
+      buffer += token;
+      return;
+    }
+    if (isArabic === bufferIsArabic) {
+      buffer += token;
       return;
     }
     flush();
-    runs.push(rtl(token, { size, bold, color }));
+    buffer = token;
+    bufferIsArabic = isArabic;
   });
   flush();
 
@@ -190,9 +211,234 @@ function answerText(question) {
   const options = Array.isArray(question.options) ? question.options : [];
   const idx = Number(question.correct_index);
   if (Number.isFinite(idx) && options[idx]) {
-    return `${OPTION_LETTERS[idx] || idx + 1}) ${options[idx]}`;
+    return `${OPTION_LETTERS[idx] || idx + 1}. ${options[idx]}`;
   }
   return '';
+}
+
+/* ------------------------- قالب «كروت» (الافتراضي) ------------------------- */
+
+const CARD_BORDER = 'DCE4EC';
+const NAVY = '12293F';
+const GOLD = 'C9A227';
+const GREEN = '0E7A4A';
+const MUTED = '5A6B7A';
+
+function cardTable(children, { shading = 'FFFFFF', border = CARD_BORDER } = {}) {
+  return new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    borders: {
+      top: { style: BorderStyle.SINGLE, size: 4, color: border },
+      bottom: { style: BorderStyle.SINGLE, size: 4, color: border },
+      left: { style: BorderStyle.SINGLE, size: 4, color: border },
+      right: { style: BorderStyle.SINGLE, size: 4, color: border },
+      insideHorizontal: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+      insideVertical: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+    },
+    rows: [
+      new TableRow({
+        children: [
+          new TableCell({
+            shading: { type: ShadingType.CLEAR, fill: shading, color: 'auto' },
+            margins: { top: 180, bottom: 180, left: 200, right: 200 },
+            children,
+          }),
+        ],
+      }),
+    ],
+  });
+}
+
+function dashedRule() {
+  return new Paragraph({
+    bidirectional: true,
+    spacing: { before: 60, after: 100 },
+    border: { bottom: { style: BorderStyle.DASHED, size: 6, color: 'C7D2DC', space: 1 } },
+    children: [rtl(' ', { size: 2 })],
+  });
+}
+
+function spacer(size = 160) {
+  return new Paragraph({ bidirectional: true, spacing: { after: size }, children: [rtl(' ', { size: 2 })] });
+}
+
+async function buildCardsDoc({ request, brand, questions = [], withAnswers = false }) {
+  const color = cleanColor(brand.color);
+  const body = [];
+
+  // شريط علوي بلون كحلي ونص ذهبي
+  body.push(new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    borders: {
+      top: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+      bottom: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+      left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+      right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+      insideHorizontal: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+      insideVertical: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+    },
+    rows: [
+      new TableRow({
+        children: [
+          new TableCell({
+            shading: { type: ShadingType.CLEAR, fill: NAVY, color: 'auto' },
+            margins: { top: 140, bottom: 140, left: 200, right: 200 },
+            children: [new Paragraph({
+              bidirectional: true,
+              alignment: AlignmentType.LEFT,
+              children: [...mathRuns(withAnswers ? 'نموذج الإجابة' : 'نسخة الطالب', { size: 22, bold: true, color: GOLD })],
+            })],
+          }),
+          new TableCell({
+            shading: { type: ShadingType.CLEAR, fill: NAVY, color: 'auto' },
+            margins: { top: 140, bottom: 140, left: 200, right: 200 },
+            children: [new Paragraph({
+              bidirectional: true,
+              alignment: AlignmentType.RIGHT,
+              children: [...mathRuns(brand.name || 'ورّاق', { size: 24, bold: true, color: GOLD })],
+            })],
+          }),
+        ],
+      }),
+    ],
+  }));
+  body.push(spacer(200));
+
+  // كارت العنوان
+  const metaParts = [];
+  if (brand.subject) metaParts.push(brand.subject);
+  if (brand.duration) metaParts.push(`الزمن: ${brand.duration} دقيقة`);
+  if (brand.marks) metaParts.push(`الدرجة: ${brand.marks}`);
+  metaParts.push(`عدد الأسئلة: ${questions.length}`);
+
+  body.push(cardTable([
+    new Paragraph({
+      bidirectional: true,
+      alignment: AlignmentType.RIGHT,
+      spacing: { after: 80 },
+      children: [...mathRuns((request && request.title) || 'امتحان', { size: 32, bold: true, color: NAVY })],
+    }),
+    new Paragraph({
+      bidirectional: true,
+      alignment: AlignmentType.RIGHT,
+      children: [...mathRuns(metaParts.join('  ·  '), { size: 18, color: MUTED })],
+    }),
+  ], { shading: 'F7FAFC' }));
+  body.push(spacer(200));
+
+  // كارت لكل سؤال
+  questions.forEach((question, index) => {
+    const children = [];
+    children.push(new Paragraph({
+      bidirectional: true,
+      alignment: AlignmentType.RIGHT,
+      spacing: { after: 40, line: 340 },
+      children: [
+        new TextRun({
+          text: ` ${index + 1} `, bold: true, size: 22, color: 'FFFFFF',
+          font: FONT, rightToLeft: false,
+          shading: { type: ShadingType.CLEAR, fill: NAVY, color: 'auto' },
+        }),
+        rtl('   ', { size: 20 }),
+        ...mathRuns(question.text || '', { size: 24, bold: true, color: '1B2A38' }),
+      ],
+    }));
+    children.push(dashedRule());
+
+    const options = Array.isArray(question.options) ? question.options : [];
+    if (withAnswers) {
+      children.push(new Paragraph({
+        bidirectional: true,
+        alignment: AlignmentType.RIGHT,
+        spacing: { after: 60 },
+        children: [...mathRuns('الإجابة:', { size: 22, bold: true, color: GREEN })],
+      }));
+      if (options.length) {
+        children.push(new Paragraph({
+          bidirectional: true,
+          alignment: AlignmentType.RIGHT,
+          spacing: { after: 60 },
+          children: [...mathRuns('الاختيارات:', { size: 20, color: MUTED })],
+        }));
+        options.forEach((opt, i) => {
+          const isCorrect = Number(question.correct_index) === i;
+          children.push(new Paragraph({
+            bidirectional: true,
+            alignment: AlignmentType.RIGHT,
+            spacing: { after: 40, line: 320 },
+            indent: { right: 240 },
+            children: [
+              ...mathRuns(`${OPTION_LETTERS[i] || i + 1}) ${isCorrect ? '✓ ' : ''}${opt}`, {
+                size: 22, bold: isCorrect, color: isCorrect ? GREEN : '243447',
+              }),
+            ],
+          }));
+        });
+      }
+      const answer = answerText(question);
+      if (answer) {
+        children.push(new Paragraph({
+          bidirectional: true,
+          alignment: AlignmentType.RIGHT,
+          spacing: { before: 100, after: 40 },
+          children: [...mathRuns(`✓ الإجابة الصحيحة: ${answer}`, { size: 20, bold: true, color: GREEN })],
+        }));
+      }
+    } else if (options.length) {
+      options.forEach((opt, i) => {
+        children.push(new Paragraph({
+          bidirectional: true,
+          alignment: AlignmentType.RIGHT,
+          spacing: { after: 40, line: 320 },
+          indent: { right: 240 },
+          children: [...mathRuns(`${OPTION_LETTERS[i] || i + 1}. ${opt}`, { size: 22, color: '243447' })],
+        }));
+      });
+    } else if (question.answer_kind === 'truefalse') {
+      children.push(new Paragraph({
+        bidirectional: true,
+        alignment: AlignmentType.RIGHT,
+        spacing: { after: 40 },
+        indent: { right: 240 },
+        children: [...mathRuns('(   ) صح        (   ) خطأ', { size: 22, color: '243447' })],
+      }));
+    }
+
+    body.push(cardTable(children));
+    body.push(spacer(180));
+  });
+
+  if (!questions.length) {
+    body.push(cardTable([new Paragraph({
+      bidirectional: true, alignment: AlignmentType.CENTER,
+      children: [rtl('مفيش أسئلة مسجلة على الطلب ده.', { size: 22, color: MUTED })],
+    })]));
+  }
+
+  const doc = new Document({
+    creator: brand.name || 'ورّاق',
+    title: (request && request.title) || 'امتحان',
+    styles: { default: { document: { run: { font: FONT, size: 24 } } } },
+    sections: [{
+      properties: { page: { margin: { top: 900, right: 900, bottom: 900, left: 900 } } },
+      footers: {
+        default: new Footer({
+          children: [new Paragraph({
+            bidirectional: true,
+            alignment: AlignmentType.CENTER,
+            children: [
+              new TextRun({ children: [PageNumber.CURRENT], size: 18, color: MUTED, font: FONT, rightToLeft: false }),
+              new TextRun({ text: ' / ', size: 18, color: MUTED, font: FONT, rightToLeft: false }),
+              new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 18, color: MUTED, font: FONT, rightToLeft: false }),
+            ],
+          })],
+        }),
+      },
+      children: body,
+    }],
+  });
+
+  return Packer.toBuffer(doc);
 }
 
 /**
@@ -200,8 +446,12 @@ function answerText(question) {
  */
 async function buildExamDocx({ request, brand = {}, questions = [], withAnswers = false, template = 'classic' }) {
   const color = cleanColor(brand.color);
-  const safeTemplate = LAYOUTS.includes(template) ? template : 'classic';
+  const safeTemplate = LAYOUTS.includes(template) ? template : 'cards';
   const head = { ...brand, duration: request && request.duration_min, marks: request && request.total_marks };
+
+  if (safeTemplate === 'cards') {
+    return buildCardsDoc({ request, brand: head, questions, withAnswers });
+  }
 
   const body = [];
 
