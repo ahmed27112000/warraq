@@ -1,0 +1,9 @@
+<!-- ورّاق · علامة مائية لمادة chem — تُدرج inline جوه .heroband عشان currentColor يورث لون المادة -->
+<svg xmlns="http://www.w3.org/2000/svg" class="wm" viewBox="0 0 390 130" width="390" height="130" preserveAspectRatio="xMidYMid slice"><style>.wm{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}</style>
+<path d="M96.9,47.0 L96.9,85.0 L64.0,104.0 L31.1,85.0 L31.1,47.0 L64.0,28.0 Z"/><path d="M162.7,47.0 L162.7,85.0 L129.8,104.0 L96.9,85.0 L96.9,47.0 L129.8,28.0 Z"/><path d="M228.5,47.0 L228.5,85.0 L195.6,104.0 L162.7,85.0 L162.7,47.0 L195.6,28.0 Z"/>
+<circle cx="64" cy="66" r="21"/>
+<path d="M228.5 66h44"/>
+<circle cx="322" cy="66" r="14"/>
+<circle cx="322" cy="46" r="5"/><circle cx="339" cy="76" r="5"/><circle cx="305" cy="76" r="5"/>
+<path d="M18 122h96M18 116v12M114 116v12"/>
+</svg>

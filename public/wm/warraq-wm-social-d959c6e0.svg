@@ -1,0 +1,18 @@
+<!-- ورّاق · علامة مائية لمادة social — تُدرج inline جوه .heroband عشان currentColor يورث لون المادة -->
+<svg xmlns="http://www.w3.org/2000/svg" class="wm" viewBox="0 0 390 130" width="390" height="130" preserveAspectRatio="xMidYMid slice"><style>.wm{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}</style>
+<path d="M-12 26c74-13 152 11 224 0s128-8 190 5"/>
+<path d="M-12 64c74-13 152 11 224 0s128-8 190 5"/>
+<path d="M-12 102c74-13 152 11 224 0s128-8 190 5"/>
+<path d="M36 -12c-9 42 7 72 0 100s-4 34 3 54"/>
+<path d="M146 -12c-9 42 7 72 0 100s-4 34 3 54"/>
+<path d="M262 -12c-9 42 7 72 0 100s-4 34 3 54"/>
+<path d="M246 16c26 8 44-6 68 2s34 24 30 42-26 20-40 34-32 26-50 12-14-30-22-44-8-32 14-46z"/>
+<path d="M250 96c22 9 42 5 62 13" stroke-dasharray="5 7"/>
+<circle cx="86" cy="64" r="52" stroke-dasharray="3 9"/>
+<path d="M86 12L96 54 128 64 96 74 86 116 76 74 44 64 76 54Z"/>
+<path d="M86 30L100 50 86 64 72 50ZM120 64L100 78 86 64 100 50ZM86 98L72 78 86 64 100 78ZM52 64L72 50 86 64 72 78Z" opacity=".55"/>
+<circle cx="86" cy="64" r="8"/>
+<path d="M86 64V12" stroke-width="2.6"/>
+<path d="M20 122h44M20 118v8M42 118v8M64 118v8"/>
+<path d="M20 130v-7M58 130v-7M96 130v-7M134 130v-7M172 130v-7M210 130v-7M248 130v-7M286 130v-7M324 130v-7M362 130v-7"/>
+</svg>

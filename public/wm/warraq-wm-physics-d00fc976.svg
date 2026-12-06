@@ -1,0 +1,11 @@
+<!-- ورّاق · علامة مائية لمادة physics — تُدرج inline جوه .heroband عشان currentColor يورث لون المادة -->
+<svg xmlns="http://www.w3.org/2000/svg" class="wm" viewBox="0 0 390 130" width="390" height="130" preserveAspectRatio="xMidYMid slice"><style>.wm{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}</style>
+<ellipse cx="104" cy="64" rx="64" ry="20"/>
+<ellipse cx="104" cy="64" rx="64" ry="20" transform="rotate(60 104 64)"/>
+<ellipse cx="104" cy="64" rx="64" ry="20" transform="rotate(-60 104 64)"/>
+<circle cx="104" cy="64" r="9"/>
+<circle cx="168" cy="64" r="5"/><circle cx="72" cy="9" r="5"/><circle cx="72" cy="119" r="5"/>
+<path d="M196 30c22-28 44-28 66 0s44 28 66 0 44-28 66 0"/>
+<path d="M196 96c22-28 44-28 66 0s44 28 66 0 44-28 66 0"/>
+<path d="M210 122l9-11 9 11 9-11 9 11 9-11 9 11"/>
+</svg>
