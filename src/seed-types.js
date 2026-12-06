@@ -6,6 +6,15 @@
  * أي نوع موجود ولا سعره (عشان شغل الأدمن يفضل زي ما هو).
  */
 
+const ALIASES = {
+  'رياضيات': ['رياضيات', 'الرياضيات', 'رياضة'],
+  'دراسات اجتماعية': ['دراسات اجتماعية', 'الدراسات', 'دراسات', 'الدراسات الاجتماعية', 'تاريخ', 'جغرافيا'],
+  'فيزياء': ['فيزياء', 'الفيزياء'],
+  'كيمياء': ['كيمياء', 'الكيمياء'],
+  'لغة عربية': ['لغة عربية', 'اللغة العربية', 'عربي', 'العربي'],
+  'إنجليزي': ['إنجليزي', 'الانجليزي', 'الإنجليزية', 'english', 'لغة إنجليزية'],
+};
+
 const DEFAULT_TYPES = [
   {
     subject: 'رياضيات',
@@ -88,7 +97,8 @@ async function seedDefaultQuestionTypes(db) {
 
   for (const group of DEFAULT_TYPES) {
     const rows = await db.q('select id, name from subjects');
-    let subject = rows.find((s) => norm(s.name) === norm(group.subject)) || null;
+    const names = (ALIASES[group.subject] || [group.subject]).map(norm);
+    let subject = rows.find((s) => names.includes(norm(s.name))) || null;
 
     if (!subject) {
       subject = await db.one('insert into subjects (name) values ($1) returning id, name', [group.subject]);
