@@ -78,6 +78,7 @@ async function startHarness({ demo = false, verbose = false } = {}) {
     ADMIN_USERNAME: 'admin',
     ADMIN_PASSWORD: 'Admin@2026',
     ADMIN_NAME: 'أحمد سمير',
+    API_TOKEN: 'test-api-token',
   };
 
   function runScript(script, extraEnv = {}) {

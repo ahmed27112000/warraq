@@ -328,6 +328,74 @@ async function requestIds(client, base = '/admin') {
     res = await admin.get(`/admin/requests/${newId}`);
     check('الطلب القديم محتفظ بسعره', () => includes(res.text, '15 كريديت'));
 
+    console.log('\n13) API بالتوكن');
+    const api = (path, { method = 'GET', body, token = 'test-api-token' } = {}) => fetch(`${harness.base}${path}`, {
+      method,
+      headers: token
+        ? { authorization: `Bearer ${token}`, 'content-type': 'application/json' }
+        : { 'content-type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    }).then(async (r) => ({ status: r.status, json: await r.json().catch(() => null) }));
+
+    let apiRes = await api('/api/requests', { token: '' });
+    check('API من غير توكن بيترفض 401', () => eq(apiRes.status, 401));
+
+    apiRes = await api('/api/requests', { token: 'wrong-token' });
+    check('توكن غلط بيترفض 401', () => eq(apiRes.status, 401));
+
+    const tPage = await admin.get('/admin/teachers');
+    const tId = Number(match(tPage.text, /\/admin\/teachers\/(\d+)/, 'المدرس')[1]);
+    await admin.post(`/admin/teachers/${tId}/credit`, { amount: '200', note: 'رصيد اختبار API' });
+    const apiCreated = await createRequest(teacher, { title: 'طلب API', counts: [2, 0, 0, 0] });
+    if (!apiCreated.location) throw new Error(`الطلب مش اتعمل: ${apiCreated.location} ${apiCreated.text.slice(0, 200)}`);
+    const apiReqId = Number((apiCreated.location || '').match(/requests\/(\d+)/)[1]);
+
+    apiRes = await api('/api/requests?status=new');
+    check('GET الطلبات الجديدة بيرجّع الطلب', () => {
+      eq(apiRes.status, 200);
+      if (!apiRes.json.requests.some((r) => r.id === apiReqId)) throw new Error('الطلب مش في القائمة');
+      const one = apiRes.json.requests.find((r) => r.id === apiReqId);
+      if (one.items[0].requested !== 2) throw new Error('عدد الأسئلة غلط');
+      if (one.files.length < 1) throw new Error('ملف الدرس مش ظاهر في الـAPI');
+    });
+
+    apiRes = await api(`/api/requests/${apiReqId}`);
+    const apiItem = apiRes.json.request.items[0];
+
+    apiRes = await api(`/api/requests/${apiReqId}/questions`, {
+      method: 'POST',
+      body: {
+        questions: [
+          { item_id: apiItem.item_id, text: 'سؤال API أول', options: ['أ', 'ب', 'ج', 'د'], correct_index: 1, marks: 1 },
+          { item_id: apiItem.item_id, text: 'سؤال API تاني', options: ['أ', 'ب', 'ج', 'د'], correct_index: 0, marks: 1 },
+        ],
+      },
+    });
+    check('POST الأسئلة ضاف سؤالين', () => {
+      eq(apiRes.status, 200);
+      eq(apiRes.json.added.length, 2);
+    });
+
+    apiRes = await api(`/api/requests/${apiReqId}`);
+    check('الأسئلة اتحفظت في الطلب', () => eq(apiRes.json.request.questions_count, 2));
+
+    apiRes = await api(`/api/requests/${apiReqId}/deliver`, { method: 'POST', body: { mode: 'full' } });
+    check('POST التسليم خصم الكريديت وسلّم', () => {
+      if (!apiRes.json || !apiRes.json.ok) throw new Error(`status ${apiRes.status} ${JSON.stringify(apiRes.json)}`);
+      eq(apiRes.status, 200);
+      eq(apiRes.json.status, 'delivered');
+      eq(apiRes.json.delivered_questions, 2);
+      if (!(apiRes.json.credits_charged > 0)) throw new Error('الكريديت مش متخصم');
+      if (!apiRes.json.files.length) throw new Error('مفيش ملفات تسليم');
+    });
+
+    apiRes = await api(`/api/requests/${apiReqId}/deliver`, { method: 'POST', body: { mode: 'full' } });
+    check('التسليم التاني بيترفض 409', () => eq(apiRes.status, 409));
+
+    const apiFileUrl = `${harness.base}${(await api(`/api/requests/${apiReqId}`)).json.request.files[0].url}`;
+    const apiFile = await fetch(apiFileUrl, { headers: { authorization: 'Bearer test-api-token' } });
+    check('تحميل الملف بالتوكن شغال', () => eq(apiFile.status, 200));
+
     res = await admin.get('/healthz');
     check('فحص الصحة شغال', () => eq(res.status, 200));
   } catch (err) {

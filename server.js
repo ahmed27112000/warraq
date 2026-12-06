@@ -296,6 +296,100 @@ app.get('/admin', adminOnly, async (req, res) => {
   }));
 });
 
+/* ------------------------- منطق مشترك (لوحة + API) ------------------------ */
+
+/** إضافة سؤال لطلب — نفس المسار اللي لوحة الأدمن بتستخدمه. */
+async function addQuestionToRequest({ requestId, item, text, marks, options, correctIndex, modelAnswer }) {
+  const next = await db.one('select coalesce(max(position), 0) + 1 as p from questions where request_id = $1', [requestId]);
+  return db.one(
+    `insert into questions (request_id, position, question_type_id, type_name, answer_kind, text, options, correct_index, model_answer, marks)
+     values ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10) returning *`,
+    [requestId, next.p, item.question_type_id, item.type_name, item.answer_kind, text, JSON.stringify(options || []), correctIndex, modelAnswer, marks]
+  );
+}
+
+/** تسليم الطلب: يبني ملفات Word من الأسئلة، يسجّل التسليم، ويخصم الكريديت. */
+async function deliverRequestCore({ bundle, mode = 'full', note = null, files = [], adminUserId = null }) {
+  const { request, items, questions, teacher } = bundle;
+  // التسليم من الـAPI مالوش مستخدم أدمن — بننسبه لأول حساب أدمن عشان سجل الكريديت والملفات.
+  let actorId = adminUserId;
+  if (!actorId) {
+    const sysAdmin = await db.one("select id from users where role = 'admin' order by id limit 1");
+    actorId = sysAdmin ? sysAdmin.id : null;
+  }
+  if (!actorId) throw Object.assign(new Error('no_admin_user'), { code: 'no_admin_user' });
+  const counts = items.map((item) => ({
+    count: mode === 'partial' ? item.generated : item.requested,
+    price: item.price,
+  }));
+  const deliveredQuestions = counts.reduce((sum, c) => sum + c.count, 0);
+  const minPrice = await db.getMinPrice();
+  const cost = db.calcCost(counts, minPrice, { partial: mode === 'partial' });
+  if (deliveredQuestions === 0) throw Object.assign(new Error('empty_delivery'), { code: 'empty_delivery' });
+
+  let uploaded = [];
+  try {
+    uploaded = await uploadFiles(files, {
+      kind: 'result', prefix: `requests/${request.id}/results`, userId: actorId,
+    });
+
+    if (questions.length) {
+      const brand = await brandFor(teacher, { subjectNameOverride: request.subject_name });
+      for (const withAnswers of [false, true]) {
+        const buffer = await buildExamDocx({
+          request, brand, questions, withAnswers, template: brand.template,
+        });
+        const key = `requests/${request.id}/results/${crypto.randomBytes(16).toString('hex')}.docx`;
+        const mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+        await storage.put(key, buffer, mime);
+        uploaded.push({
+          kind: 'result',
+          originalName: `${request.title} - ${withAnswers ? 'بالحل' : 'بدون حل'}.docx`,
+          key, mime, size: buffer.length, userId: actorId,
+        });
+      }
+    }
+
+    if (!uploaded.length) throw Object.assign(new Error('no_files'), { code: 'no_files' });
+
+    await db.tx(async (client) => {
+      const updated = await client.query(
+        `update requests
+            set status = 'delivered', partial = $1, delivered_questions = $2, credits_charged = $3,
+                deliver_note = $4, delivered_at = now(), started_at = coalesce(started_at, now()),
+                credits_reserved = 0
+          where id = $5 and status in ('pending','in_progress')
+          returning id`,
+        [mode === 'partial', deliveredQuestions, cost, note, request.id]
+      );
+      if (updated.rowCount === 0) throw Object.assign(new Error('already_done'), { code: 'already_done' });
+
+      for (let i = 0; i < items.length; i += 1) {
+        await client.query('update request_items set delivered = $1 where id = $2', [counts[i].count, items[i].id]);
+      }
+
+      await insertFileRows(client, request.id, uploaded);
+      await client.query(
+        'update users set reserved_credits = greatest(reserved_credits - $1, 0) where id = $2',
+        [Number(request.credits_reserved || 0), request.teacher_id]
+      );
+      await db.applyCredit(client, {
+        teacherId: request.teacher_id,
+        delta: -cost,
+        reason: `تسليم طلب #${request.id}${mode === 'partial' ? ' (اكتفاء)' : ''}`,
+        adminId: actorId,
+        requestId: request.id,
+        note: request.title,
+      });
+    });
+  } catch (err) {
+    await removeObjects(uploaded);
+    throw err;
+  }
+
+  return { deliveredQuestions, cost };
+}
+
 /* ---------------------------- admin: request ------------------------------ */
 
 async function loadRequestBundle(id) {
@@ -403,13 +497,7 @@ app.post('/admin/requests/:id/questions', adminOnly, auth.requireCsrf, async (re
     modelAnswer = String(req.body.model_answer || '').trim() || null;
   }
 
-  const next = await db.one('select coalesce(max(position), 0) + 1 as p from questions where request_id = $1', [id]);
-
-  await db.q(
-    `insert into questions (request_id, position, question_type_id, type_name, answer_kind, text, options, correct_index, model_answer, marks)
-     values ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10)`,
-    [id, next.p, item.question_type_id, item.type_name, item.answer_kind, text, JSON.stringify(options), correctIndex, modelAnswer, marks]
-  );
+  await addQuestionToRequest({ requestId: id, item, text, marks, options, correctIndex, modelAnswer });
 
   res.redirect(`/admin/requests/${id}?flash=question_added`);
 });
@@ -503,77 +591,15 @@ app.post('/admin/requests/:id/deliver', adminOnly,
       return res.redirect(`/admin/requests/${id}?flash=invalid_input`);
     }
 
-    const { request, items, questions, teacher } = bundle;
-    const mode = req.body.mode === 'partial' ? 'partial' : 'full';
-    const counts = items.map((item) => ({
-      count: mode === 'partial' ? item.generated : item.requested,
-      price: item.price,
-    }));
-    const deliveredQuestions = counts.reduce((sum, c) => sum + c.count, 0);
-    const minPrice = await db.getMinPrice();
-    const cost = db.calcCost(counts, minPrice, { partial: mode === 'partial' });
-
-    if (deliveredQuestions === 0) return res.redirect(`/admin/requests/${id}?flash=invalid_input`);
-
-    const note = String(req.body.note || '').trim() || null;
-    let uploaded = [];
-
     try {
-      uploaded = await uploadFiles(req.files || [], {
-        kind: 'result', prefix: `requests/${id}/results`, userId: req.user.id,
-      });
-
-      if (questions.length) {
-        const brand = await brandFor(teacher, { subjectNameOverride: request.subject_name });
-        for (const withAnswers of [false, true]) {
-          const buffer = await buildExamDocx({
-            request, brand, questions, withAnswers, template: brand.template,
-          });
-          const key = `requests/${id}/results/${crypto.randomBytes(16).toString('hex')}.docx`;
-          const mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-          await storage.put(key, buffer, mime);
-          uploaded.push({
-            kind: 'result',
-            originalName: `${request.title} - ${withAnswers ? 'بالحل' : 'بدون حل'}.docx`,
-            key, mime, size: buffer.length, userId: req.user.id,
-          });
-        }
-      }
-
-      if (!uploaded.length) throw Object.assign(new Error('no_files'), { code: 'no_files' });
-
-      await db.tx(async (client) => {
-        const updated = await client.query(
-          `update requests
-              set status = 'delivered', partial = $1, delivered_questions = $2, credits_charged = $3,
-                  deliver_note = $4, delivered_at = now(), started_at = coalesce(started_at, now()),
-                  credits_reserved = 0
-            where id = $5 and status in ('pending','in_progress')
-            returning id`,
-          [mode === 'partial', deliveredQuestions, cost, note, id]
-        );
-        if (updated.rowCount === 0) throw Object.assign(new Error('already_done'), { code: 'already_done' });
-
-        for (let i = 0; i < items.length; i += 1) {
-          await client.query('update request_items set delivered = $1 where id = $2', [counts[i].count, items[i].id]);
-        }
-
-        await insertFileRows(client, id, uploaded);
-        await client.query(
-          'update users set reserved_credits = greatest(reserved_credits - $1, 0) where id = $2',
-          [Number(request.credits_reserved || 0), request.teacher_id]
-        );
-        await db.applyCredit(client, {
-          teacherId: request.teacher_id,
-          delta: -cost,
-          reason: `تسليم طلب #${id}${mode === 'partial' ? ' (اكتفاء)' : ''}`,
-          adminId: req.user.id,
-          requestId: id,
-          note: request.title,
-        });
+      await deliverRequestCore({
+        bundle,
+        mode: req.body.mode === 'partial' ? 'partial' : 'full',
+        note: String(req.body.note || '').trim() || null,
+        files: req.files || [],
+        adminUserId: req.user.id,
       });
     } catch (err) {
-      await removeObjects(uploaded);
       const flash = err.code === 'insufficient_credits' ? 'delivery_no_credits' : 'invalid_input';
       return res.redirect(`/admin/requests/${id}?flash=${flash}`);
     }
@@ -1418,6 +1444,259 @@ app.get('/sw.js', (req, res) => {
 });
 
 /* -------------------------------- health ---------------------------------- */
+
+/* --------------------------- API (توكن للدورة الأوتوماتيكية) --------------------------- */
+
+/**
+ * API محمي بتوكن: Authorization: Bearer <API_TOKEN>
+ * بيستخدم نفس منطق اللوحة (addQuestionToRequest / deliverRequestCore) — مش نسخة تانية.
+ */
+const API_TOKEN = process.env.API_TOKEN || '';
+
+function apiTokenOk(req) {
+  if (!API_TOKEN) return false;
+  const header = String(req.headers.authorization || '');
+  const match = header.match(/^Bearer\s+(.+)$/i);
+  const given = (match ? match[1] : String(req.headers['x-api-token'] || '')).trim();
+  if (!given) return false;
+  const a = crypto.createHash('sha256').update(given).digest();
+  const b = crypto.createHash('sha256').update(API_TOKEN).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+app.use('/api', express.json({ limit: '2mb' }));
+
+app.use('/api', (req, res, next) => {
+  if (!API_TOKEN) {
+    return res.status(503).json({ ok: false, error: 'api_disabled', message: 'API_TOKEN مش متظبط على السيرفر.' });
+  }
+  if (!apiTokenOk(req)) return res.status(401).json({ ok: false, error: 'unauthorized' });
+  return next();
+});
+
+const API_STATUS = {
+  new: ['pending'],
+  pending: ['pending'],
+  in_progress: ['in_progress'],
+  delivered: ['delivered'],
+  rejected: ['rejected'],
+  completed: ['completed'],
+  all: ['pending', 'in_progress', 'delivered', 'rejected', 'completed'],
+};
+
+function apiFileRow(row) {
+  return {
+    id: row.id,
+    kind: row.kind,
+    name: row.original_name,
+    mime: row.mime,
+    size: row.size,
+    url: `/api/files/${row.id}`,
+  };
+}
+
+async function apiBundle(id) {
+  const bundle = await loadRequestBundle(id);
+  if (!bundle) return null;
+  if (bundle.teacher && !bundle.teacher.subject_name) {
+    bundle.teacher.subject_name = await subjectName(bundle.teacher.subject_id);
+  }
+  return bundle;
+}
+
+function apiRequestJson(bundle) {
+  const { request: r, items, questions, teacher } = bundle;
+  return {
+    id: r.id,
+    title: r.title,
+    status: r.status,
+    created_at: r.created_at,
+    subject: r.subject_name || null,
+    teacher: {
+      id: teacher.id,
+      name: teacher.name,
+      username: teacher.username,
+      credits: teacher.credits,
+      reserved: Number(teacher.reserved_credits || 0),
+      available: Number(teacher.credits || 0) - Number(teacher.reserved_credits || 0),
+    },
+    duration_min: r.duration_min,
+    total_marks: r.total_marks,
+    credits_quoted: r.credits_quoted,
+    credits_reserved: Number(r.credits_reserved || 0),
+    source_mode: r.source_mode === 'ready' ? 'ready' : 'content',
+    ready_text: r.ready_text || null,
+    lesson_text: r.lesson_text || null,
+    notes: r.notes || null,
+    items: items.map((it) => ({
+      item_id: it.id,
+      type_name: it.type_name,
+      answer_kind: it.answer_kind,
+      price: it.price,
+      requested: it.requested,
+      generated: it.generated,
+      delivered: it.delivered,
+    })),
+    questions_count: questions.length,
+    files: [...bundle.lessonFiles, ...bundle.referenceFiles, ...bundle.resultFiles].map(apiFileRow),
+    links: { admin: `/admin/requests/${r.id}`, api: `/api/requests/${r.id}` },
+  };
+}
+
+app.get('/api/requests', async (req, res) => {
+  const wanted = String(req.query.status || 'new').toLowerCase();
+  const statuses = API_STATUS[wanted] || API_STATUS.new;
+  const limit = Math.max(1, Math.min(100, Number(req.query.limit) || 50));
+  const rows = await db.q(
+    `select id from requests where status = any($1::text[]) order by created_at asc limit $2`,
+    [statuses, limit]
+  );
+  const out = [];
+  for (const row of rows) {
+    const bundle = await apiBundle(row.id);
+    if (bundle) out.push(apiRequestJson(bundle));
+  }
+  res.json({ ok: true, count: out.length, status: wanted, requests: out });
+});
+
+app.get('/api/requests/:id', async (req, res) => {
+  const bundle = await apiBundle(Number(req.params.id));
+  if (!bundle) return res.status(404).json({ ok: false, error: 'not_found' });
+  const questions = await db.q('select * from questions where request_id = $1 order by position, id', [bundle.request.id]);
+  return res.json({ ok: true, request: apiRequestJson(bundle), questions });
+});
+
+app.get('/api/files/:id', async (req, res) => {
+  const row = await db.one('select * from files where id = $1', [Number(req.params.id)]);
+  if (!row) return res.status(404).json({ ok: false, error: 'not_found' });
+  const data = await storage.get(row.storage_path);
+  if (!data) return res.status(404).json({ ok: false, error: 'missing_object' });
+  res.setHeader('Content-Type', row.mime || 'application/octet-stream');
+  res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(row.original_name)}`);
+  return res.send(data);
+});
+
+async function apiResolveItem(requestId, body) {
+  if (body.item_id != null) {
+    return db.one('select * from request_items where id = $1 and request_id = $2', [Number(body.item_id), requestId]);
+  }
+  if (body.type_name) {
+    return db.one('select * from request_items where request_id = $1 and type_name = $2 order by id limit 1', [requestId, String(body.type_name)]);
+  }
+  return db.one('select * from request_items where request_id = $1 order by id limit 1', [requestId]);
+}
+
+function apiNormalizeQuestion(body) {
+  const text = String(body.text || '').trim();
+  const marks = Math.max(1, Math.min(20, Number(body.marks) || 1));
+  const options = Array.isArray(body.options)
+    ? body.options.map((o) => String(o == null ? '' : o).trim()).filter(Boolean)
+    : [];
+  return {
+    text,
+    marks,
+    options,
+    correctIndex: body.correct_index != null ? Number(body.correct_index) : null,
+    tfAnswer: body.tf_answer,
+    modelAnswer: body.model_answer != null ? String(body.model_answer).trim() || null : null,
+  };
+}
+
+app.post('/api/requests/:id/questions', async (req, res) => {
+  const id = Number(req.params.id);
+  const bundle = await apiBundle(id);
+  if (!bundle) return res.status(404).json({ ok: false, error: 'not_found' });
+
+  const payload = Array.isArray(req.body.questions) ? req.body.questions : [req.body];
+  const added = [];
+  for (const raw of payload) {
+    const item = await apiResolveItem(id, raw || {});
+    if (!item) return res.status(400).json({ ok: false, error: 'unknown_item' });
+
+    const q = apiNormalizeQuestion(raw || {});
+    if (!q.text) return res.status(400).json({ ok: false, error: 'text_required' });
+
+    let options = [];
+    let correctIndex = null;
+    let modelAnswer = null;
+    if (item.answer_kind === 'options') {
+      options = q.options;
+      if (options.length < 2) return res.status(400).json({ ok: false, error: 'options_required', item: item.type_name });
+      correctIndex = Math.max(0, Math.min(options.length - 1, Number(q.correctIndex) || 0));
+    } else if (item.answer_kind === 'truefalse') {
+      modelAnswer = q.tfAnswer === 'false' || q.modelAnswer === 'false' ? 'false' : 'true';
+    } else {
+      modelAnswer = q.modelAnswer;
+    }
+
+    const row = await addQuestionToRequest({
+      requestId: id, item, text: q.text, marks: q.marks, options, correctIndex, modelAnswer,
+    });
+    added.push({ id: row.id, position: row.position, type_name: row.type_name, marks: row.marks });
+  }
+
+  res.json({ ok: true, added, request_id: id });
+});
+
+app.post('/api/requests/:id/progress', async (req, res) => {
+  const id = Number(req.params.id);
+  const items = await db.getRequestItems(id);
+  if (!items.length) return res.status(404).json({ ok: false, error: 'not_found' });
+  const updates = Array.isArray(req.body.items) ? req.body.items : [];
+  if (!updates.length) return res.status(400).json({ ok: false, error: 'items_required' });
+
+  await db.tx(async (client) => {
+    for (const update of updates) {
+      const item = items.find((it) => Number(it.id) === Number(update.item_id));
+      if (!item) continue;
+      const value = Math.max(0, Math.min(item.requested, Number(update.generated) || 0));
+      await client.query('update request_items set generated = $1 where id = $2', [value, item.id]);
+    }
+  });
+
+  const fresh = await db.getRequestItems(id);
+  res.json({ ok: true, items: fresh.map((it) => ({ item_id: it.id, type_name: it.type_name, requested: it.requested, generated: it.generated })) });
+});
+
+app.post('/api/requests/:id/deliver', async (req, res) => {
+  const id = Number(req.params.id);
+  const bundle = await apiBundle(id);
+  if (!bundle) return res.status(404).json({ ok: false, error: 'not_found' });
+  if (!['pending', 'in_progress'].includes(bundle.request.status)) {
+    return res.status(409).json({ ok: false, error: 'already_done', status: bundle.request.status });
+  }
+
+  try {
+    const out = await deliverRequestCore({
+      bundle,
+      mode: req.body.mode === 'partial' ? 'partial' : 'full',
+      note: req.body.note ? String(req.body.note).trim() : null,
+      files: [],
+      adminUserId: null,
+    });
+    const after = await apiBundle(id);
+    return res.json({
+      ok: true,
+      id,
+      status: after.request.status,
+      delivered_questions: out.deliveredQuestions,
+      credits_charged: out.cost,
+      teacher: { credits: after.teacher.credits, reserved: Number(after.teacher.reserved_credits || 0) },
+      files: [...after.resultFiles].map(apiFileRow),
+    });
+  } catch (err) {
+    const map = {
+      insufficient_credits: [409, 'insufficient_credits'],
+      already_done: [409, 'already_done'],
+      empty_delivery: [400, 'empty_delivery'],
+      no_files: [400, 'no_files'],
+    };
+    const [code, error] = map[err.code] || [500, 'delivery_failed'];
+    return res.status(code).json({ ok: false, error, message: err.message });
+  }
+});
+
+app.use('/api', (req, res) => res.status(404).json({ ok: false, error: 'not_found' }));
 
 app.get('/healthz', async (req, res) => {
   // فحص الحياة لازم يرد 200 طول ما السيرفر شغال، وحالة قاعدة البيانات تيجي كحقل

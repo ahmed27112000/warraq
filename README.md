@@ -226,3 +226,44 @@ npm run screenshots     # صور + PDF من نسخة شغالة (محتاج Chro
 - مفيش نظام دفع أوتوماتيك للكريديت: الشحن يدوي من الأدمن (تحويل خارجي ثم تسجيل الحركة).
 - الـPDF بيتولد في المتصفح، فلو المتصفح قديم جدًا ممكن يحتاج تحديث. Word شغال من السيرفر في كل الأحوال.
 - الخط العربي (Cairo) مستضاف محليًا، فمفيش اعتماد على Google Fonts وقت التشغيل.
+
+## API للدورة الأوتوماتيكية
+
+كل المسارات تحت `/api` ومحمية بتوكن في الهيدر: `Authorization: Bearer <API_TOKEN>`.
+التوكن بيتظبط في متغيّر البيئة `API_TOKEN` على السيرفر. لو المتغيّر مش متظبط، الـAPI بيرجّع 503.
+
+```bash
+BASE=https://warraq.onrender.com
+TOKEN=...
+
+# 1) الطلبات الجديدة بكل تفاصيلها (المحتوى/النص، الملفات، أنواع الأسئلة والأعداد، المادة، الدرجة)
+curl -s "$BASE/api/requests?status=new" -H "Authorization: Bearer $TOKEN"
+
+# 2) طلب واحد + الأسئلة المسجلة عليه
+curl -s "$BASE/api/requests/12" -H "Authorization: Bearer $TOKEN"
+
+# 3) إضافة سؤال (أو أسئلة دفعة واحدة)
+curl -s -X POST "$BASE/api/requests/12/questions" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"item_id": 34, "text": "Choose the correct answer: He ____ to school.", "options": ["go","goes","going","gone"], "correct_index": 1, "marks": 1}'
+
+curl -s -X POST "$BASE/api/requests/12/questions" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"questions": [{"item_id": 34, "text": "سؤال أول", "options": ["أ","ب","ج","د"], "correct_index": 0}]}'
+
+# 4) تحديث أعداد الأسئلة المنجزة (للتسليم الجزئي)
+curl -s -X POST "$BASE/api/requests/12/progress" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"items": [{"item_id": 34, "generated": 10}]}'
+
+# 5) التسليم — بيبني ملفات Word (بالحل وبدون) ويخصم الكريديت زي اللوحة بالظبط
+curl -s -X POST "$BASE/api/requests/12/deliver" \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"mode": "full"}'
+
+# 6) تحميل أي ملف من الطلب
+curl -s "$BASE/api/files/56" -H "Authorization: Bearer $TOKEN" -o lesson.pdf
+```
+
+- `source_mode` في رد الطلبات بيقول `content` (محتوى يتحوّل لأسئلة) أو `ready` (أسئلة جاهزة تتكتب بالحرف).
+- `GET /api/requests?status=` يقبل: `new` (افتراضي)، `in_progress`، `delivered`، `rejected`، `all`.
+- أخطاء الـAPI بترجّع JSON فيه `error`: `unauthorized`، `not_found`، `text_required`، `options_required`، `already_done`، `insufficient_credits`، `empty_delivery`.
