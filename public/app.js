@@ -296,7 +296,7 @@
       });
     }
 
-    function showHintBar() {
+    function showHintBar(text) {
       if (installed() || muted()) { remove(); return; }
       remove();
       mode = 'hint';
@@ -304,7 +304,7 @@
       bar.className = 'install-bar is-hint';
       bar.setAttribute('dir', 'rtl');
       bar.innerHTML =
-        '<span class="install-bar-text">ثبّت ورّاق على جهازك: من ⋮ ← «إضافة إلى الشاشة الرئيسية»</span>' +
+        '<span class="install-bar-text">' + (text || 'ثبّت ورّاق على جهازك: من ⋮ ← «إضافة إلى الشاشة الرئيسية»') + '</span>' +
         '<span class="install-bar-actions">' +
         '<button type="button" class="install-bar-close" aria-label="إغلاق">×</button>' +
         '</span>';
@@ -335,6 +335,15 @@
     if (!installed() && isAndroid() && !isIOS()) {
       window.setTimeout(() => {
         if (!deferred && !installed() && !muted() && !bar) showHintBar();
+      }, 2500);
+    }
+
+    // fallback: آيفون/آيباد (سفاري مش بيطلق beforeinstallprompt) → إرشاد المشاركة
+    if (!installed() && isIOS()) {
+      window.setTimeout(() => {
+        if (!installed() && !muted() && !bar) {
+          showHintBar('ثبّت ورّاق على جهازك: زرار المشاركة ⤴ ← «إضافة إلى الشاشة الرئيسية»');
+        }
       }, 2500);
     }
   })();

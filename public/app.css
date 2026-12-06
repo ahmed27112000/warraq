@@ -1343,6 +1343,17 @@ html, body { max-width: 100%; overflow-x: hidden; }
   .subject-row-go { grid-column: 2; margin-inline-start: 0; white-space: nowrap; }
   .qt-price { display: block; }
   .price-form input { width: 100%; }
+
+  /* صف نوع السؤال على الموبايل: الاسم سطر كامل، والعدد والسعر سطر تحته */
+  .type-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 12px;
+    padding: 12px 14px;
+  }
+  .type-check { grid-column: 1 / -1; align-items: flex-start; }
+  .type-check span { min-width: 0; overflow-wrap: anywhere; line-height: 1.45; }
+  .type-count { width: 100%; max-width: 120px; justify-self: start; }
+  .type-price { justify-self: end; align-self: center; }
   .steps-strip { gap: 6px; }
 }
 
