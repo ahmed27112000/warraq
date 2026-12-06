@@ -1054,6 +1054,7 @@ app.post('/teacher/question-types', teacherOnly, auth.requireCsrf, async (req, r
 app.get('/teacher/new', teacherOnly, async (req, res) => {
   const teacher = await teacherRowOr404(req, res);
   if (!teacher) return;
+  teacher.subject_name = await subjectName(teacher.subject_id);
 
   res.send(views.newRequestPage({
     teacher,

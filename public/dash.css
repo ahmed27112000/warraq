@@ -167,11 +167,11 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
 .wq .pill { font: 700 8.5px/1 'IBM Plex Sans Arabic', sans-serif; color: var(--acc); background: var(--acc-soft); border: 1px solid var(--acc); padding: 5px 8px; border-radius: 6px; }
 .wq .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
 .wq .field > span { font: 600 10px/1.3 'IBM Plex Sans Arabic', sans-serif; color: var(--acc); }
-.wq .field input, .wq .field select, .wq .field textarea {
+.wq .field input:not([type=checkbox]):not([type=radio]), .wq .field select, .wq .field textarea {
   border: 1px solid var(--bord); border-radius: 12px; background: var(--card); color: var(--ink);
   font: 500 12px/1.4 'IBM Plex Sans Arabic', sans-serif; padding: 11px 12px; width: 100%;
 }
-.wq .field input:focus, .wq .field select:focus, .wq .field textarea:focus { outline: 2px solid var(--acc-soft); border-color: var(--acc); }
+.wq .field input:not([type=checkbox]):not([type=radio]):focus, .wq .field select:focus, .wq .field textarea:focus { outline: 2px solid var(--acc-soft); border-color: var(--acc); }
 .wq .hint { font: 400 9.5px/1.55 'IBM Plex Sans Arabic', sans-serif; color: var(--mut); }
 .wq .muted { color: var(--mut); }
 .wq .btn-primary { background: var(--acc); color: #fff; border: 0; border-radius: 12px; min-height: 46px; font: 700 12px/1 'IBM Plex Sans Arabic', sans-serif; box-shadow: 0 10px 18px -14px rgba(30,35,45,.6); }
