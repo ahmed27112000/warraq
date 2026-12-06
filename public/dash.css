@@ -452,3 +452,8 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
   --line: #2c323c;
   --line-soft: #262c35;
 }
+.d.dark .mode-option { background: var(--card); border-color: var(--bord); color: var(--ink); }
+.d.dark .mode-option:has(input:checked) { background: var(--chip); border-color: var(--acc); box-shadow: none; }
+.d.dark .file-drop { background: var(--card); border-color: var(--bord); }
+.d.dark .file-cta { color: var(--acc); }
+.d.dark .q-options, .d.dark .credit-hero, .d.dark .tab { background: var(--chip); }
