@@ -128,7 +128,9 @@ function runs(text, { size = 26, bold = false, color = INK } = {}) {
 }
 
 /** أي مقطع فيه رموز رياضية يتحوّل معادلة OMML بدل نص */
-const MATH_HINT = /[\u222b\u221a^\u00b2\u00b3\u00b9\u2070\u2074-\u2079\u207b\u2080-\u2089/]/;
+// معادلة OMML لما فيه بنية رياضية حقيقية بس (تكامل/جذر/أس بعلامة ^).
+// الشرطة / مش علامة رياضة: «2/3» في سطر الإجابة كانت بتتحول معادلة و«)» تطلع غلط.
+const MATH_HINT = /[\u222b\u221a^]/;
 
 /** يفصل الكلام العادي اللي قبل المعادلة (مثل «احسب» أو "Evaluate") عن المعادلة */
 function splitLeadingMath(text) {
@@ -399,7 +401,9 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
         metaCell(T.time, duration ? dg(String(duration)) : '—'),
         metaCell(T.total, totalMarks ? dg(String(totalMarks)) : '—'),
         metaCell(T.count, dg(String(qCount))),
-        metaCell(T.pages, '', { field: PageNumber.TOTAL_PAGES }),
+        // خانة «عدد الصفحات» حقل Word بيتكتب بأرقام لاتينية دايمًا، فبنحطها
+        // في الورقة الإنجليزية بس؛ الورقة العربية أرقامها كلها عربية.
+        ...(lang === 'en' ? [metaCell(T.pages, '', { field: PageNumber.TOTAL_PAGES })] : []),
       ],
     })],
   }));
