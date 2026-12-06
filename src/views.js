@@ -490,7 +490,7 @@ function loginPage({ flash = '' } = {}) {
 function statCard({ label, value, hint, tone = 'teal' }) {
   return `
     <article class="stat stat-${tone}">
-      <strong class="stat-value">${esc(value)}</strong>
+      <strong class="stat-value">${String(value).indexOf('<span') === 0 ? value : esc(value)}</strong>
       <span class="stat-label">${esc(label)}</span>
       ${hint ? `<span class="stat-hint">${esc(hint)}</span>` : ''}
     </article>`;

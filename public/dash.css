@@ -298,3 +298,10 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
 .d.dark .wq .quick-filter { color: #12171d; }
 .wq .quick-filter b { background: rgba(255,255,255,.22); border-radius: 999px; padding: 2px 6px; font-size: 9.5px; }
 .wq .head-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; width: 100%; }
+
+/* KPI: kill the old colored top rules inside the shell */
+.wq .stat, .wq .stat-card { border-top: 0 !important; border: 1px solid var(--bord); }
+.wq .stat::before, .wq .stat::after { display: none !important; }
+.wq .stat-value { font: 600 22px/1.1 'Inter', 'IBM Plex Sans Arabic', sans-serif; color: var(--ink); letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
+.wq .stat-label { font: 500 9.5px/1.4 'IBM Plex Sans Arabic', sans-serif; color: var(--mut); }
+.wq .stat-hint { font: 400 9px/1.45 'IBM Plex Sans Arabic', sans-serif; color: var(--mut); }
