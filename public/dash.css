@@ -444,3 +444,11 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
 .d.dark .src-card:has(input:checked) { background: var(--chip); border-color: var(--acc); box-shadow: none; }
 .d.dark pre.src-text { background: var(--chip); border-color: var(--bord); color: var(--ink); }
 .d.dark .hint-strong { color: var(--ink2); }
+/* الدارك مود: متغيّرات app.css القديمة (نصوص ثانوية/مميزة) كانت ثابتة فاتحة */
+.d.dark {
+  --ink-soft: #cfcabf;
+  --muted: #a5a096;
+  --teal-dark: #6fd3c6;
+  --line: #2c323c;
+  --line-soft: #262c35;
+}
