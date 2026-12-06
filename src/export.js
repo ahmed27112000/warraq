@@ -119,6 +119,24 @@ const LEGACY_MATH = /[\u222b\u221a^]|\d\s*\/\s*\d|from\s+x\s*=|من\s+س\s*=/;
 // أضمن من m:d لأن WPS مش بيرندر m:sSup جوه m:d صح.
 const EVAL_LIMITS = /\[([^\[\]]*)\]\s*(?:from\s+x\s*=\s*([^\s,;]+)\s+to\s+x\s*=\s*([^\s,;]+)|from\s+([^\s,;]+)\s+to\s+([^\s,;]+)|من\s+س\s*=\s*([^\s,;]+)\s+إلى\s+س\s*=\s*([^\s,;]+))/;
 
+// أس مكتوب كأرقام عادية بعد حرف (x3 / 2x2): الحرف base والرقم run مرفوع
+function vertRuns(text, { size = 24, bold = false, color = '0C2230' } = {}) {
+  const out = [];
+  const src = String(text ?? '');
+  const re = /([A-Za-z\u0621-\u064A])(\d+)/g;
+  let last = 0;
+  let m;
+  while ((m = re.exec(src))) {
+    const base = src.slice(last, m.index + 1);
+    if (base) out.push(new TextRun({ text: clean(base), bold, size, color, font: FONT, rightToLeft: RTL_CHAR.test(base) }));
+    out.push(new TextRun({ text: m[2], bold, size: Math.max(12, size - 6), color, font: FONT, superScript: true }));
+    last = m.index + m[0].length;
+  }
+  const tail = src.slice(last);
+  if (tail) out.push(new TextRun({ text: clean(tail), bold, size, color, font: FONT, rightToLeft: RTL_CHAR.test(tail) }));
+  return out;
+}
+
 function evalLimitRuns(text, { size = 24, bold = false, color = '0C2230' } = {}) {
   const m = String(text).match(EVAL_LIMITS);
   if (!m) return null;
@@ -130,7 +148,7 @@ function evalLimitRuns(text, { size = 24, bold = false, color = '0C2230' } = {})
   const out = [];
   if (before.trim()) out.push(...mathRuns(before, { size, bold, color }));
   out.push(new TextRun({ text: '[', bold, size, color, font: FONT }));
-  out.push(...mathRuns(inner, { size, bold, color }));
+  out.push(...vertRuns(inner, { size, bold, color }));
   out.push(new TextRun({ text: ']', bold, size, color, font: FONT }));
   if (low) out.push(new TextRun({ text: low, bold, size: Math.max(12, size - 6), color, font: FONT, subScript: true }));
   if (high) out.push(new TextRun({ text: high, bold, size: Math.max(12, size - 6), color, font: FONT, superScript: true }));
