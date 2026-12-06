@@ -574,7 +574,6 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
         children: [
           rtl(`${counter}) `, { bold: true, size: 24, color }),
           ...mathRuns(question.text || '', { size: 24 }),
-          rtl('   ' + lb(brand).marksOf(question.marks || 1), { size: 16, color: '7A8794' }),
         ],
       }));
 

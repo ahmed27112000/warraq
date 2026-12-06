@@ -438,9 +438,9 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
 
     const numCell = new TableCell({
             borders: noBorders,
-            width: { size: 7, type: WidthType.PERCENTAGE },
+            width: { size: 6, type: WidthType.PERCENTAGE },
             verticalAlign: VerticalAlign.TOP,
-            margins: { top: 0, bottom: 0, left: 0, right: 40 },
+            margins: { top: 0, bottom: 0, left: 0, right: 60 },
             children: [new Paragraph({
               bidirectional: false,
               alignment: AlignmentType.CENTER,
@@ -455,7 +455,7 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
 
     const textCell = new TableCell({
             borders: noBorders,
-            width: { size: 81, type: WidthType.PERCENTAGE },
+            width: { size: 94, type: WidthType.PERCENTAGE },
             margins: { top: 0, bottom: 0, left: 0, right: 0 },
             children: [new Paragraph({
               bidirectional: isRtl,
@@ -466,29 +466,15 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
             })],
           });
 
-    const marksCell = new TableCell({
-            borders: noBorders,
-            width: { size: 12, type: WidthType.PERCENTAGE },
-            verticalAlign: VerticalAlign.TOP,
-            margins: { top: 0, bottom: 0, left: 0, right: 0 },
-            children: [new Paragraph({
-              bidirectional: false,
-              alignment: AlignmentType.LEFT,
-              spacing: { before: 20, after: 60 },
-              keepNext: true,
-              children: [new TextRun({ text: q.marks ? `(${q.marks})` : '', size: 18, color: MUTED, font: LAT_FONT, rightToLeft: false })],
-            })],
-          });
-
     const qHead = new Table({
       width: { size: 100, type: WidthType.PERCENTAGE },
       visuallyRightToLeft: isRtl,
       borders: noBorders,
       rows: [new TableRow({
         cantSplit: true,
-        // عربي: الرقم يمين والنص في الوسط والدرجة شمال. لاتيني: بلوك LTR —
-        // الرقم والدرجة على الشمال ورا بعض وبعدهم النص.
-        children: isRtl ? [numCell, textCell, marksCell] : [numCell, marksCell, textCell],
+        // رقم السؤال وبعده النص على طول — مفيش درجة جنب السؤال (الدرجة الكلية في الهيدر).
+        // عربي: الرقم يمين والنص بعده شمال. إنجليزي: الرقم شمال والنص بعده يمين.
+        children: [numCell, textCell],
       })],
     });
     children.push(qHead);

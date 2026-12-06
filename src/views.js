@@ -2466,7 +2466,6 @@ function questionBlock(question, counter, withAnswers, L = LETTERS_AR, T = pdfLa
         <div class="pdf-q-line">
           <span class="pdf-q-head">
             <span class="pdf-q-num">${counter})</span>
-            <span class="pdf-q-marks">${T.marksOf(question.marks)}</span>
           </span>
           <span class="pdf-q-text">${mathSafe(question.text)}</span>
         </div>
