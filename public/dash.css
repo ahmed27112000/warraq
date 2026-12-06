@@ -202,3 +202,17 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
 .wq .flash { margin: 0 12px 12px; border-radius: 12px; font: 600 10.5px/1.5 'IBM Plex Sans Arabic', sans-serif; padding: 10px 12px; }
 .wq .nav { position: sticky; bottom: 0; z-index: 20; }
 .wq .nav a { text-decoration: none; }
+
+/* ---------- teacher forms inside the design shell ---------- */
+.wq .request-grid { display: block; padding: 0 12px; }
+.wq .request-main, .wq .request-side { display: block; }
+.wq #request-form, .wq .request-form {
+  background: var(--card); border: 1px solid var(--bord); border-radius: 14px;
+  box-shadow: var(--shadow); padding: 14px; margin-bottom: 12px;
+}
+.wq .spec-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.wq .spec-grid .field { margin-bottom: 0; }
+.wq .type-table { margin-top: 4px; }
+.wq .request-side { margin-top: 0; }
+.wq .cost-card { margin: 0 0 12px; }
+.wq .cost-total strong { color: var(--acc); }
