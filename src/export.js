@@ -574,7 +574,9 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
           alignment: AlignmentType.RIGHT,
           spacing: { after: 20 },
           indent: { right: 360 },
-          keepNext: true,
+          // آخر خيار في بلوك السؤال ما يبقاش keepNext، وإلا سلسلة keepNext بتمتد
+          // على كل الأسئلة والمحرر يقطعها في نص سؤال.
+          keepNext: withAnswers || i < options.length - 1,
           children: [
             rtl(`${(brand.letters || OPTION_LETTERS)[i] || i + 1}) `, {
               size: 22, bold: isCorrect, color: isCorrect ? color : '0C2230',
