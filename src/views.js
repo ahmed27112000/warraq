@@ -282,7 +282,27 @@ function splashBlock() {
       <img class="splash-art" src="/assets/img/hero-warraq.png" alt="" width="659" height="655" fetchpriority="high">
       <div class="splash-bar"><span></span></div>
     </div>
-  </div>`;
+  </div>
+  <script>
+    /* شبكة أمان مضمّنة في الصفحة نفسها: بتشتغل حتى لو ملفات الـJS القديمة متخزنة */
+    (function () {
+      var s = document.getElementById('splash');
+      if (!s) return;
+      var gone = false;
+      function kill() {
+        if (gone) return;
+        gone = true;
+        s.style.transition = 'opacity .35s ease';
+        s.style.opacity = '0';
+        s.style.pointerEvents = 'none';
+        setTimeout(function () { if (s.parentNode) s.remove(); }, 400);
+      }
+      setTimeout(kill, 2200);
+      ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(function (ev) {
+        window.addEventListener(ev, kill, { once: true, passive: true });
+      });
+    })();
+  </script>`;
 }
 
 /* ---------------------------------- login --------------------------------- */
