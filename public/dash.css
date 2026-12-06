@@ -271,3 +271,30 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
 .wq .pulse.off { background: #b91c1c; }
 .wq .btn-sm { min-height: 32px; height: 32px; font-size: 10px; padding: 0 10px; }
 .wq .btn-danger { background: #b91c1c; color: #fff; border: 0; border-radius: 12px; min-height: 44px; font: 700 11px 'IBM Plex Sans Arabic', sans-serif; }
+
+/* ---------- polish pass: KPI cards, tabs, subject rows, quick actions ---------- */
+.wq .stat-card { border-top: 0; position: relative; overflow: hidden; }
+.wq .stat-card strong { font-size: 22px; letter-spacing: -.5px; }
+.wq .stats-grid { gap: 8px; }
+.wq .card-head .tabs { flex: 1 1 100%; }
+.wq .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.wq .tabs::-webkit-scrollbar { display: none; }
+.wq .subject-row {
+  display: grid; grid-template-columns: 1fr auto; gap: 5px 8px; padding: 12px 14px;
+  border: 1px solid var(--bord); border-radius: 12px; background: var(--card);
+  text-decoration: none; margin-bottom: 8px;
+}
+.wq .subject-row.is-active { border-color: var(--acc); background: var(--acc-soft); }
+.wq .subject-row-main { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.wq .subject-row-name { font: 700 12px/1.35 'IBM Plex Sans Arabic', sans-serif; color: var(--ink); }
+.wq .subject-badge { font: 700 8px/1 'IBM Plex Sans Arabic', sans-serif; color: var(--acc); background: var(--card); border: 1px solid var(--acc); border-radius: 5px; padding: 3px 6px; }
+.wq .subject-row-count { grid-column: 1; font: 500 9.5px/1.4 'IBM Plex Sans Arabic', sans-serif; color: var(--mut); }
+.wq .subject-row-go { grid-column: 2; font: 700 9.5px/1.4 'IBM Plex Sans Arabic', sans-serif; color: var(--acc); white-space: nowrap; }
+.wq .quick-nav { font: 700 10px/1 'IBM Plex Sans Arabic', sans-serif; color: var(--acc); text-decoration: none; padding: 9px 0; }
+.wq .quick-filter {
+  display: inline-flex; align-items: center; gap: 6px; font: 700 10.5px/1 'IBM Plex Sans Arabic', sans-serif;
+  color: #fff; background: var(--acc); border-radius: 999px; padding: 10px 14px; text-decoration: none;
+}
+.d.dark .wq .quick-filter { color: #12171d; }
+.wq .quick-filter b { background: rgba(255,255,255,.22); border-radius: 999px; padding: 2px 6px; font-size: 9.5px; }
+.wq .head-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: space-between; width: 100%; }

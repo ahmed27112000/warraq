@@ -586,8 +586,8 @@ function adminDashboard({ requests, itemsByRequest = {}, stats, teachers, user, 
         <p class="muted">كل الطلبات وحسابات المدرسين وأرصدة الكريديت في مكان واحد.</p>
       </div>
       <div class="head-actions">
-        <a class="btn btn-ghost" href="/admin/teachers">إدارة المدرسين</a>
-        <a class="btn btn-primary" href="/admin?status=pending">الطلبات الجديدة (${num(stats.pending)})</a>
+        <a class="quick-nav" href="/admin/teachers">المدرسون والأرصدة ←</a>
+        <a class="quick-filter" href="/admin?status=pending">الطلبات الجديدة <b>${num(stats.pending)}</b></a>
       </div>
     </section>
 
@@ -824,6 +824,10 @@ function adminTeacher({ teacher, requests, itemsByRequest = {}, ledger, user, cs
 /* ------------------------------- admin: ledger ---------------------------- */
 
 function adminLedger({ rows, totals, teachers = [], filters = {}, user, csrf, flash }) {
+  const arDate = (iso) => {
+    const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : (iso || '');
+  };
   const tableRows = rows.map((l) => `
     <tr>
       <td>
@@ -847,7 +851,7 @@ function adminLedger({ rows, totals, teachers = [], filters = {}, user, csrf, fl
     </section>
 
     <section class="stats-grid stats-grid-3">
-      ${statCard({ label: 'إجمالي المشحون', value: '+' + num(totals.charged), tone: 'teal' })}
+      ${statCard({ label: 'إجمالي المشحون', value: '<span dir="ltr">+' + num(totals.charged) + '</span>', tone: 'teal' })}
       ${statCard({ label: 'إجمالي المستهلك', value: num(totals.consumed), tone: 'blue' })}
       ${statCard({ label: 'الرصيد المتاح حاليًا', value: num(totals.pool), tone: 'violet' })}
     </section>
@@ -864,11 +868,11 @@ function adminLedger({ rows, totals, teachers = [], filters = {}, user, csrf, fl
         </label>
         <label class="field">
           <span>من تاريخ</span>
-          <input name="from" type="date" value="${esc(filters.from || '')}">
+          <input name="from" type="text" inputmode="numeric" dir="ltr" placeholder="يوم/شهر/سنة" value="${esc(arDate(filters.from))}">
         </label>
         <label class="field">
           <span>إلى تاريخ</span>
-          <input name="to" type="date" value="${esc(filters.to || '')}">
+          <input name="to" type="text" inputmode="numeric" dir="ltr" placeholder="يوم/شهر/سنة" value="${esc(arDate(filters.to))}">
         </label>
         <div class="filter-actions">
           <button class="btn btn-primary" type="submit">اعرض</button>

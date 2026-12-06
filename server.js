@@ -729,8 +729,16 @@ app.post('/admin/teachers/:id/branding', adminOnly, auth.requireCsrf, async (req
 
 app.get('/admin/ledger', adminOnly, async (req, res) => {
   const teacher = Number(req.query.teacher) || null;
-  const from = String(req.query.from || '').trim();
-  const to = String(req.query.to || '').trim();
+  const isoDate = (raw) => {
+    const v = String(raw || '').trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
+    const m = v.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);
+    if (!m) return '';
+    const [d, mo, y] = [m[1].padStart(2, '0'), m[2].padStart(2, '0'), m[3].length === 2 ? '20' + m[3] : m[3]];
+    return `${y}-${mo}-${d}`;
+  };
+  const from = isoDate(req.query.from);
+  const to = isoDate(req.query.to);
 
   const where = [];
   const params = [];
