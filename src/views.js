@@ -2078,6 +2078,21 @@ const PAPER_CSS = `
       .q-opts { font-size: 13px; }
       .q-marks, .q-type { font-size: 12.5px; }
       .pdf-q-marks, .pdf-meta, .pdf-foot, .pdf-end-box span { font-size: 9pt; }
+      .pdf-hint { display: inline-block; max-width: 240px; line-height: 1.5; }
+      /* خط الورقة الوحيد في المعاينة والطباعة: IBM Plex Sans Arabic */
+      .pdf-page, .pdf-page * { font-family: 'IBM Plex Sans Arabic', 'Cairo', system-ui, sans-serif !important; }
+      /* الطباعة/الحفظ كـPDF: صفحة A4 بدون هوامش المتصفح، وكل .pdf-page لوحدها */
+      @media print {
+        @page { size: A4; margin: 0; }
+        html, body { background: #fff !important; }
+        .pdf-stack { gap: 0 !important; margin: 0 !important; padding: 0 !important; }
+        .pdf-page {
+          box-shadow: none !important; border: none !important; margin: 0 !important;
+          break-after: page; page-break-after: always;
+          -webkit-print-color-adjust: exact; print-color-adjust: exact;
+        }
+        .pdf-page:last-child { break-after: auto; page-break-after: auto; }
+      }
       /* الورقة اللاتينية: السؤال بلوك LTR — الرقم والدرجة على الشمال ورا بعض */
       .pdf-ltr .pdf-q-line, .pdf-ltr .pdf-opts, .pdf-ltr .pdf-answer { direction: ltr; text-align: left; }
       /* ── هيدر مضغوط (طلب أحمد): سطر واحد صغير + شريط رفيع، وأول سؤال يبدأ بدري ── */
@@ -2568,7 +2583,7 @@ function printPage({ req, brand, questions, withAnswers, template, isAdmin, user
       </div>
       <div class="head-actions">
         <button class="btn btn-primary" type="button" data-pdf-download data-filename="${esc(fileName)}">تحميل PDF</button>
-        <button class="btn btn-ghost" type="button" data-pdf-print>طباعة</button>
+        <span class="muted small pdf-hint">هتفتح نافذة الطباعة — اختار «حفظ كـPDF» (الملف بيطلع نص حقيقي بخط الورقة).</span>
         <span class="pdf-status" data-pdf-status></span>
       </div>
     </section>
@@ -2708,19 +2723,23 @@ function printPage({ req, brand, questions, withAnswers, template, isAdmin, user
           return pdf;
         }
 
+        // التحميل بقى من نافذة الطباعة بتاعة المتصفح: كروم بيعمل PDF نص حقيقي
+        // (vector) وبيضمّن الخط جواه، بدل صورة raster من jsPDF مالهاش خط.
         if (downloadBtn) {
           downloadBtn.addEventListener('click', async function () {
             downloadBtn.disabled = true;
             try {
               await ensureLayout();
-              var pdf = await buildPdf();
-              pdf.save((downloadBtn.dataset.filename || 'exam') + '.pdf');
-              if (status) status.textContent = 'تم تحميل الملف ✓';
+              if (document.fonts && document.fonts.ready) await document.fonts.ready;
+              if (status) status.textContent = 'اختار «حفظ كـPDF» من نافذة الطباعة';
+              document.body.classList.add('printing-sheet');
+              window.print();
             } catch (err) {
-              if (status) status.textContent = 'حصل خطأ في التحميل — جرّب تاني.';
+              if (status) status.textContent = 'حصل خطأ — جرّب تاني.';
               console.error(err);
             } finally {
               downloadBtn.disabled = false;
+              setTimeout(function () { document.body.classList.remove('printing-sheet'); }, 0);
             }
           });
         }
