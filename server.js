@@ -1427,9 +1427,16 @@ app.post('/teacher/brand', teacherOnly, uploadLogo.single('logo'), auth.requireC
   const globalAllow = await allowSelfBrandingGlobal();
   if (!globalAllow || !teacher.allow_self_branding) return res.redirect('/teacher/brand?flash=branding_locked');
 
-  const name = String(req.body.name || '').trim() || teacher.name;
-  const tagline = String(req.body.tagline || '').trim() || null;
-  const color = /^#[0-9a-fA-F]{6}$/.test(String(req.body.brand_color || '')) ? String(req.body.brand_color) : '#1a73a7';
+  const nameRaw = String(req.body.name ?? '').trim();
+  const colorRaw = String(req.body.brand_color ?? '').trim();
+  if (!nameRaw || !/^#[0-9a-fA-F]{6}$/.test(colorRaw)) {
+    return res.redirect('/teacher/brand?flash=invalid_input');
+  }
+  const name = nameRaw.slice(0, 80);
+  const tagline = req.body.tagline === undefined
+    ? teacher.tagline
+    : (String(req.body.tagline).trim().slice(0, 120) || null);
+  const color = colorRaw;
 
   const available = await templatesFor(teacher.subject_id);
   const wanted = String(req.body.template_key || '');

@@ -13,7 +13,7 @@ const OUT = '/tmp/qa';
 const CREDS = ROLE === 'admin' ? ['admin', 'Admin@2026'] : ['qa_demo', 'Teacher@2026'];
 const INVENTORY = path.join(OUT, 'inventory-' + ROLE + '.json');
 
-const results = { pages: {}, links: [], forms: [], summary: {} };
+const results = { pages: {}, links: [], forms: [] };
 const log = (m) => console.log(m);
 
 async function login(page, base, u, p) {
@@ -43,6 +43,7 @@ async function login(page, base, u, p) {
     await login(page, h.base, ...CREDS);
 
     const seenLinks = new Set();
+    const formKeys = new Set();
     for (const p of pagesList) {
       if (/\/export\?/.test(p)) continue;
       errors.length = 0;
@@ -55,7 +56,6 @@ async function login(page, base, u, p) {
       }
       const metrics = await page.evaluate(() => {
         const de = document.documentElement;
-        const over = de.scrollWidth - de.clientWidth;
         let smallFont = 0;
         const sample = [];
         document.querySelectorAll('body *').forEach((el) => {
@@ -67,12 +67,28 @@ async function login(page, base, u, p) {
             if (sample.length < 4) sample.push(Math.round(fs2) + 'px: ' + el.innerText.trim().slice(0, 30));
           }
         });
-        return { over, smallFont, sample, h1: (document.querySelector('h1') || {}).innerText || '' };
+        return {
+          over: de.scrollWidth - de.clientWidth,
+          smallFont, sample,
+          h1: (document.querySelector('h1') || {}).innerText || '',
+          forms: [...document.querySelectorAll('form[method=post]')].map((f) => ({
+            action: f.getAttribute('action'),
+            fields: [...f.elements].filter((el) => el.name && el.name !== '_csrf').map((el) => el.name),
+            confirm: [...f.querySelectorAll('[data-confirm]')].map((b) => b.getAttribute('data-confirm')),
+          })),
+        };
       });
       const links = await page.evaluate(() => [...document.querySelectorAll('a[href]')]
         .map((a) => ({ href: a.getAttribute('href'), label: (a.innerText || '').replace(/\s+/g, ' ').trim().slice(0, 60) }))
         .filter((x) => x.href && x.href.startsWith('/')));
-      results.pages[p] = { status: res ? res.status() : 0, ...metrics, errors: [...errors] };
+      results.pages[p] = { status: res ? res.status() : 0, over: metrics.over, smallFont: metrics.smallFont, sample: metrics.sample, h1: metrics.h1, errors: [...errors] };
+
+      for (const f of metrics.forms) {
+        const key = p + '|' + f.action;
+        if (formKeys.has(key)) continue;
+        formKeys.add(key);
+        results.forms.push({ from: p, action: f.action, fields: f.fields, confirm: f.confirm });
+      }
 
       for (const l of links) {
         const key = l.href.split('#')[0];
@@ -80,34 +96,21 @@ async function login(page, base, u, p) {
         seenLinks.add(key);
         const r = await page.evaluate(async (url) => {
           const res = await fetch(url, { credentials: 'same-origin', redirect: 'follow' });
-          return { status: res.status, len: (await res.text()).length };
+          return { status: res.status };
         }, l.href).catch((e) => ({ status: 0, err: e.message }));
         results.links.push({ from: p, href: l.href, label: l.label, ...r });
       }
     }
 
-    // توكن الجلسة مرة واحدة (نفس التوكن لكل الفورمات)
+    // تسجيل فاضي لكل فورم — لازم يترفض برسالة، مش 500
+    await page.goto(h.base + pagesList[0], { waitUntil: 'domcontentloaded' }).catch(() => {});
     const sessionToken = await page.evaluate(() => {
       const el = document.querySelector('input[name=_csrf]');
       return el ? el.value : '';
     });
     log('توكن CSRF: ' + (sessionToken ? 'موجود' : 'مش موجود!'));
 
-    // الفورمات: تسجيل فاضي — لازم يترفض برسالة، مش 500 ومش صفحة بيضاء
-    const forms = await page.evaluate(() => [...document.querySelectorAll('form[method=post]')].map((f) => ({
-      action: f.getAttribute('action'),
-      fields: [...f.elements].filter((el) => el.name && el.name !== '_csrf').map((el) => ({ name: el.name, type: el.type, required: !!el.required })),
-      hasFile: [...f.elements].some((el) => el.type === 'file'),
-    })));
-    const uniq = [];
-    const seenForms = new Set();
-    for (const f of forms) {
-      const k = f.action + '|' + f.fields.map((x) => x.name).join(',');
-      if (seenForms.has(k)) continue;
-      seenForms.add(k);
-      uniq.push(f);
-    }
-    for (const f of uniq) {
+    for (const f of results.forms) {
       if (!f.action || /logout/.test(f.action)) continue;
       const r = await page.evaluate(async ({ action, token }) => {
         const body = new URLSearchParams();
@@ -115,15 +118,9 @@ async function login(page, base, u, p) {
         const res = await fetch(action, { method: 'POST', body, credentials: 'same-origin', redirect: 'follow' });
         const text = await res.text();
         const flash = (text.match(/class="flash[^"]*"[^>]*>([\s\S]{0,300}?)<\//) || [])[1] || '';
-        const pageText = text.replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
-        return {
-          status: res.status,
-          location: res.url.replace(location.origin, ''),
-          flash: flash.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120),
-          sample: pageText.slice(0, 160),
-        };
+        return { status: res.status, location: res.url.replace(location.origin, ''), flash: flash.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120) };
       }, { action: f.action, token: sessionToken }).catch((e) => ({ status: 0, err: e.message }));
-      results.forms.push({ action: f.action, fields: f.fields.map((x) => x.name), ...r });
+      Object.assign(f, r);
     }
   } catch (e) {
     log('FAIL ' + e.message.split('\n')[0]);
@@ -136,17 +133,17 @@ async function login(page, base, u, p) {
     const errPages = Object.entries(results.pages).filter(([, d]) => d.errors && d.errors.length);
     log('\n== صفحات: ' + Object.keys(results.pages).length + ' | لينكات: ' + results.links.length + ' | فورمات: ' + results.forms.length);
     log('لينكات مكسورة: ' + badLinks.length);
-    badLinks.forEach((l) => log('  ' + l.status + ' ' + l.href + ' (من ' + l.from + ') ' + (l.err || '')));
+    badLinks.forEach((l) => log('  ' + l.status + ' ' + l.href + ' (من ' + l.from + ')'));
     log('فورمات بترجع 500: ' + badForms.length);
     badForms.forEach((f) => log('  ' + f.status + ' ' + f.action));
-    log('صفحات فيها سكرول أفقي: ' + overPages.length);
+    log('سكرول أفقي: ' + overPages.length);
     overPages.forEach(([p, d]) => log('  ' + p + ' +' + d.over + 'px'));
-    log('صفحات فيها خط < 12px: ' + fontPages.length);
+    log('خط < 12px: ' + fontPages.length);
     fontPages.forEach(([p, d]) => log('  ' + p + ' (' + d.smallFont + ') ' + (d.sample || []).join(' | ')));
-    log('صفحات فيها أخطاء كونسول: ' + errPages.length);
+    log('أخطاء كونسول: ' + errPages.length);
     errPages.forEach(([p, d]) => log('  ' + p + ' → ' + d.errors.slice(0, 2).join(' / ')));
     log('\nفورمات بالتسجيل الفاضي:');
-    results.forms.forEach((f) => log('  ' + f.status + ' ' + (f.location || '') + ' ← ' + f.action));
+    results.forms.forEach((f) => log('  ' + (f.status || '؟') + ' ' + (f.location || '') + ' ← ' + f.action + ' | ' + (f.flash || '(مفيش رسالة)')));
     await browser.close().catch(() => {});
     await h.stop().catch(() => {});
   }
