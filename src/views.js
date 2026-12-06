@@ -1551,7 +1551,7 @@ function teacherDashboard({ teacher, requests, itemsByRequest = {}, stats, user,
 
     <section class="card">
       <div class="idcard">
-        <div class="sw">${esc(theme.icon)}</div>
+        <div class="sw"><svg viewBox="0 0 18 18"><path d="M9 2.6a6.4 6.4 0 0 0 0 12.8c1.2 0 1.6-.9 1.3-1.8-.4-1.1.4-1.9 1.5-1.9h1.3c1.2 0 2-.9 1.9-2.1A6.4 6.4 0 0 0 9 2.6z"/><circle cx="6.6" cy="7" r=".9" fill="currentColor" stroke="none"/><circle cx="9.6" cy="5.8" r=".9" fill="currentColor" stroke="none"/><circle cx="6" cy="10.2" r=".9" fill="currentColor" stroke="none"/></svg></div>
         <div>
           <div class="idt">هويتك البصرية</div>
           <div class="ids">${brandLine}</div>

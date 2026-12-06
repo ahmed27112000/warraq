@@ -977,6 +977,7 @@ async function teacherRowOr404(req, res) {
 app.get('/teacher', teacherOnly, async (req, res) => {
   const teacher = await teacherRowOr404(req, res);
   if (!teacher) return;
+  teacher.subject_name = await subjectName(teacher.subject_id);
 
   const requests = await db.q('select * from requests where teacher_id = $1 order by created_at desc limit 100', [teacher.id]);
   const counts = { total: requests.length, pending: 0, in_progress: 0, delivered: 0, completed: 0, rejected: 0 };
