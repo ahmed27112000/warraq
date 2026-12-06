@@ -3,8 +3,8 @@
 /**
  * لغة الورقة: عربي ('ar') أو إنجليزي ('en').
  *
- * الترتيب: ملاحظات المدرس في الطلب (لو حدد لغة) ← نص الأسئلة والعنوان
- * (الغالب في المحتوى الفعلي) ← اسم المادة كآخر حل.
+ * الترتيب: ملاحظات المدرس في الطلب (لو حدد لغة) ← لغة الملف المرفوع
+ * (source_lang المحفوظة على الطلب) ← نص الأسئلة والعنوان ← اسم المادة كآخر حل.
  * مش بنعتمد على اسم المادة نفسه: رياضة مرفوعة إنجليزي تطلع ورقة إنجليزي.
  */
 
@@ -28,7 +28,14 @@ function detectSheetLang({ request = {}, questions = [], brand = {} } = {}) {
   const fromNotes = langFromNotes(request.notes);
   if (fromNotes) return fromNotes;
 
+  // لغة الملف اللي المدرس رفعه (اتحسبت وقت استلام الطلب من نص الملف نفسه)
+  const fromSource = request.source_lang === 'en' || request.source_lang === 'ar' ? request.source_lang : null;
+  if (fromSource) return fromSource;
+
   const content = [
+    request.source_text || '',
+    request.ready_text || '',
+    request.lesson_text || '',
     request.title || '',
     ...(questions || []).map((q) => [
       q.text || '',
@@ -55,6 +62,7 @@ const LABELS = {
     grade: 'الصف', count: 'عدد الأسئلة', pages: 'عدد الصفحات', name: 'الاسم',
     klass: 'الفصل', seat: 'رقم الجلوس', preparing: 'جاري تجهيز صفحة',
     choices: 'الاختيارات', true: 'صح', false: 'خطأ',
+    noQuestions: 'مفيش أسئلة مسجلة على الطلب ده.', exam: 'امتحان', questions: 'أسئلة',
     marksOf: (n) => `(${n} درجة)`,
   },
   en: {
@@ -64,9 +72,10 @@ const LABELS = {
     grade: 'Grade', count: 'Questions', pages: 'Pages', name: 'Name',
     klass: 'Class', seat: 'Seat No.', preparing: 'Preparing page',
     choices: 'Options', true: 'True', false: 'False',
+    noQuestions: 'No questions recorded on this request.', exam: 'Exam', questions: 'Questions',
     marksOf: (n) => `(${n} mark${Number(n) === 1 ? '' : 's'})`,
   },
 };
 function labelsFor(lang) { return LABELS[lang] || LABELS.ar; }
 
-module.exports = { detectSheetLang, lettersFor, labelsFor, scriptCounts, langFromNotes };
+module.exports = { detectSheetLang, lettersFor, labelsFor, scriptCounts, langFromNotes, langOfSourceText: (t) => { const c = scriptCounts(t); if (!c.ar && !c.lat) return null; return c.ar >= c.lat ? 'ar' : 'en'; } };

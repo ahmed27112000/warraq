@@ -242,3 +242,9 @@ alter table public.requests add column if not exists ready_text text;
 alter table public.requests add column if not exists lesson_text text;
 alter table public.requests drop constraint if exists requests_source_mode_check;
 alter table public.requests add constraint requests_source_mode_check check (source_mode in ('content','ready'));
+
+-- لغة المصدر (من الملف المرفوع أو الملاحظات) — بتحدد لغة الورقة كلها
+alter table public.requests add column if not exists source_lang text;
+alter table public.requests add column if not exists source_lang_src text;
+alter table public.requests add column if not exists source_lang_estimated boolean not null default false;
+alter table public.requests add column if not exists source_text text;

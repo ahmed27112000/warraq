@@ -479,6 +479,23 @@ async function requestIds(client, base = '/admin') {
     check('ملاحظات المدرس بتغلب', () => eq(detectSheetLang({ request: { notes: 'عايز الورقة بالإنجليزي' }, questions: [{ text: 'احسب' }] }), 'en'));
     check('حروف الإنجليزي لاتينية كبيرة', () => eq(lettersFor('en').join(''), 'ABCDEF'));
     check('حروف العربي عربية', () => eq(lettersFor('ar')[0], 'أ'));
+
+    console.log('\n15) لغة المصدر من الملفات المرفوعة');
+    const { docxText, langOfText, extractText } = require('../src/srcextract');
+    const { writeZip } = require('../src/zipmini');
+    const mkDocx = (txt) => writeZip([{
+      name: 'word/document.xml', method: 8,
+      data: Buffer.from(`<?xml version="1.0"?><w:document><w:body><w:p><w:r><w:t>${txt}</w:t></w:r></w:p></w:body></w:document>`, 'utf8'),
+    }]);
+    const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    const arDocx = mkDocx('ورقة الرياضيات — الصف الثالث الثانوي. حل المعادلة: س + ٣ = ٧ ثم اوجد قيمة س.');
+    const enDocx = mkDocx('Math Worksheet - Grade 10. Solve the equation x + 3 = 7 and find the value of x.');
+    check('نص الوورد العربي بيتقرأ', () => eq(/الرياضيات/.test(docxText(arDocx)), true));
+    check('ملف عربي → ar', () => eq(langOfText(docxText(arDocx)).lang, 'ar'));
+    check('ملف إنجليزي → en', () => eq(langOfText(docxText(enDocx)).lang, 'en'));
+    check('source_lang بيغلب نص العنوان', () => eq(detectSheetLang({ request: { source_lang: 'en', title: 'ورقة رياضة' } }), 'en'));
+    check('الملاحظات بتغلب source_lang', () => eq(detectSheetLang({ request: { source_lang: 'en', notes: 'عايزها بالعربي' } }), 'ar'));
+    check('ملف مش مدعوم بيرجّع فشل', async () => eq((await extractText(Buffer.from('x'), 'image/png', 'scan.png')).ok, false));
   } catch (err) {
     failed += 1;
     failures.push({ name: 'خطأ غير متوقع', message: err.stack || err.message });

@@ -14,6 +14,8 @@ const multer = require('multer');
 const db = require('./src/db');
 const auth = require('./src/auth');
 const storage = require('./src/storage');
+const srcextract = require('./src/srcextract');
+const sheetlang = require('./src/sheetlang');
 const views = require('./src/views');
 const { buildExamDocx } = require('./src/export');
 
@@ -1320,6 +1322,29 @@ app.post('/teacher/requests', teacherOnly,
     if (sourceMode === 'ready' && !readyText && !lessonFiles.length) return fail('ready_empty');
     if (sourceMode === 'content' && !lessonText && !lessonFiles.length) return fail('content_empty');
 
+    // نستخرج نص الملفات المرفوعة عشان نحدد لغة المصدر من الملف نفسه
+    // (مش من اسم المادة) وكمان نستخدمه في نسخ الأسئلة الجاهزة بالحرف.
+    const srcInfo = (lessonFiles.length || referenceFiles.length)
+      ? await srcextract.extractBundleLang(
+        [...lessonFiles, ...referenceFiles].map((f) => ({
+          buffer: f.buffer, mime: f.mimetype, originalname: fixName(f.originalname),
+        }))
+      )
+      : { lang: null, mixed: false, ok: false, okCount: 0, files: [], text: '', counts: { ar: 0, lat: 0 } };
+
+    const notesLang = sheetlang.langFromNotes(notes);
+    const sourceLang = notesLang || srcInfo.lang || null;
+    const sourceLangSrc = notesLang ? 'notes' : (srcInfo.lang ? 'file' : null);
+    const sourceLangEstimated = !notesLang && !(srcInfo.ok && !srcInfo.mixed);
+    // نسخ بالحرف من PDF عربي مش مضمون (ترتيب الحروف بيتلخبط)، فبناخده من الوورد
+    // أو من أي ملف إنجليزي؛ غير كده بنسيب النص للعرض بس ومش بنولّد منه.
+    const copyable = srcInfo.ok && (
+      srcInfo.lang === 'en' || srcInfo.files.some((f) => f.ok && (f.kind === 'docx' || f.kind === 'doc'))
+    );
+    const extractedText = srcInfo.text ? srcInfo.text.slice(0, 20000) : null;
+    const readyTextFinal = readyText || (sourceMode === 'ready' && copyable ? extractedText : null);
+    const lessonTextFinal = lessonText || (sourceMode === 'content' && extractedText ? extractedText : null);
+
     let uploaded = [];
     try {
       uploaded = await uploadFiles(lessonFiles, {
@@ -1331,9 +1356,11 @@ app.post('/teacher/requests', teacherOnly,
 
       const requestId = await db.tx(async (client) => {
         const out = await client.query(
-          `insert into requests (teacher_id, subject_id, title, duration_min, total_marks, credits_quoted, notes, credits_reserved, source_mode, ready_text, lesson_text)
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id`,
-          [teacher.id, teacher.subject_id, title, duration, marks, cost, notes, cost, sourceMode, readyText, lessonText]
+          `insert into requests (teacher_id, subject_id, title, duration_min, total_marks, credits_quoted, notes, credits_reserved,
+             source_mode, ready_text, lesson_text, source_lang, source_lang_src, source_lang_estimated, source_text)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) returning id`,
+          [teacher.id, teacher.subject_id, title, duration, marks, cost, notes, cost, sourceMode,
+            readyTextFinal, lessonTextFinal, sourceLang, sourceLangSrc, sourceLangEstimated, extractedText]
         );
         const id = out.rows[0].id;
 
@@ -1381,6 +1408,19 @@ app.post('/teacher/requests/:id/reference', teacherOnly, uploadReference.single(
 
   const uploaded = await uploadFiles([req.file], { kind: 'reference', prefix: `requests/${id}/reference`, userId: req.user.id });
   await db.tx((client) => insertFileRows(client, id, uploaded));
+  // لو الطلب لسه من غير لغة مصدر، نستخرجها من المرجع الجديد
+  if (!request.source_lang) {
+    const info = await srcextract.extractBundleLang([
+      { buffer: req.file.buffer, mime: req.file.mimetype, originalname: fixName(req.file.originalname) },
+    ]);
+    if (info.lang) {
+      await db.q(
+        `update requests set source_lang = $1, source_lang_src = 'file', source_lang_estimated = $2,
+           source_text = coalesce(source_text, $3) where id = $4`,
+        [info.lang, !(info.ok && !info.mixed), info.text ? info.text.slice(0, 20000) : null, id]
+      );
+    }
+  }
   res.redirect(`/teacher/requests/${id}?flash=reference_added`);
 });
 

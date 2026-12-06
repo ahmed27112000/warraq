@@ -15,7 +15,10 @@ const {
   Table, TableRow, TableCell, WidthType, ShadingType, VerticalAlign,
 } = require('docx');
 
-const { detectSheetLang, lettersFor } = require('./sheetlang');
+const { detectSheetLang, lettersFor, labelsFor } = require('./sheetlang');
+
+// عناوين الورقة بلغتها (عربي/إنجليزي)
+function lb(brand) { return labelsFor((brand && brand.lang) || 'ar'); }
 
 const OPTION_LETTERS = ['أ', 'ب', 'ج', 'د', 'هـ', 'و'];
 const LATIN_LETTERS = ['a', 'b', 'c', 'd', 'e', 'f'];
@@ -125,7 +128,7 @@ function logoRun(logo) {
 
 function buildHeader({ brand, template }) {
   const color = cleanColor(brand.color);
-  const name = brand.name || 'اسم المدرس';
+  const name = brand.name || lb(brand).name;
   const tagline = brand.tagline || '';
   const subject = brand.subject || '';
   const logo = logoRun(brand.logo);
@@ -134,7 +137,7 @@ function buildHeader({ brand, template }) {
   if (logo) nameRuns.push(logo, rtl('  ', { size: 20 }));
   nameRuns.push(...mathRuns(name, { bold: true, size: template === 'minimal' ? 26 : 34, color }));
 
-  const meta = [subject, brand.duration ? `الزمن: ${brand.duration} دقيقة` : '', brand.marks ? `الدرجة: ${brand.marks}` : '']
+  const meta = [subject, brand.duration ? `${lb(brand).time}: ${brand.duration}` : '', brand.marks ? `${lb(brand).marks}: ${brand.marks}` : '']
     .filter(Boolean).join('  ·  ');
 
   if (template === 'modern') {
@@ -178,7 +181,7 @@ function buildHeader({ brand, template }) {
 
 function buildFooter({ brand }) {
   const color = cleanColor(brand.color);
-  const name = brand.name || 'اسم المدرس';
+  const name = brand.name || lb(brand).name;
   const subject = brand.subject || '';
   const right = subject ? `${name} — ${subject}` : name;
 
@@ -188,9 +191,9 @@ function buildFooter({ brand }) {
         [
           rtl(right, { size: 16, color: '5A6B7A' }),
           rtl('        ', { size: 16 }),
-          rtl('صفحة ', { size: 16, color: '5A6B7A' }),
+          rtl(lb(brand).page + ' ', { size: 16, color: '5A6B7A' }),
           new TextRun({ children: [PageNumber.CURRENT], size: 16, color: '5A6B7A', font: FONT }),
-          rtl(' من ', { size: 16, color: '5A6B7A' }),
+          rtl(' ' + lb(brand).of + ' ', { size: 16, color: '5A6B7A' }),
           new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 16, color: '5A6B7A', font: FONT }),
         ],
         { color, size: 4, side: 'top', align: AlignmentType.CENTER, spacing: 0 }
@@ -285,7 +288,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
             children: [new Paragraph({
               bidirectional: true,
               alignment: AlignmentType.LEFT,
-              children: [...mathRuns(withAnswers ? 'نموذج الإجابة' : 'نسخة الطالب', { size: 22, bold: true, color: GOLD })],
+              children: [...mathRuns(withAnswers ? lb(brand).model : lb(brand).student, { size: 22, bold: true, color: GOLD })],
             })],
           }),
           new TableCell({
@@ -306,16 +309,16 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
   // كارت العنوان
   const metaParts = [];
   if (brand.subject) metaParts.push(brand.subject);
-  if (brand.duration) metaParts.push(`الزمن: ${brand.duration} دقيقة`);
-  if (brand.marks) metaParts.push(`الدرجة: ${brand.marks}`);
-  metaParts.push(`عدد الأسئلة: ${questions.length}`);
+  if (brand.duration) metaParts.push(`${lb(brand).time}: ${brand.duration}`);
+  if (brand.marks) metaParts.push(`${lb(brand).marks}: ${brand.marks}`);
+  metaParts.push(`${lb(brand).count}: ${questions.length}`);
 
   body.push(cardTable([
     new Paragraph({
       bidirectional: true,
       alignment: AlignmentType.RIGHT,
       spacing: { after: 80 },
-      children: [...mathRuns((request && request.title) || 'امتحان', { size: 32, bold: true, color: NAVY })],
+      children: [...mathRuns((request && request.title) || lb(brand).exam, { size: 32, bold: true, color: NAVY })],
     }),
     new Paragraph({
       bidirectional: true,
@@ -350,7 +353,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
         bidirectional: true,
         alignment: AlignmentType.RIGHT,
         spacing: { before: 0, after: 40 },
-        children: [...mathRuns('الإجابة:', { size: 22, bold: true, color: GREEN })],
+        children: [...mathRuns(lb(brand).answer + ':', { size: 22, bold: true, color: GREEN })],
       }));
       const letters = brand.letters || OPTION_LETTERS;
       if (options.length) {
@@ -358,7 +361,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
           bidirectional: true,
           alignment: AlignmentType.RIGHT,
           spacing: { before: 0, after: 40 },
-          children: [...mathRuns('الاختيارات:', { size: 20, color: MUTED })],
+          children: [...mathRuns(lb(brand).choices + ':', { size: 20, color: MUTED })],
         }));
         options.forEach((opt, i) => {
           const isCorrect = Number(question.correct_index) === i;
@@ -381,7 +384,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
           bidirectional: true,
           alignment: AlignmentType.RIGHT,
           spacing: { before: 60, after: 0 },
-          children: [...mathRuns(`✓ الإجابة الصحيحة: ${answer}`, { size: 20, bold: true, color: GREEN })],
+          children: [...mathRuns(`✓ ${lb(brand).answer}: ${answer}`, { size: 20, bold: true, color: GREEN })],
         }));
       }
     } else if (options.length) {
@@ -401,7 +404,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
         alignment: AlignmentType.RIGHT,
         spacing: { after: 40 },
         indent: { right: 240 },
-        children: [...mathRuns('(   ) صح        (   ) خطأ', { size: 22, color: '243447' })],
+        children: [...mathRuns(`(   ) ${lb(brand).true}        (   ) ${lb(brand).false}`, { size: 22, color: '243447' })],
       }));
     }
 
@@ -412,13 +415,13 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
   if (!questions.length) {
     body.push(cardTable([new Paragraph({
       bidirectional: true, alignment: AlignmentType.CENTER,
-      children: [rtl('مفيش أسئلة مسجلة على الطلب ده.', { size: 22, color: MUTED })],
+      children: [rtl(lb(brand).noQuestions, { size: 22, color: MUTED })],
     })]));
   }
 
   const doc = new Document({
     creator: brand.name || 'ورّاق',
-    title: (request && request.title) || 'امتحان',
+    title: (request && request.title) || lb(brand).exam,
     styles: { default: { document: { run: { font: FONT, size: 24 } } } },
     sections: [{
       properties: { page: { margin: { top: 900, right: 900, bottom: 900, left: 900 } } },
@@ -457,6 +460,7 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
     duration: request && request.duration_min,
     marks: request && request.total_marks,
   };
+  brand = head; // الـlayouts القديمة بتبني من brand مباشرة
 
   if (safeTemplate === 'sheet') {
     return buildSheetDoc({ request, brand: head, questions, withAnswers });
@@ -472,20 +476,24 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
     bidirectional: true,
     alignment: AlignmentType.CENTER,
     spacing: { before: 120, after: 120 },
-    children: [rtl(request && request.title ? request.title : 'امتحان', { bold: true, size: 30, color })],
+    children: [rtl(request && request.title ? request.title : lb(brand).exam, { bold: true, size: 30, color })],
   }));
 
   body.push(new Paragraph({
     bidirectional: true,
     alignment: AlignmentType.CENTER,
     spacing: { after: 240 },
-    children: [rtl(withAnswers ? 'نموذج الإجابة' : 'نسخة الطالب', { size: 20, color: '5A6B7A' })],
+    children: [rtl(withAnswers ? lb(brand).model : lb(brand).student, { size: 20, color: '5A6B7A' })],
   }));
 
   // تجميع الأسئلة حسب نوعها مع الحفاظ على الترتيب
   const groups = [];
   questions.forEach((question) => {
-    const label = question.type_name || 'أسئلة';
+    // على ورقة إنجليزية ما ينفعش يطلع اسم نوع عربي — بنستبدله بكلمة إنجليزي
+    const typeName = String(question.type_name || '');
+    const label = (brand.lang === 'en' && /[\u0600-\u06FF]/.test(typeName))
+      ? lb(brand).questions
+      : (typeName || lb(brand).questions);
     let group = groups.find((g) => g.label === label);
     if (!group) {
       group = { label, items: [] };
@@ -514,7 +522,7 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
         children: [
           rtl(`${counter}) `, { bold: true, size: 24, color }),
           ...mathRuns(question.text || '', { size: 24 }),
-          rtl(`   (${question.marks || 1} درجة)`, { size: 16, color: '7A8794' }),
+          rtl('   ' + lb(brand).marksOf(question.marks || 1), { size: 16, color: '7A8794' }),
         ],
       }));
 
@@ -546,7 +554,7 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
             spacing: { after: 120 },
             indent: { right: 360 },
             children: [
-              rtl('الإجابة: ', { size: 20, bold: true, color }),
+              rtl(lb(brand).answer + ': ', { size: 20, bold: true, color }),
               ...mathRuns(answer, { size: 20, color: '0C2230' }),
             ],
           }));
@@ -558,12 +566,12 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
   });
 
   if (!questions.length) {
-    body.push(line([rtl('مفيش أسئلة مسجلة على الطلب ده.', { size: 22, color: '7A8794' })]));
+    body.push(line([rtl(lb(brand).noQuestions, { size: 22, color: '7A8794' })]));
   }
 
   const doc = new Document({
     creator: brand.name || 'ورّاق',
-    title: (request && request.title) || 'امتحان',
+    title: (request && request.title) || lb(brand).exam,
     styles: {
       default: {
         document: { run: { font: FONT, size: 24 } },
