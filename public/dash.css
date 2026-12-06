@@ -476,3 +476,28 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
 /* تنبيه الناقص قبل إرسال الطلب */
 .hint-warn{color:#9a3412;font-weight:600}
 .d.dark .hint-warn{color:#fbbf24}
+
+/* ---------- قراءة أوضح وأهداف لمس أكبر (داخل نفس الهوية) ---------- */
+/* تابلت: نستخدم عرض الشاشة بدل ما نفضل على عرض الموبايل */
+@media (min-width: 640px) and (max-width: 899px) {
+  .wq { max-width: 760px; }
+  .wq .grid-2 { grid-template-columns: 1fr 1fr; }
+}
+/* أصغر خطوط في الشل تبقى 12px على الأقل */
+.wq .brand-text small,
+.wq .stat-label,
+.wq .side-user small,
+.wq .quick-filter b,
+.wq .banner,
+.wq .badge,
+.wq th,
+.wq .btn-sm,
+.wq .hint,
+.wq .sub { font-size: 12px; line-height: 1.5; }
+/* أهداف لمس مريحة */
+.wq .btn-sm { min-height: 40px; height: auto; padding: 0 12px; }
+.wq .side-toggle { width: 36px; height: 36px; }
+.wq .tab { min-height: 34px; display: inline-flex; align-items: center; }
+.wq .quick-nav { min-height: 40px; display: inline-flex; align-items: center; }
+.wq .install-bar-close { min-width: 34px; min-height: 34px; }
+.wq .install-bar-btn { min-height: 34px; padding: 0 12px; font-size: 12px; }
