@@ -727,7 +727,7 @@ function adminTeachers({ teachers, subjects, user, csrf, flash }) {
 function adminTeacher({ teacher, requests, itemsByRequest = {}, ledger, user, csrf, flash }) {
   const ledgerRows = ledger.map((l) => `
     <tr>
-      <td class="${l.delta > 0 ? 'pos' : 'neg'}">${l.delta > 0 ? '+' : ''}${num(l.delta)}</td>
+      <td class="${l.delta > 0 ? 'pos' : 'neg'}"><span dir="ltr">${l.delta > 0 ? '+' : ''}${num(l.delta)}</span></td>
       <td>${num(l.balance_after)}</td>
       <td>${esc(l.reason)}${l.request_id ? ` <a class="cell-link" href="/admin/requests/${l.request_id}">#${l.request_id}</a>` : ''}</td>
       <td class="cell-sub">${esc(l.note || '—')}</td>
@@ -834,7 +834,7 @@ function adminLedger({ rows, totals, teachers = [], filters = {}, user, csrf, fl
         <div class="cell-strong">${esc(l.teacher_name)}</div>
         <div class="cell-sub">${esc(l.teacher_username)}</div>
       </td>
-      <td class="${l.delta > 0 ? 'pos' : 'neg'}">${l.delta > 0 ? '+' : ''}${num(l.delta)}</td>
+      <td class="${l.delta > 0 ? 'pos' : 'neg'}"><span dir="ltr">${l.delta > 0 ? '+' : ''}${num(l.delta)}</span></td>
       <td>${num(l.balance_after)}</td>
       <td>${esc(l.reason)}${l.request_id ? ` <a class="cell-link" href="/admin/requests/${l.request_id}">#${l.request_id}</a>` : ''}</td>
       <td class="cell-sub">${esc(l.note || '—')}</td>

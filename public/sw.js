@@ -11,7 +11,7 @@
  * - أي صفحة HTML أو بيانات مستخدم: للسيرفر دايمًا.
  */
 
-const CACHE = 'warraq-v16';
+const CACHE = 'warraq-v17';
 const CODE = ['/assets/app.js', '/assets/app.css'];
 const MEDIA = [
   '/assets/fonts/Cairo.ttf',
