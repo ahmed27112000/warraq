@@ -1825,7 +1825,7 @@ function newRequestPage({ teacher, types, user, csrf, flash, minPrice, accepting
           <div class="type-table">
             ${types.map(typeRow).join('') || '<p class="muted small">مفيش أنواع أسئلة متاحة لمادتك — كلّم الأدمن.</p>'}
           </div>
-          <small class="hint">شيل علامة النوع لو مش عايزه. الحد الأدنى لسعر الامتحان ${num(minPrice)} كريديت.</small>
+          <small class="hint">علّم على الأنواع اللي عايزها، واكتب العدد جنب كل نوع. الحد الأدنى لسعر الامتحان ${num(minPrice)} كريديت.</small>
         </div>
 
         <div class="grid-2">
