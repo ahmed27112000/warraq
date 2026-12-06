@@ -53,61 +53,46 @@ function line(children, { align = AlignmentType.RIGHT, spacing = 120, keep = fal
 }
 
 /** نفس عزل الاتجاه: مقاطع رياضية كـruns لاتينية عشان Word ميعكسهاش. */
-const MATH_TOKEN = /[0-9\u0660-\u0669A-Za-z+\-\u2212\u00d7\u00f7\u00b1=<>\u2264\u2265/\\^()\u221a\u03c0\u221e\u2248\u2260\u00b2\u00b3\u00b9\u2190-\u2193\u21d0-\u21d3\u2194]/;
-
-const ARABIC_CHAR = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/;
+const RTL_CHAR = /[\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/;
+const LTR_CHAR = /[A-Za-z\u00C0-\u024F\u1E00-\u1EFF\u0370-\u03FF0-9\u0660-\u0669\u06F0-\u06F9]/;
 const LRM = '\u200E';
+
+/** تقسيم النص لمقاطع حسب اتجاه كل حرف (bidi لكل مقطع، مش لكل لغة). */
+function segmentRuns(src) {
+  const out = [];
+  let buf = '';
+  let cls = null;
+  const push = () => { if (buf) { out.push({ text: buf, rtl: cls === 'rtl' }); buf = ''; } };
+  for (const ch of String(src ?? '')) {
+    let c = null;
+    if (RTL_CHAR.test(ch)) c = 'rtl';
+    else if (LTR_CHAR.test(ch)) c = 'ltr';
+    if (c === null) { buf += ch; continue; }
+    if (cls === null) { buf += ch; cls = c; continue; }
+    if (c === cls) { buf += ch; continue; }
+    push();
+    cls = c;
+    buf = ch;
+  }
+  push();
+  return out;
+}
 
 /**
  * تقسيم النص لمقاطع عربي (RTL) وغير عربي (LTR معزول).
  * الأرقام والإنجليزي والرموز الرياضية بتتكتب LTR جوه فقرة عربية من غير ما تنعكس.
  */
 function mathRuns(text, { size = 24, bold = false, color = '0C2230' } = {}) {
-  const src = String(text ?? '');
-  if (!src) return [rtl(' ', { size, color })];
-
-  const tokens = src.split(/(\s+)/).filter((t) => t !== '');
-  const runs = [];
-  let buffer = '';
-  let bufferIsArabic = null;
-
-  const flush = () => {
-    if (!buffer) return;
-    if (bufferIsArabic) {
-      runs.push(new TextRun({ text: buffer, bold, size, color, font: FONT, rightToLeft: true }));
-    } else {
-      // عزل كامل (LRI…PDI) حوالين كل مقطع لاتيني/رياضي: يمنع قلب الأسس والحدود
-      runs.push(new TextRun({
-        text: `\u2066${buffer}\u2069`, bold, size, color, font: FONT, rightToLeft: false,
-      }));
+  const segs = segmentRuns(text);
+  if (!segs.length) return [rtl(' ', { size, color })];
+  return segs.map((seg) => {
+    if (seg.rtl) {
+      return new TextRun({ text: seg.text, bold, size, color, font: FONT, rightToLeft: true });
     }
-    buffer = '';
-    bufferIsArabic = null;
-  };
-
-  tokens.forEach((token) => {
-    const isSpace = /^\s+$/.test(token);
-    const isArabic = ARABIC_CHAR.test(token);
-    if (bufferIsArabic === null) {
-      buffer = token;
-      bufferIsArabic = isArabic;
-      return;
-    }
-    if (isSpace) {
-      buffer += token;
-      return;
-    }
-    if (isArabic === bufferIsArabic) {
-      buffer += token;
-      return;
-    }
-    flush();
-    buffer = token;
-    bufferIsArabic = isArabic;
+    return new TextRun({
+      text: `\u2066${seg.text}\u2069`, bold, size, color, font: FONT, rightToLeft: false,
+    });
   });
-  flush();
-
-  return runs.length ? runs : [rtl(' ', { size, color })];
 }
 
 function borderParagraph(children, { color, size = 12, align = AlignmentType.RIGHT, side = 'bottom', spacing = 160 } = {}) {
@@ -144,7 +129,7 @@ function buildHeader({ brand, template }) {
 
   const nameRuns = [];
   if (logo) nameRuns.push(logo, rtl('  ', { size: 20 }));
-  nameRuns.push(rtl(name, { bold: true, size: template === 'minimal' ? 26 : 34, color }));
+  nameRuns.push(...mathRuns(name, { bold: true, size: template === 'minimal' ? 26 : 34, color }));
 
   const meta = [subject, brand.duration ? `الزمن: ${brand.duration} دقيقة` : '', brand.marks ? `الدرجة: ${brand.marks}` : '']
     .filter(Boolean).join('  ·  ');
@@ -153,8 +138,8 @@ function buildHeader({ brand, template }) {
     return new Header({
       children: [
         borderParagraph(nameRuns, { color, size: 36, side: 'left', spacing: 40, align: AlignmentType.RIGHT }),
-        tagline ? line([rtl(tagline, { size: 18, color: '5A6B7A' })], { spacing: 40 }) : line([rtl(' ', { size: 8 })], { spacing: 0 }),
-        meta ? line([rtl(meta, { size: 18, color: '5A6B7A' })], { spacing: 120 }) : line([rtl(' ', { size: 8 })], { spacing: 0 }),
+        tagline ? line([...mathRuns(tagline, { size: 18, color: '5A6B7A' })], { spacing: 40 }) : line([rtl(' ', { size: 8 })], { spacing: 0 }),
+        meta ? line([...mathRuns(meta, { size: 18, color: '5A6B7A' })], { spacing: 120 }) : line([rtl(' ', { size: 8 })], { spacing: 0 }),
       ],
     });
   }
@@ -162,7 +147,7 @@ function buildHeader({ brand, template }) {
   if (template === 'minimal') {
     return new Header({
       children: [
-        line([...nameRuns, rtl(meta ? '   ' + meta : '', { size: 16, color: '7A8794' })], { spacing: 60 }),
+        line([...nameRuns, ...mathRuns(meta ? '   ' + meta : ' ', { size: 16, color: '7A8794' })], { spacing: 60 }),
         borderParagraph([rtl(' ', { size: 2 })], { color: 'D9E2EA', size: 4, spacing: 60 }),
       ],
     });
@@ -178,7 +163,7 @@ function buildHeader({ brand, template }) {
         children: nameRuns,
       }),
       tagline
-        ? line([rtl(tagline, { size: 18, color: '5A6B7A' })], { align: AlignmentType.CENTER, spacing: 40 })
+        ? line([...mathRuns(tagline, { size: 18, color: '5A6B7A' })], { align: AlignmentType.CENTER, spacing: 40 })
         : line([rtl(' ', { size: 8 })], { align: AlignmentType.CENTER, spacing: 0 }),
       borderParagraph(
         [rtl(meta || ' ', { size: 18, color })],

@@ -314,9 +314,12 @@ async function syncProgress(requestId) {
 }
 
 /** إضافة سؤال لطلب — نفس المسار اللي لوحة الأدمن بتستخدمه. */
-async function addQuestionToRequest({ requestId, item, text, marks, options, correctIndex, modelAnswer }) {
-  const next = await db.one('select coalesce(max(position), 0) + 1 as p from questions where request_id = $1', [requestId]);
-  const row = await db.one(
+async function addQuestionToRequest({ requestId, item, text, marks, options, correctIndex, modelAnswer, client }) {
+  const run = client
+    ? { one: async (sql, params) => (await client.query(sql, params)).rows[0] || null }
+    : db;
+  const next = await run.one('select coalesce(max(position), 0) + 1 as p from questions where request_id = $1', [requestId]);
+  const row = await run.one(
     `insert into questions (request_id, position, question_type_id, type_name, answer_kind, text, options, correct_index, model_answer, marks)
      values ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10) returning *`,
     [requestId, next.p, item.question_type_id, item.type_name, item.answer_kind, text, JSON.stringify(options || []), correctIndex, modelAnswer, marks]
@@ -1677,8 +1680,11 @@ app.post('/api/requests/:id/questions', async (req, res) => {
   const bundle = await apiBundle(id);
   if (!bundle) return res.status(404).json({ ok: false, error: 'not_found' });
 
+  const replace = req.body && (req.body.replace === true || req.body.replace === 'true');
   const payload = Array.isArray(req.body.questions) ? req.body.questions : [req.body];
-  const added = [];
+
+  // نتحقق من كل الأسئلة الأول — لو فيه سؤال غلط منمسحش حاجة
+  const prepared = [];
   for (const raw of payload) {
     const item = await apiResolveItem(id, raw || {});
     if (!item) return res.status(400).json({ ok: false, error: 'unknown_item' });
@@ -1698,14 +1704,34 @@ app.post('/api/requests/:id/questions', async (req, res) => {
     } else {
       modelAnswer = q.modelAnswer;
     }
-
-    const row = await addQuestionToRequest({
-      requestId: id, item, text: q.text, marks: q.marks, options, correctIndex, modelAnswer,
-    });
-    added.push({ id: row.id, position: row.position, type_name: row.type_name, marks: row.marks });
+    prepared.push({ item, text: q.text, marks: q.marks, options, correctIndex, modelAnswer });
   }
 
-  res.json({ ok: true, added, request_id: id });
+  const added = await db.tx(async (client) => {
+    if (replace) await client.query('delete from questions where request_id = $1', [id]);
+    const rows = [];
+    for (const p of prepared) {
+      const row = await addQuestionToRequest({ ...p, requestId: id, client });
+      rows.push({ id: row.id, position: row.position, type_name: row.type_name, marks: row.marks });
+    }
+    return rows;
+  });
+
+  await syncProgress(id);
+  res.json({ ok: true, added, replaced: replace, request_id: id });
+});
+
+app.delete('/api/requests/:id/questions', async (req, res) => {
+  const id = Number(req.params.id);
+  const bundle = await apiBundle(id);
+  if (!bundle) return res.status(404).json({ ok: false, error: 'not_found' });
+
+  const deleted = await db.tx(async (client) => {
+    const r = await client.query('delete from questions where request_id = $1', [id]);
+    return r.rowCount || 0;
+  });
+  await syncProgress(id);
+  res.json({ ok: true, deleted, request_id: id });
 });
 
 app.post('/api/requests/:id/progress', async (req, res) => {
