@@ -545,7 +545,7 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
   });
 
   return Packer.toBuffer(doc).then((buf) => {
-    const out = postProcess(buf, { mathSize: 28 });
+    const out = postProcess(buf, { mathSize: 24 });
     return lang === 'en' ? forceLtrDocx(out) : out;
   });
 }

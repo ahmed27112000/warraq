@@ -16,6 +16,7 @@ const {
   Math: OmmlMath,
 } = require('docx');
 const { forceLtrDocx } = require('./docxltr');
+const { postProcess } = require('./docxpost');
 
 const { detectSheetLang, lettersFor, labelsFor } = require('./sheetlang');
 
@@ -551,7 +552,10 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
     }],
   });
 
-  return Packer.toBuffer(doc).then((buf) => (brand && brand.lang === 'en' ? forceLtrDocx(buf) : buf));
+  // نفس معالجة قالب الورقة: أحجام OMML مضبوطة على حجم نص الورقة
+  return Packer.toBuffer(doc)
+    .then((buf) => postProcess(buf, { mathSize: 24 }))
+    .then((buf) => (brand && brand.lang === 'en' ? forceLtrDocx(buf) : buf));
 }
 
 /**
@@ -698,7 +702,10 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
     }],
   });
 
-  return Packer.toBuffer(doc).then((buf) => (brand && brand.lang === 'en' ? forceLtrDocx(buf) : buf));
+  // نفس معالجة قالب الورقة: أحجام OMML مضبوطة على حجم نص الورقة
+  return Packer.toBuffer(doc)
+    .then((buf) => postProcess(buf, { mathSize: 24 }))
+    .then((buf) => (brand && brand.lang === 'en' ? forceLtrDocx(buf) : buf));
 }
 
 module.exports = { buildExamDocx, cleanColor, answerText, LAYOUTS };
