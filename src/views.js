@@ -1342,7 +1342,7 @@ function requestPage({ req, items = [], lessonFiles, resultFiles, referenceFiles
     </section>` : '';
 
   const typeOptions = items.map((item) => `
-    <option value="${item.question_type_id}" data-kind="${esc(item.answer_kind)}" data-name="${esc(item.type_name)}">
+    <option value="${item.id}" data-kind="${esc(item.answer_kind)}" data-name="${esc(item.type_name)}">
       ${esc(item.type_name)}
     </option>`).join('');
 
