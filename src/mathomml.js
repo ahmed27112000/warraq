@@ -16,6 +16,7 @@ const {
   MathIntegral,
   MathFraction,
   MathSquareBrackets,
+  MathRoundBrackets,
 } = require('docx');
 
 // لغة أرقام المعادلة — بتتحدد من لغة الورقة قبل البناء
@@ -153,6 +154,31 @@ function parseParts(text) {
       out.push(new MathRadical({ children: [mr(inner || ' ')] }));
       i = j - 1;
       continue;
+    }
+
+    // أس على قوس: (3x² + 2)² — القوس كله يبقى الأساس، مش آخر حرف بس
+    if ((ch === '^' || ch === '_') && buffer.trim().endsWith(')')) {
+      const buf = buffer;
+      let depth = 0;
+      let start = -1;
+      for (let j = buf.length - 1; j >= 0; j -= 1) {
+        if (buf[j] === ')') depth += 1;
+        else if (buf[j] === '(') { depth -= 1; if (depth === 0) { start = j; break; } }
+      }
+      if (start >= 0) {
+        const pre = buf.slice(0, start);
+        const group = buf.slice(start);
+        buffer = '';
+        flush();
+        if (pre) pushText(out, pre);
+        const base = new MathRoundBrackets({ children: parseParts(group.slice(1, -1)) });
+        const r = readLimits(text, i);
+        if (ch === '^' && r.sup) out.push(new MathSuperScript({ children: [base], superScript: [mr(r.sup)] }));
+        else if (ch === '_' && r.sub) out.push(new MathSubScript({ children: [base], subScript: [mr(r.sub)] }));
+        else out.push(base);
+        i = r.next - 1;
+        continue;
+      }
     }
 
     // أس/ثابت سفلي بعلامة ^ أو _ على الحرف اللي قبله
