@@ -472,3 +472,7 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
 .d.dark .step-chip b { color: var(--acc); }
 .d.dark .step-arrow { color: var(--mut); }
 .d.dark .add-type-form { background: var(--chip); border-color: var(--bord); }
+
+/* تنبيه الناقص قبل إرسال الطلب */
+.hint-warn{color:#9a3412;font-weight:600}
+.d.dark .hint-warn{color:#fbbf24}

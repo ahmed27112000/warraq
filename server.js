@@ -1141,6 +1141,9 @@ app.post('/teacher/requests', teacherOnly,
     const readyText = sourceMode === 'ready'
       ? String(req.body.ready_text || '').trim().slice(0, 20000) || null
       : null;
+    const lessonText = sourceMode === 'content'
+      ? String(req.body.lesson_text || '').trim().slice(0, 20000) || null
+      : null;
 
     const minPrice = await db.getMinPrice();
     const cost = db.calcCost(chosen.map((c) => ({ count: c.count, price: c.type.price })), minPrice);
@@ -1152,6 +1155,7 @@ app.post('/teacher/requests', teacherOnly,
     const lessonFiles = (req.files && req.files.lessons) || [];
     const referenceFiles = (req.files && req.files.reference) || [];
     if (sourceMode === 'ready' && !readyText && !lessonFiles.length) return fail('ready_empty');
+    if (sourceMode === 'content' && !lessonText && !lessonFiles.length) return fail('content_empty');
 
     let uploaded = [];
     try {
@@ -1164,9 +1168,9 @@ app.post('/teacher/requests', teacherOnly,
 
       const requestId = await db.tx(async (client) => {
         const out = await client.query(
-          `insert into requests (teacher_id, subject_id, title, duration_min, total_marks, credits_quoted, notes, credits_reserved, source_mode, ready_text)
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) returning id`,
-          [teacher.id, teacher.subject_id, title, duration, marks, cost, notes, cost, sourceMode, readyText]
+          `insert into requests (teacher_id, subject_id, title, duration_min, total_marks, credits_quoted, notes, credits_reserved, source_mode, ready_text, lesson_text)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) returning id`,
+          [teacher.id, teacher.subject_id, title, duration, marks, cost, notes, cost, sourceMode, readyText, lessonText]
         );
         const id = out.rows[0].id;
 

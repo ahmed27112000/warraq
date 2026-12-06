@@ -403,14 +403,57 @@
     if (!form) return;
     const radios = Array.prototype.slice.call(form.querySelectorAll('[data-src-radio]'));
     const block = form.querySelector('[data-src-block="ready"]');
+    const contentBlock = form.querySelector('[data-src-block="content"]');
     if (!radios.length || !block) return;
     const sync = () => {
       const picked = (radios.filter((r) => r.checked)[0] || radios[0]).value;
       block.style.display = picked === 'ready' ? '' : 'none';
+      if (contentBlock) contentBlock.style.display = picked === 'content' ? '' : 'none';
     };
     radios.forEach((r) => r.addEventListener('change', sync));
     form.addEventListener('input', sync);
     form.addEventListener('change', sync);
+    sync();
+  })();
+
+  /* --------------------------- الناقص قبل الإرسال --------------------------- */
+  (function submitHint() {
+    const form = document.getElementById('request-form');
+    const btn = document.getElementById('submit-btn');
+    const hint = document.getElementById('submit-hint');
+    if (!form || !btn || !hint) return;
+    const hardBlock = /مش هتقدر تبعت/.test(hint.textContent);
+    const sync = () => {
+      if (hardBlock) return;
+      const missing = [];
+      const title = form.querySelector('input[name="title"]');
+      if (title && !title.value.trim()) missing.push('اسم الدرس');
+      const picked = (form.querySelector('input[name="source_mode"]:checked') || {}).value || 'content';
+      const readyText = form.querySelector('textarea[name="ready_text"]');
+      const lessonText = form.querySelector('textarea[name="lesson_text"]');
+      const files = form.querySelector('input[name="lessons"]');
+      const hasFile = files && files.files && files.files.length > 0;
+      if (picked === 'ready') {
+        if (!(readyText && readyText.value.trim()) && !hasFile) missing.push('نص الأسئلة الجاهزة أو ملفها');
+      } else if (!(lessonText && lessonText.value.trim()) && !hasFile) {
+        missing.push('ملف الدرس أو نص المحتوى');
+      }
+      const types = Array.prototype.slice.call(form.querySelectorAll('[data-cost-input]'));
+      const picked2 = types.some((input) => {
+        const box = input.closest('.type-row') ? input.closest('.type-row').querySelector('[data-type-toggle]') : null;
+        const on = box ? box.checked : true;
+        return on && parseInt(input.value, 10) > 0;
+      });
+      if (!picked2) missing.push('نوع سؤال وعدد');
+      if (!missing.length) {
+        hint.textContent = 'الطلب هيتبعت للأدمن، والكريديت هيتخصم وقت التسليم بس.';
+        hint.classList.remove('hint-warn');
+      } else {
+        hint.textContent = 'ناقص: ' + missing.join(' · ');
+        hint.classList.add('hint-warn');
+      }
+    };
+    ['input', 'change'].forEach((ev) => form.addEventListener(ev, sync));
     sync();
   })();
 

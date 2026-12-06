@@ -158,6 +158,7 @@ const FLASH = {
   settings_saved: ['ok', 'تم حفظ الإعدادات.'],
   insufficient_credits: ['err', 'رصيدك المتاح مش كافي. الطلب محتاج {1} كريديت والمتاح عندك {2} كريديت.'],
   ready_empty: ['err', 'اختارت «أسئلة جاهزة» — الزق نص الأسئلة أو ارفع ملفها الأول.'],
+  content_empty: ['err', 'الطلب محتاج محتوى — ارفع ملف الدرس أو الزق نص المحتوى الأول.'],
   account_blocked: ['err', 'استقبال الطلبات موقوف لحسابك مؤقتًا. كلّم الأدمن.'],
   requests_closed: ['err', 'استقبال الطلبات متوقف حاليًا من إدارة المنصة.'],
   delivery_no_credits: ['err', 'رصيد المدرس مش كافي لتسليم الطلب ده. لازم شحن الأول.'],
@@ -507,7 +508,6 @@ function loginPage({ flash = '' } = {}) {
         </label>
         <button class="btn btn-primary btn-block" type="submit">دخول</button>
       </form>
-      <p class="login-hint">أول تشغيل؟ بيانات الأدمن الافتراضية موجودة في ملف README.</p>
     </section>
   </div>
 </body>
@@ -1152,7 +1152,7 @@ function progressBlock(items) {
   const done = sumBy(items, 'generated');
   const pct = progressPct(items);
   const rows = items.map((item) => `
-    <span class="progress-type"><b>${esc(item.type_name)}</b> ${num(item.generated)} / ${num(item.requested)}</span>`).join('');
+    <span class="progress-type"><b>${esc(item.type_name)}</b> <bdi dir="ltr">${num(item.generated)} / ${num(item.requested)}</bdi></span>`).join('');
   return `
     <div class="progress-head">
       <strong>اتعمل ${num(done)} من ${num(total)} سؤال</strong>
@@ -1422,7 +1422,8 @@ function requestPage({ req, items = [], lessonFiles, resultFiles, referenceFiles
                ${req.ready_text
                  ? `<pre class="src-text">${esc(req.ready_text)}</pre>`
                  : '<p class="muted small">مفيش نص ملزوق — الأسئلة جوه ملفات الدرس تحت.</p>'}`
-            : '<p class="muted small">المدرس بعت محتوى الدرس — الأسئلة بتتطلع منه. الملفات تحت في «ملفات الدرس».</p>'}
+            : `<p class="muted small">المدرس بعت محتوى الدرس — الأسئلة بتتطلع منه. الملفات تحت في «ملفات الدرس».</p>`
+               + (req.lesson_text ? `<pre class="src-text">${esc(req.lesson_text)}</pre>` : '')}
         </section>
 
         <section class="card">
@@ -1760,6 +1761,12 @@ function newRequestPage({ teacher, types, user, csrf, flash, minPrice, accepting
           </div>
         </div>
 
+        <div data-src-block="content">
+          <label class="field"><span>نص الدرس (بديل عن الملف)</span>
+            <textarea name="lesson_text" rows="6" maxlength="20000" placeholder="الزق محتوى الدرس هنا — الشرح أو الأسئلة اللي عايزها تتغطى."></textarea></label>
+          <p class="hint">لازم ملف درس أو نص — واحد منهم على الأقل. لو رفعت الملف مش لازم تلزق النص.</p>
+        </div>
+
         <div data-src-block="ready" style="display:none">
           <label class="field"><span>نص الأسئلة الجاهزة</span>
             <textarea name="ready_text" rows="6" maxlength="20000" placeholder="الزق الأسئلة هنا بالترتيب اللي عايزه — بالحل أو من غير حل."></textarea></label>
@@ -1809,7 +1816,7 @@ function newRequestPage({ teacher, types, user, csrf, flash, minPrice, accepting
         <button class="btn btn-primary btn-lg" type="submit" id="submit-btn" ${canSubmit ? '' : 'disabled'}>
           إرسال الطلب
         </button>
-        <p class="hint" id="submit-hint">${canSubmit ? 'الطلب هيتبعت للأدمن، والكريديت هيتخصم وقت التسليم بس.' : 'مش هتقدر تبعت طلب دلوقتي.'}</p>
+        <p class="hint hint-strong" id="submit-hint" aria-live="polite">${canSubmit ? 'الطلب هيتبعت للأدمن، والكريديت هيتخصم وقت التسليم بس.' : 'مش هتقدر تبعت طلب دلوقتي.'}</p>
       </form>
 
       <aside class="request-side">
