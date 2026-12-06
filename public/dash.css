@@ -413,3 +413,27 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
 .d.dark .wq input::placeholder, .d.dark .wq textarea::placeholder { color: #a9a396; }
 .d.dark .wq .btn[disabled], .d.dark .wq button[disabled] { color: #cfc9bd; }
 .d.dark .wq .hint, .d.dark .wq .muted, .d.dark .wq .sub { color: var(--mut); }
+
+
+/* ---- لفة تباين: نصوص ثانوية أوضح (كل الباليتات الفاتحة) + إصلاحات الدارك مود ---- */
+.d { --mut: #6e6957; }
+.d.s-math { --mut: #626e79; }
+.d.s-social { --mut: #736750; }
+.d.s-physics { --mut: #6b687e; }
+.d.s-chem { --mut: #5f7168; }
+.d { --acc: #7c6944; }
+
+/* الدارك مود: عناصر كانت بخلفيات فاتحة ثابتة */
+.d.dark .wq .btn-ghost, .d.dark .wq a.btn-ghost {
+  color: var(--acc); background: var(--card); border: 1px solid var(--acc);
+}
+.d.dark .wq .btn-ghost:hover, .d.dark .wq a.btn-ghost:hover {
+  color: var(--ink); background: var(--chip); border-color: var(--acc);
+}
+.d.dark .wq .btn-danger, .d.dark .wq button.btn-danger { color: #fff; background: #b91c1c; }
+.d.dark .wq .btn-danger:hover { color: #fff; background: #a51818; }
+.d.dark .wq a.quick-filter, .d.dark .wq .quick-filter { color: #14181f; }
+.d.dark .wq .quick-filter b { background: rgba(0,0,0,.16); color: #14181f; }
+.d.dark .wq .table thead th { color: var(--ink2); background: var(--chip); }
+.d.dark .wq .spec-grid > div, .d.dark .wq .note-box,
+.d.dark .wq .example-box, .d.dark .wq .progress-type { background: var(--chip); border-color: var(--bord); color: var(--ink2); }
