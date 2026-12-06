@@ -16,6 +16,15 @@ const {
 } = require('docx');
 
 const OPTION_LETTERS = ['أ', 'ب', 'ج', 'د', 'هـ', 'و'];
+const LATIN_LETTERS = ['a', 'b', 'c', 'd', 'e', 'f'];
+
+// اختيارات المادة الإنجليزية بحروف لاتينية، والعربية بحروف عربية
+function optionLetters(text) {
+  const t = String(text || '');
+  const latin = (t.match(/[A-Za-z]/g) || []).length;
+  const arabic = (t.match(/[\u0600-\u06FF]/g) || []).length;
+  return latin > arabic ? LATIN_LETTERS : OPTION_LETTERS;
+}
 const FONT = 'Arial';
 
 const LAYOUTS = ['cards', 'classic', 'modern', 'minimal'];
@@ -211,7 +220,8 @@ function answerText(question) {
   const options = Array.isArray(question.options) ? question.options : [];
   const idx = Number(question.correct_index);
   if (Number.isFinite(idx) && options[idx]) {
-    return `${OPTION_LETTERS[idx] || idx + 1}) ${options[idx]}`;
+    const letters = optionLetters(question.text);
+    return `${letters[idx] || idx + 1}) ${options[idx]}`;
   }
   return '';
 }
@@ -240,7 +250,7 @@ function cardTable(children, { shading = 'FFFFFF', border = CARD_BORDER } = {}) 
         children: [
           new TableCell({
             shading: { type: ShadingType.CLEAR, fill: shading, color: 'auto' },
-            margins: { top: 180, bottom: 180, left: 200, right: 200 },
+            margins: { top: 140, bottom: 140, left: 200, right: 200 },
             children,
           }),
         ],
@@ -252,7 +262,7 @@ function cardTable(children, { shading = 'FFFFFF', border = CARD_BORDER } = {}) 
 function dashedRule() {
   return new Paragraph({
     bidirectional: true,
-    spacing: { before: 40, after: 60 },
+    spacing: { before: 60, after: 0, line: 24, lineRule: 'exact' },
     border: { bottom: { style: BorderStyle.DASHED, size: 6, color: 'C7D2DC', space: 1 } },
     children: [rtl(' ', { size: 2 })],
   });
@@ -350,14 +360,15 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
       children.push(new Paragraph({
         bidirectional: true,
         alignment: AlignmentType.RIGHT,
-        spacing: { after: 60 },
+        spacing: { before: 0, after: 40 },
         children: [...mathRuns('الإجابة:', { size: 22, bold: true, color: GREEN })],
       }));
+      const letters = optionLetters(question.text);
       if (options.length) {
         children.push(new Paragraph({
           bidirectional: true,
           alignment: AlignmentType.RIGHT,
-          spacing: { after: 60 },
+          spacing: { before: 0, after: 40 },
           children: [...mathRuns('الاختيارات:', { size: 20, color: MUTED })],
         }));
         options.forEach((opt, i) => {
@@ -368,7 +379,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
             spacing: { after: 40, line: 320 },
             indent: { right: 240 },
             children: [
-              ...mathRuns(`${OPTION_LETTERS[i] || i + 1}) ${isCorrect ? '✓ ' : ''}${opt}`.replace(`${OPTION_LETTERS[i] || i + 1})`, `\u2066${OPTION_LETTERS[i] || i + 1})\u2069`), {
+              ...mathRuns(`${letters[i] || i + 1}) ${isCorrect ? '✓ ' : ''}${opt}`.replace(`${letters[i] || i + 1})`, `\u2066${letters[i] || i + 1})\u2069`), {
                 size: 22, bold: isCorrect, color: isCorrect ? GREEN : '243447',
               }),
             ],
@@ -380,18 +391,19 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
         children.push(new Paragraph({
           bidirectional: true,
           alignment: AlignmentType.RIGHT,
-          spacing: { before: 100, after: 40 },
+          spacing: { before: 60, after: 0 },
           children: [...mathRuns(`✓ الإجابة الصحيحة: ${answer}`, { size: 20, bold: true, color: GREEN })],
         }));
       }
     } else if (options.length) {
+      const letters = optionLetters(question.text);
       options.forEach((opt, i) => {
         children.push(new Paragraph({
           bidirectional: true,
           alignment: AlignmentType.RIGHT,
           spacing: { after: 40, line: 320 },
           indent: { right: 240 },
-          children: [...mathRuns(`${OPTION_LETTERS[i] || i + 1}) ${opt}`.replace(`${OPTION_LETTERS[i] || i + 1})`, `\u2066${OPTION_LETTERS[i] || i + 1})\u2069`), { size: 22, color: '243447' })],
+          children: [...mathRuns(`${letters[i] || i + 1}) ${opt}`.replace(`${letters[i] || i + 1})`, `\u2066${letters[i] || i + 1})\u2069`), { size: 22, color: '243447' })],
         }));
       });
     } else if (question.answer_kind === 'truefalse') {
@@ -405,7 +417,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
     }
 
     body.push(cardTable(children));
-    body.push(spacer(180));
+    body.push(spacer(120));
   });
 
   if (!questions.length) {
