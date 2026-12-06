@@ -4,9 +4,46 @@
  * كل صفحات الواجهة بتتبني هنا كـ HTML جاهز من السيرفر (بدون أي build step).
  */
 
+const fs = require('node:fs');
+const path = require('node:path');
 const { calcCost } = require('./pricing');
 
 const BRAND = process.env.BRAND_NAME || 'ورّاق';
+
+/* ------------------------- هوية المادة والـwatermark ------------------------ */
+const WM_FILES = {
+  math: 'warraq-wm-math-dd65c5cb.svg',
+  social: 'warraq-wm-social-d959c6e0.svg',
+  physics: 'warraq-wm-physics-d00fc976.svg',
+  chem: 'warraq-wm-chem-da914e42.svg',
+  admin: 'warraq-wm-admin-7f00a405.svg',
+};
+const WM_CACHE = {};
+
+/** بيرجّع الـSVG نفسه (مش <img>) علشان يورث لون المادة عن طريق currentColor */
+function watermark(kind) {
+  const key = WM_FILES[kind] ? kind : 'admin';
+  if (WM_CACHE[key] !== undefined) return WM_CACHE[key];
+  let svg = '';
+  try {
+    svg = fs.readFileSync(path.join(__dirname, '..', 'public', 'wm', WM_FILES[key]), 'utf8')
+      .replace(/<svg\b([^>]*)>/, (m, attrs) => `<svg class="wm"${attrs.replace(/\sclass="[^"]*"/, '')}>`);
+  } catch (e) {
+    svg = '';
+  }
+  WM_CACHE[key] = svg;
+  return svg;
+}
+
+/** اسم المادة → كلاس التصميم + شكل الـwatermark */
+function subjectTheme(name) {
+  const n = String(name || '').trim();
+  if (n.includes('رياض')) return { cls: 's-math', wm: 'math', icon: '∑' };
+  if (n.includes('دراس') || n.includes('اجتماع')) return { cls: 's-social', wm: 'social', icon: '◎' };
+  if (n.includes('فيز')) return { cls: 's-physics', wm: 'physics', icon: '⚛' };
+  if (n.includes('كيم')) return { cls: 's-chem', wm: 'chem', icon: '⚗' };
+  return { cls: 's-admin', wm: 'admin', icon: 'و' };
+}
 
 /* --------------------------------- helpers -------------------------------- */
 
@@ -235,7 +272,11 @@ function layout({ title, user, active = '', body, flash = '', csrf = '' }) {
   <meta name="apple-mobile-web-app-title" content="${esc(BRAND)}">
   <link rel="manifest" href="/manifest.webmanifest">
   <title>${esc(title)} · ${esc(BRAND)}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Reem+Kufi:wght@500;700&family=Inter:wght@500;600;700&family=Amiri:wght@400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/assets/app.css">
+  <link rel="stylesheet" href="/assets/dash.css">
   <link rel="icon" href="/assets/icons/icon-16.png" sizes="16x16" type="image/png">
   <link rel="icon" href="/assets/icons/icon-48.png" sizes="48x48" type="image/png">
   <link rel="icon" href="/assets/icons/quill.svg" type="image/svg+xml">
@@ -1414,14 +1455,26 @@ function teacherSubjectPage({ teacher, subject, types, user, csrf, flash }) {
 
 function teacherDashboard({ teacher, requests, itemsByRequest = {}, stats, user, csrf, flash, accepting, blocked }) {
   const canRequest = accepting && teacher.is_active && teacher.credits > 0;
+  const theme = subjectTheme(teacher.subject_name);
+  const openCount = (stats.pending || 0) + (stats.in_progress || 0);
+  const deliveredCount = (stats.delivered || 0) + (stats.completed || 0);
+  const spent = stats.spent || 0;
+
+  const CHIP = {
+    pending: { cls: 'chip-w', label: 'جديد' },
+    in_progress: { cls: 'chip-w', label: 'جاري التنفيذ' },
+    delivered: { cls: 'chip-n', label: 'جاهز للتحميل' },
+    completed: { cls: 'chip-n', label: 'مكتمل' },
+    rejected: { cls: 'chip-d', label: 'مرفوض' },
+  };
 
   const banner = blocked
-    ? `<div class="banner banner-warn">
+    ? `<div class="wq-alert wq-alert-warn">
         <strong>استقبال الطلبات موقوف لحسابك.</strong>
         <span>تقدر تشوف طلباتك القديمة وتنزّل الملفات، لكن مش هتقدر تبعت طلب جديد لحد ما الأدمن يرجّعه.</span>
       </div>`
     : !accepting
-      ? `<div class="banner banner-warn">
+      ? `<div class="wq-alert wq-alert-warn">
           <strong>المنصة متوقفة مؤقتًا عن استقبال الطلبات.</strong>
           <span>جرّب تاني بعد شوية أو كلّم الإدارة.</span>
         </div>`
@@ -1429,69 +1482,85 @@ function teacherDashboard({ teacher, requests, itemsByRequest = {}, stats, user,
 
   const rows = requests.map((r) => {
     const items = itemsByRequest[r.id] || [];
-    const pct = progressPct(items);
+    const chip = CHIP[r.status] || { cls: 'chip-d', label: r.status };
     const showProgress = ['pending', 'in_progress'].includes(r.status);
+    const pct = progressPct(items);
+    const files = ['delivered', 'completed'].includes(r.status)
+      ? `<div class="files"><a class="file" href="/teacher/requests/${r.id}">
+           <svg viewBox="0 0 18 18"><path d="M9 3v8.4"/><path d="M5.6 8.6L9 12l3.4-3.4"/><path d="M3.4 14.6h11.2"/></svg>
+           تحميل الملفات</a></div>`
+      : '';
     return `
-    <tr>
-      <td class="cell-id">#${r.id}</td>
-      <td>
-        <a class="cell-link" href="/teacher/requests/${r.id}">${esc(r.title)}</a>
-        <div class="cell-sub">${esc(itemsSummary(items))} · ${num(r.duration_min)} دقيقة · ${num(r.total_marks)} درجة</div>
-        ${showProgress ? `
-          <div class="row-progress">
-            <span class="progress progress-sm"><span class="progress-fill" style="width:${pct}%"></span></span>
-            <span class="row-progress-text">${pct}% · ${num(sumBy(items, 'generated'))} من ${num(sumBy(items, 'requested'))}</span>
-          </div>` : ''}
-      </td>
-      <td>${num(r.credits_quoted)} كريديت</td>
-      <td>${statusBadge(r.status)}${stopBadge(r)}</td>
-      <td class="cell-date">${fmtDate(r.created_at)}</td>
-      <td class="cell-actions">
-        <a class="btn btn-ghost btn-sm" href="/teacher/requests/${r.id}">
-          ${['delivered', 'completed'].includes(r.status) ? 'تحميل الملفات' : 'تفاصيل'}
-        </a>
-      </td>
-    </tr>`;
+    <div class="row">
+      <div class="mono">#${num(r.id)}</div>
+      <div>
+        <div class="t"><a href="/teacher/requests/${r.id}">${esc(r.title)}</a></div>
+        <div class="s">${esc(itemsSummary(items))} · ${num(r.duration_min)} دقيقة · ${num(r.total_marks)} درجة</div>
+        ${showProgress ? `<div class="s">${pct}% خلص · ${num(sumBy(items, 'generated'))} من ${num(sumBy(items, 'requested'))} سؤال</div>` : ''}
+        ${files}
+      </div>
+      <div class="end">
+        <span class="chip ${chip.cls}">${chip.label}</span>
+        <div class="cr">${num(r.credits_quoted)} كر</div>
+      </div>
+    </div>`;
   }).join('');
 
+  const brandLine = teacher.brand_color || teacher.tagline
+    ? `${teacher.tagline ? esc(teacher.tagline) : 'بدون شعار نصي'}${teacher.brand_color ? ' · لون ' + esc(teacher.brand_color) : ''}`
+    : 'لسه ما ظبطتش الشعار والألوان';
+
   const body = `
-    <section class="page-head">
-      <div>
-        <h1>أهلًا ${esc(teacher.name)}</h1>
-        <p class="muted">اطلب امتحانك، تابع حالته، ونزّل الملفات المسلّمة.</p>
+  <div class="wq d ${theme.cls}" id="wq">
+    <div class="heroband">
+      ${watermark(theme.wm)}
+      <div class="thero">
+        <span class="chip2">${esc(teacher.subject_name || 'مادتك')}</span>
+        <h1>${esc(teacher.name)}</h1>
+        <div class="sub">رصيدك ${num(teacher.credits)} كريديت · ${num(requests.length)} طلب</div>
       </div>
-      ${canRequest
-        ? '<a class="btn btn-primary btn-lg" href="/teacher/new">+ طلب امتحان جديد</a>'
-        : `<button class="btn btn-primary btn-lg" type="button" disabled>+ طلب امتحان جديد</button>`}
-    </section>
+    </div>
 
     ${banner}
 
-    <section class="credit-card">
-      <div class="credit-card-main">
-        <span class="credit-label">رصيدك من الكريديت</span>
-        <div class="credit-number">${num(teacher.credits)}<span>كريديت</span></div>
-        <p class="credit-note">${teacher.credits > 0
-          ? 'الخصم بيتم عند تسليم الطلب بس — مش عند الإرسال.'
-          : 'رصيدك صفر. كلّم الأدمن لشحن رصيدك قبل ما تبعت طلب جديد.'}</p>
-      </div>
-      <div class="credit-card-side">
-        <div class="mini-stat"><span>كل الطلبات</span><strong>${num(stats.total)}</strong></div>
-        <div class="mini-stat"><span>شغال عليها</span><strong>${num(stats.in_progress + stats.pending)}</strong></div>
-        <div class="mini-stat"><span>جاهز للتحميل</span><strong>${num(stats.delivered + stats.completed)}</strong></div>
-        <div class="mini-stat"><span>استهلكت</span><strong>${num(stats.spent || 0)}</strong></div>
-      </div>
+    <section class="card lead">
+      <div class="lbl">رصيدك من الكريديت</div>
+      <div class="bal"><b>${num(teacher.credits)}</b><span>كريديت</span><span class="pill">الخصم عند التسليم</span></div>
+      <div class="hint">${teacher.credits > 0
+        ? 'الخصم بيتم عند تسليم الطلب بس — مش عند الإرسال.'
+        : 'رصيدك صفر. كلّم الأدمن لشحن رصيدك قبل ما تبعت طلب جديد.'}</div>
+      ${canRequest
+        ? `<a class="btn" href="/teacher/new" style="margin-top:12px;text-decoration:none">
+             <svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="6.4"/><path d="M9 5.9v6.2M5.9 9h6.2"/></svg>
+             طلب امتحان جديد</a>`
+        : `<button class="btn" type="button" disabled style="margin-top:12px;width:100%;opacity:.55;cursor:not-allowed">
+             <svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="6.4"/><path d="M9 5.9v6.2M5.9 9h6.2"/></svg>
+             طلب امتحان جديد</button>`}
+    </section>
+
+    <div class="trio">
+      <div><div class="v">${num(openCount)}</div><div class="l">طلبات مفتوحة</div></div>
+      <div><div class="v">${num(deliveredCount)}</div><div class="l">طلب مسلَّم</div></div>
+      <div><div class="v">${num(spent)}</div><div class="l">كريديت مستهلك</div></div>
+    </div>
+
+    <section class="card">
+      <div class="hd"><h2>طلباتي <span class="sm">${num(requests.length)} طلب</span></h2></div>
+      ${rows || '<p class="hint" style="margin-top:0">لسه مبعتش أي طلب. ابدأ بطلب امتحان جديد.</p>'}
     </section>
 
     <section class="card">
-      <div class="card-head"><h2>طلباتي</h2><span class="muted small">${num(requests.length)} طلب</span></div>
-      <div class="table-wrap">
-        <table class="table">
-          <thead><tr><th>#</th><th>الدرس / المواصفات</th><th>التكلفة</th><th>الحالة</th><th>التاريخ</th><th></th></tr></thead>
-          <tbody>${rows || '<tr><td colspan="6" class="empty">لسه مبعتش أي طلب. ابدأ بطلب امتحان جديد.</td></tr>'}</tbody>
-        </table>
+      <div class="idcard">
+        <div class="sw">${esc(theme.icon)}</div>
+        <div>
+          <div class="idt">هويتك البصرية</div>
+          <div class="ids">${brandLine}</div>
+        </div>
+        <a class="idl" href="/teacher/brand">تعديل</a>
       </div>
-    </section>`;
+    </section>
+    <p class="note">الهوية بتتطبع على كل ورقة بتسلّمها — الترويسة والخط والفاصل.</p>
+  </div>`;
 
   return layout({ title: 'طلباتي', user, csrf, active: 'home', flash, body });
 }

@@ -68,7 +68,7 @@ async function typeIds(client) {
 
 async function balance(client) {
   const page = await client.get('/teacher');
-  const m = page.text.match(/class="credit-number">([\d,]+)/);
+  const m = page.text.match(/class="bal"><b>([\d,]+)/) || page.text.match(/class="credit-number">([\d,]+)/);
   if (!m) throw new Error('مش لاقي الرصيد في صفحة المدرس');
   return Number(m[1].replace(/,/g, ''));
 }

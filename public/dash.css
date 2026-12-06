@@ -143,3 +143,21 @@
 .wq .note{font:400 9px/1.65 'IBM Plex Sans Arabic';color:var(--mut);text-align:center;padding:0 26px 12px}
 .d.ltr .heroband .wm{-webkit-mask-image:linear-gradient(to left,#000 0%,rgba(0,0,0,.92) 42%,rgba(0,0,0,.5) 74%,rgba(0,0,0,.22) 100%);
   mask-image:linear-gradient(to left,#000 0%,rgba(0,0,0,.92) 42%,rgba(0,0,0,.5) 74%,rgba(0,0,0,.22) 100%)}
+
+/* ---------- glue: how the design container sits inside the app shell ---------- */
+.wq { margin: 0 auto; width: 100%; max-width: 390px; border-radius: 20px; overflow: hidden; }
+@media (max-width: 430px) { .wq { border-radius: 0; } }
+main.page:has(> .wq) { padding: 0; max-width: 100%; }
+.wq .row a, .wq .file, .wq .idl, .wq .hd a { text-decoration: none; }
+.wq .row a { color: inherit; }
+.wq .btn { text-decoration: none; }
+.wq .card { margin: 0 12px 12px; }
+.wq .kpis, .wq .trio, .wq .acts { margin: 0 12px 12px; }
+.wq-alert {
+  margin: 0 12px 12px; padding: 12px 14px; border-radius: 14px;
+  background: #fbf1d6; border: 1px solid #eeddb0; color: #8a6218;
+  font: 600 11px/1.6 'IBM Plex Sans Arabic', sans-serif;
+}
+.wq-alert span { display: block; font-weight: 400; margin-top: 4px; }
+.d.dark .wq-alert { background: #2c2618; border-color: #443a24; color: #e0c08a; }
+.wq .heroband .thero .chip2 { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
