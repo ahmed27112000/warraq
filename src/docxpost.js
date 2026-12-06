@@ -1,0 +1,113 @@
+'use strict';
+/**
+ * تعديل ملف الـdocx بعد توليده:
+ *  - ضبط حجم خط المعادلات (OMML) ليطابق حجم جسم الورقة.
+ *  - تضمين خط IBM Plex Sans Arabic (Regular/Bold) جوه الملف نفسه.
+ */
+const fs = require('fs');
+const path = require('path');
+const { readZip, writeZip, get, set } = require('./zipmini');
+
+const FONT_NAME = 'IBM Plex Sans Arabic';
+const FONT_DIR = path.join(__dirname, '..', 'public', 'assets', 'fonts');
+
+function hexToKey(guid) {
+  const hex = guid.replace(/[{}]/g, '').replace(/-/g, '');
+  return Buffer.from(hex, 'hex').reverse();
+}
+
+/** تشويش الخط بصيغة ODTTF (XOR بأول 32 بايت) */
+function obfuscate(ttf, guid) {
+  const out = Buffer.from(ttf);
+  const key = hexToKey(guid);
+  for (let i = 0; i < 32 && i < out.length; i += 1) out[i] ^= key[i % 16];
+  return out;
+}
+
+function newGuid(seed) {
+  const hex = require('crypto').createHash('md5').update(seed).digest('hex').toUpperCase();
+  return `{${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}}`;
+}
+
+function postProcess(buffer, { mathSize = 28, embedFonts = true } = {}) {
+  const entries = readZip(buffer);
+
+  const docXml = get(entries, 'word/document.xml');
+  if (docXml) {
+    const xml = docXml.toString('utf8');
+    const rPr = `<w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/><w:sz w:val="${mathSize}"/><w:szCs w:val="${mathSize}"/></w:rPr>`;
+    let patched = xml.split('<m:r>').join(`<m:r>${rPr}`);
+    // علامة التكامل أكبر شوية من الجسم، وحدّيها 80% منه
+    const bigSz = Math.round(mathSize * 1.3);
+    // محرّك المعادلات بيصغّر الحدّين تلقائيًا (~58%)، فبنكبّر حجم الـrun عشان الناتج يبان 80%
+    const limitSz = Math.round(mathSize * 1.55);
+    patched = patched.replace(/<m:sSubSup>[\s\S]*?<\/m:sSubSup>/g, (block) => {
+      if (!block.includes('<m:t>∫</m:t>')) return block;
+      return block
+        .replace(/<w:sz w:val="[0-9]+"\/><w:szCs w:val="[0-9]+"\/><\/w:rPr><m:t>∫<\/m:t>/,
+          `<w:sz w:val="${bigSz}"/><w:szCs w:val="${bigSz}"/></w:rPr><m:t>∫</m:t>`)
+        .replace(new RegExp(`<w:sz w:val="${mathSize}"/><w:szCs w:val="${mathSize}"/></w:rPr>`, 'g'),
+          `<w:sz w:val="${limitSz}"/><w:szCs w:val="${limitSz}"/></w:rPr>`);
+    });
+    set(entries, 'word/document.xml', Buffer.from(patched, 'utf8'));
+  }
+
+  if (!embedFonts) return writeZip(entries);
+
+  const regular = path.join(FONT_DIR, 'IBMPlexSansArabic-Regular.ttf');
+  const bold = path.join(FONT_DIR, 'IBMPlexSansArabic-Bold.ttf');
+  if (!fs.existsSync(regular) || !fs.existsSync(bold)) return writeZip(entries);
+
+  const gRegular = newGuid('plex-regular');
+  const gBold = newGuid('plex-bold');
+  set(entries, 'word/fonts/font1.odttf', obfuscate(fs.readFileSync(regular), gRegular));
+  set(entries, 'word/fonts/font2.odttf', obfuscate(fs.readFileSync(bold), gBold));
+
+  const rels = get(entries, 'word/_rels/document.xml.rels');
+  if (rels) {
+    let xml = rels.toString('utf8');
+    if (!xml.includes('fonts/font1.odttf')) {
+      const rel = (id, target) => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/font" Target="${target}"/>`;
+      xml = xml.replace('</Relationships>', `${rel('rIdFont1', 'fonts/font1.odttf')}${rel('rIdFont2', 'fonts/font2.odttf')}</Relationships>`);
+      set(entries, 'word/_rels/document.xml.rels', Buffer.from(xml, 'utf8'));
+    }
+  }
+
+  const fontTable = get(entries, 'word/fontTable.xml');
+  if (fontTable) {
+    let xml = fontTable.toString('utf8');
+    if (!xml.includes('embedRegular')) {
+      const entry = `<w:font w:name="${FONT_NAME}"><w:panose1 w:val="020B0503020204020204"/><w:charset w:val="00"/><w:family w:val="swiss"/><w:pitch w:val="variable"/><w:embedRegular r:id="rIdFont1" w:fontKey="${gRegular}"/><w:embedBold r:id="rIdFont2" w:fontKey="${gBold}"/></w:font>`;
+      xml = xml.replace(new RegExp(`<w:font w:name="${FONT_NAME}"[\\s\\S]*?</w:font>`), '');
+      if (xml.includes('</w:fonts>')) {
+        xml = xml.replace('</w:fonts>', `${entry}</w:fonts>`);
+      } else {
+        // <w:fonts .../> فاضي — بنفتحه ونحط الخط
+        xml = xml.replace(/<w:fonts\b([^>]*)\/>/, `<w:fonts$1>${entry}</w:fonts>`);
+      }
+      set(entries, 'word/fontTable.xml', Buffer.from(xml, 'utf8'));
+    }
+  }
+
+  const types = get(entries, '[Content_Types].xml');
+  if (types) {
+    let xml = types.toString('utf8');
+    if (!xml.includes('Extension="odttf"')) {
+      xml = xml.replace('</Types>', '<Default Extension="odttf" ContentType="application/vnd.openxmlformats-officedocument.obfuscatedFont"/></Types>');
+      set(entries, '[Content_Types].xml', Buffer.from(xml, 'utf8'));
+    }
+  }
+
+  const settings = get(entries, 'word/settings.xml');
+  if (settings) {
+    let xml = settings.toString('utf8');
+    if (!xml.includes('embedTrueTypeFonts')) {
+      xml = xml.replace('</w:settings>', '<w:embedTrueTypeFonts/><w:saveSubsetFonts w:val="false"/></w:settings>');
+      set(entries, 'word/settings.xml', Buffer.from(xml, 'utf8'));
+    }
+  }
+
+  return writeZip(entries);
+}
+
+module.exports = { postProcess, obfuscate, newGuid };

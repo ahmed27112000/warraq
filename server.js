@@ -308,18 +308,20 @@ app.get('/admin', adminOnly, async (req, res) => {
 /* ------------------------- منطق مشترك (لوحة + API) ------------------------ */
 
 /** عدّاد التقدّم بيتحسب من الأسئلة المسجلة نفسها — مفيش عدّاد يدوي. */
-async function syncProgress(requestId) {
-  await db.q(
-    `update request_items ri
+async function syncProgress(requestId, client) {
+  const sql = `
+    update request_items ri
         set generated = (
           select count(*) from questions q
            where q.request_id = ri.request_id
              and (q.question_type_id = ri.question_type_id
                   or (q.question_type_id is null and q.type_name = ri.type_name))
         )
-      where ri.request_id = $1`,
-    [requestId]
-  );
+      where ri.request_id = $1`;
+  // جوه معاملة لازم نفس الاتصال — استعلام من الـpool هنا بيعمل تعليق
+  // (المعاملة ماسكة الاتصال الوحيد في الاختبار).
+  if (client) await client.query(sql, [requestId]);
+  else await db.q(sql, [requestId]);
 }
 
 /** إضافة سؤال لطلب — نفس المسار اللي لوحة الأدمن بتستخدمه. */
@@ -333,7 +335,7 @@ async function addQuestionToRequest({ requestId, item, text, marks, options, cor
      values ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10) returning *`,
     [requestId, next.p, item.question_type_id, item.type_name, item.answer_kind, text, JSON.stringify(options || []), correctIndex, modelAnswer, marks]
   );
-  await syncProgress(requestId);
+  await syncProgress(requestId, client);
   return row;
 }
 
@@ -777,10 +779,12 @@ app.post('/admin/teachers', adminOnly, auth.requireCsrf, async (req, res) => {
   const username = String(req.body.username || '').trim();
   const password = String(req.body.password || '');
   const phone = String(req.body.phone || '').trim() || null;
+  const slogan = String(req.body.slogan || '').trim();
   const subjectId = Number(req.body.subject_id) || null;
   const credits = Math.max(0, Number(req.body.credits) || 0);
 
   if (!name || !username || password.length < 8) return res.redirect('/admin/teachers?flash=invalid_input');
+  if (!slogan || slogan.length > 40) return res.redirect('/admin/teachers?flash=slogan_required');
   if (!subjectId) return res.redirect('/admin/teachers?flash=no_subjects');
 
   const exists = await db.one('select id from users where lower(username) = lower($1)', [username]);
@@ -790,9 +794,9 @@ app.post('/admin/teachers', adminOnly, auth.requireCsrf, async (req, res) => {
 
   const created = await db.tx(async (client) => {
     const out = await client.query(
-      `insert into users (role, name, username, password_hash, phone, subject_id, credits, template_key, brand_color)
-       values ('teacher', $1, $2, $3, $4, $5, 0, $6, '#1a73a7') returning id`,
-      [name, username, auth.hashPassword(password), phone, subjectId, template ? template.key : 'classic']
+      `insert into users (role, name, username, password_hash, phone, subject_id, credits, template_key, brand_color, tagline)
+       values ('teacher', $1, $2, $3, $4, $5, 0, $6, '#1a73a7', $7) returning id`,
+      [name, username, auth.hashPassword(password), phone, subjectId, template ? template.key : 'classic', slogan]
     );
     const teacherId = out.rows[0].id;
     if (credits > 0) {
@@ -1151,7 +1155,7 @@ app.get('/admin/templates/:id/preview', adminOnly, async (req, res) => {
 
   const brand = sample
     ? await brandFor(sample, { subjectNameOverride: sample.subject_name })
-    : { name: 'مستر عبد الرحيم طه', tagline: 'الرياضيات ببساطة', color: '#1a73a7', subject: 'الرياضيات', logo: null };
+    : { name: '', tagline: '', color: '#1a73a7', subject: 'الرياضيات', logo: null };
   brand.logo_url = sample ? logoUrlFor(sample) : '';
 
   res.send(views.templatePreviewPage({
@@ -1454,9 +1458,8 @@ app.post('/teacher/brand', teacherOnly, uploadLogo.single('logo'), auth.requireC
     return res.redirect('/teacher/brand?flash=invalid_input');
   }
   const name = nameRaw.slice(0, 80);
-  const tagline = req.body.tagline === undefined
-    ? teacher.tagline
-    : (String(req.body.tagline).trim().slice(0, 120) || null);
+  const tagline = String(req.body.tagline ?? '').trim();
+  if (!tagline || tagline.length > 40) return res.redirect('/teacher/brand?flash=slogan_required');
   const color = colorRaw;
 
   const available = await templatesFor(teacher.subject_id);

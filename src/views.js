@@ -63,7 +63,7 @@ function esc(value) {
  * النص العربي المخلوط برموز رياضية بيتلخبط في الـbidi (الأقواس والكسور بتتقلب).
  * الدالة دي بتلف كل مقطع رياضي في عنصر LTR معزول، والباقي بيفضل عربي RTL.
  */
-const MATH_TOKEN = /[0-9\u0660-\u0669A-Za-z+\-\u2212\u00d7\u00f7\u00b1=<>\u2264\u2265/\\^()\u221a\u03c0\u221e\u2248\u2260\u00b2\u00b3\u00b9\u2190-\u2193\u21d0-\u21d3\u2194]/;
+const MATH_TOKEN = /[0-9\u0660-\u0669A-Za-z+\-\u2212\u00d7\u00f7\u00b1=<>\u2264\u2265/\\^()\u221a\u03c0\u221e\u2248\u2260\u00b2\u00b3\u00b9\u2190-\u2193\u21d0-\u21d3\u2194\u222b\u222c\u222d\u2211\u220f\u2220\u2032\u2033\u00b0\u2261\u2243\u00bd\u00bc\u00be\u2070-\u209f]/;
 
 function mathSafe(value) {
   const text = String(value ?? '');
@@ -166,6 +166,7 @@ const FLASH = {
   requests_closed: ['err', 'استقبال الطلبات متوقف حاليًا من إدارة المنصة.'],
   delivery_no_credits: ['err', 'رصيد المدرس مش كافي لتسليم الطلب ده. لازم شحن الأول.'],
   invalid_input: ['err', 'راجع البيانات المدخلة وحاول تاني.'],
+  slogan_required: ['err', 'السلوجان مطلوب — اكتب سلوجان المدرس (حتى 40 حرف) قبل الحفظ.'],
   not_found: ['err', 'الطلب مش موجود.'],
   no_change: ['err', 'الإجراء ده مش متاح على الطلب في حالته الحالية — مفيش حاجة اتغيرت.'],
   password_changed: ['ok', 'تم تغيير كلمة السر.'],
@@ -759,6 +760,9 @@ function adminTeachers({ teachers, subjects, show = 'active', archivedCount = 0,
           <label class="field"><span>كلمة السر</span>
             <input name="password" type="text" required minlength="8" placeholder="8 حروف على الأقل" autocomplete="new-password"></label>
         </div>
+        <label class="field"><span>السلوجان (إجباري — بيظهر في هيدر الورقة)</span>
+          <input name="slogan" required maxlength="40" placeholder="مثال: the top">
+          <span class="hint">حتى 40 حرف. بيتعدّل بعد كده في أي وقت.</span></label>
         <div class="grid-2">
           <label class="field"><span>رقم الموبايل (اختياري)</span>
             <input name="phone" placeholder="01000000000"></label>
@@ -1970,6 +1974,23 @@ const LAYOUTS = {
   minimal: 'بسيط — مساحة بيضا وترويسة صغيرة هادية',
 };
 
+/**
+ * حد أدنى 12px لكل نص في الورقة/القالب (طلب أحمد).
+ * الستايل هنا مش في app.css عشان ما نلمسش ملفات حد تاني — وبيتحقن في
+ * آخر الصفحة فبيكسب ترتيب المستند على قواعد app.css.
+ */
+const PAPER_CSS = `
+    <style>
+      .sheet-id span, .sheet-meta, .sheet-foot { font-size: 12.5px; }
+      .q-opts { font-size: 13px; }
+      .q-marks, .q-type { font-size: 12.5px; }
+      .pdf-q-marks, .pdf-meta, .pdf-foot, .pdf-end-box span { font-size: 9pt; }
+    </style>`;
+
+function withPaperCss(html) {
+  return String(html).replace('</body>', `${PAPER_CSS}\n  </body>`);
+}
+
 function examSheet({ brand, template = 'classic', sample = true }) {
   const color = brand.brand_color || '#1a73a7';
   const name = brand.name || 'اسم المدرس';
@@ -2054,9 +2075,10 @@ function brandPage({ teacher, templates, user, csrf, flash, canEdit, subjectName
             <input value="${esc(subjectName || '—')}" disabled></label>
         </div>
 
-        <label class="field"><span>السلوجان (سطر تحت الاسم)</span>
-          <input name="tagline" value="${esc(teacher.tagline || '')}" maxlength="90"
-            placeholder="مثال: الرياضيات ببساطة · شرح وأسئلة على كل درس" ${canEdit ? '' : 'disabled'} data-brand-tagline></label>
+        <label class="field"><span>السلوجان (إجباري — بيظهر في هيدر الورقة)</span>
+          <input name="tagline" value="${esc(teacher.tagline || '')}" required maxlength="40"
+            placeholder="مثال: the top" ${canEdit ? '' : 'disabled'} data-brand-tagline>
+          <span class="hint">${teacher.tagline ? 'حتى 40 حرف.' : 'الحساب ده ملوش سلوجان — لازم تكتبه قبل الحفظ.'}</span></label>
 
         <div class="grid-2">
           <label class="field"><span>اللون الأساسي</span>
@@ -2179,7 +2201,7 @@ function brandPage({ teacher, templates, user, csrf, flash, canEdit, subjectName
       })();
     </script>`;
 
-  return layout({ title: 'هويتي البصرية', user, csrf, active: 'brand', flash, body, theme: subjectTheme(subjectName || (teacher && teacher.subject_name)) });
+  return withPaperCss(layout({ title: 'هويتي البصرية', user, csrf, active: 'brand', flash, body, theme: subjectTheme(subjectName || (teacher && teacher.subject_name)) }));
 }
 
 /* ------------------------------ admin: templates --------------------------- */
@@ -2278,7 +2300,7 @@ function adminTemplates({ templates, subjects, selectedSubject, user, csrf, flas
       </form>
     </section>`;
 
-  return layout({ title: 'القوالب', user, csrf, active: 'templates', flash, body });
+  return withPaperCss(layout({ title: 'القوالب', user, csrf, active: 'templates', flash, body }));
 }
 
 function templatePreviewPage({ template, brand, user, csrf, flash }) {
@@ -2296,7 +2318,7 @@ function templatePreviewPage({ template, brand, user, csrf, flash }) {
     <section class="card preview-card">
       ${examSheet({ brand, template: template.key })}
     </section>`;
-  return layout({ title: template.name, user, csrf, active: 'templates', flash, body });
+  return withPaperCss(layout({ title: template.name, user, csrf, active: 'templates', flash, body }));
 }
 
 Object.assign(module.exports, { brandPage, adminTemplates, templatePreviewPage, examSheet, LAYOUTS, mathSafe });
@@ -2575,7 +2597,7 @@ function printPage({ req, brand, questions, withAnswers, template, isAdmin, user
       })();
     </script>`;
 
-  return layout({ title: `PDF — ${req.title}`, user, csrf, active: isAdmin ? 'requests' : 'home', flash, body });
+  return withPaperCss(layout({ title: `PDF — ${req.title}`, user, csrf, active: isAdmin ? 'requests' : 'home', flash, body }));
 }
 
 Object.assign(module.exports, { printPage });
