@@ -115,14 +115,13 @@ function latinDominant(text) {
   return latin > arabic;
 }
 
+const { detectSheetLang, lettersFor: lettersForLang } = require('./sheetlang');
+
 const LETTERS_AR = ['أ', 'ب', 'ج', 'د', 'هـ', 'و'];
 const LETTERS_EN = ['A', 'B', 'C', 'D', 'E', 'F'];
 // حروف الاختيارات بتاعة الورقة كلها (مش كل سؤال لوحده) — الرياضيات والإنجليزي
 // لاتيني، والباقي عربي. نفس الحروف بتستخدم في المتن وفي سطر الإجابة.
-function lettersForSheet(subject) {
-  const s = String(subject || '');
-  return /رياضيات|math|إنجليزي|english/i.test(s) ? LETTERS_EN : LETTERS_AR;
-}
+function lettersForSheet(subject) { return lettersForLang(detectSheetLang({ brand: { subject } })); }
 function lettersFor(text) { return latinDominant(text) ? LETTERS_EN : LETTERS_AR; }
 function letterIndex(ch) {
   const c = String(ch || '').trim();
@@ -221,7 +220,8 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
   const qCount = questions.length;
   // اتجاه الورقة كلها = لغة المادة (مش لغة كل سؤال)
   const isRtl = !latinDominant(subject || (request && request.title) || '');
-  const L = lettersForSheet(subject || (request && request.title) || '');
+  // لغة الورقة من محتوى الطلب نفسه (الأسئلة/العنوان) مش من اسم المادة
+  const L = lettersForLang(detectSheetLang({ request, brand, questions }));
   const AL = isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT;
   const IND = isRtl ? { right: 360 } : { left: 360 };
   const T = isRtl

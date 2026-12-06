@@ -472,11 +472,13 @@ async function requestIds(client, base = '/admin') {
     res = await admin.get('/healthz');
     check('فحص الصحة شغال', () => eq(res.status, 200));
 
-    console.log('\n14) حروف الاختيارات حسب لغة الورقة');
-    const { lettersForSheet } = require('../src/sheet');
-    check('الرياضيات بحروف لاتينية', () => eq(lettersForSheet('الرياضيات').join(''), 'ABCDEF'));
-    check('اللغة العربية بحروف عربية', () => eq(lettersForSheet('اللغة العربية')[0], 'أ'));
-    check('الإنجليزي بحروف لاتينية', () => eq(lettersForSheet('English')[0], 'A'));
+    console.log('\n14) لغة الورقة وحروف الاختيارات');
+    const { detectSheetLang, lettersFor } = require('../src/sheetlang');
+    check('محتوى إنجليزي → ورقة إنجليزي', () => eq(detectSheetLang({ request: { title: 'Unit 1 Exam' }, questions: [{ text: 'Evaluate the integral' }] }), 'en'));
+    check('محتوى عربي → ورقة عربي', () => eq(detectSheetLang({ request: { title: 'الدرس الأول' }, questions: [{ text: 'احسب التكامل' }] }), 'ar'));
+    check('ملاحظات المدرس بتغلب', () => eq(detectSheetLang({ request: { notes: 'عايز الورقة بالإنجليزي' }, questions: [{ text: 'احسب' }] }), 'en'));
+    check('حروف الإنجليزي لاتينية كبيرة', () => eq(lettersFor('en').join(''), 'ABCDEF'));
+    check('حروف العربي عربية', () => eq(lettersFor('ar')[0], 'أ'));
   } catch (err) {
     failed += 1;
     failures.push({ name: 'خطأ غير متوقع', message: err.stack || err.message });

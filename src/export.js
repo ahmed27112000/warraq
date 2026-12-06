@@ -15,6 +15,8 @@ const {
   Table, TableRow, TableCell, WidthType, ShadingType, VerticalAlign,
 } = require('docx');
 
+const { detectSheetLang, lettersFor } = require('./sheetlang');
+
 const OPTION_LETTERS = ['أ', 'ب', 'ج', 'د', 'هـ', 'و'];
 const LATIN_LETTERS = ['a', 'b', 'c', 'd', 'e', 'f'];
 
@@ -197,7 +199,7 @@ function buildFooter({ brand }) {
   });
 }
 
-function answerText(question) {
+function answerText(question, letters) {
   if (question.answer_kind === 'truefalse') {
     return question.model_answer === 'false' ? 'خطأ' : 'صح';
   }
@@ -207,8 +209,8 @@ function answerText(question) {
   const options = Array.isArray(question.options) ? question.options : [];
   const idx = Number(question.correct_index);
   if (Number.isFinite(idx) && options[idx]) {
-    const letters = optionLetters(question.text);
-    return `${letters[idx] || idx + 1}) ${options[idx]}`;
+    const L = letters || OPTION_LETTERS;
+    return `${L[idx] || idx + 1}) ${options[idx]}`;
   }
   return '';
 }
@@ -350,7 +352,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
         spacing: { before: 0, after: 40 },
         children: [...mathRuns('الإجابة:', { size: 22, bold: true, color: GREEN })],
       }));
-      const letters = optionLetters(question.text);
+      const letters = brand.letters || OPTION_LETTERS;
       if (options.length) {
         children.push(new Paragraph({
           bidirectional: true,
@@ -373,7 +375,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
           }));
         });
       }
-      const answer = answerText(question);
+      const answer = answerText(question, brand.letters);
       if (answer) {
         children.push(new Paragraph({
           bidirectional: true,
@@ -383,7 +385,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
         }));
       }
     } else if (options.length) {
-      const letters = optionLetters(question.text);
+      const letters = brand.letters || OPTION_LETTERS;
       options.forEach((opt, i) => {
         children.push(new Paragraph({
           bidirectional: true,
@@ -446,7 +448,15 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
 async function buildExamDocx({ request, brand = {}, questions = [], withAnswers = false, template = 'sheet' }) {
   const color = cleanColor(brand.color);
   const safeTemplate = LAYOUTS.includes(template) ? template : 'sheet';
-  const head = { ...brand, duration: request && request.duration_min, marks: request && request.total_marks };
+  // لغة الورقة من محتوى الطلب (الأسئلة/العنوان/ملاحظات المدرس) — بتتوارث لكل الـlayouts
+  const lang = detectSheetLang({ request, brand, questions });
+  const head = {
+    ...brand,
+    lang,
+    letters: lettersFor(lang),
+    duration: request && request.duration_min,
+    marks: request && request.total_marks,
+  };
 
   if (safeTemplate === 'sheet') {
     return buildSheetDoc({ request, brand: head, questions, withAnswers });
@@ -517,7 +527,7 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
           spacing: { after: 40 },
           indent: { right: 360 },
           children: [
-            rtl(`${OPTION_LETTERS[i] || i + 1}) `, {
+            rtl(`${(brand.letters || OPTION_LETTERS)[i] || i + 1}) `, {
               size: 22, bold: isCorrect, color: isCorrect ? color : '0C2230',
             }),
             ...mathRuns(opt, {
@@ -528,7 +538,7 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
       });
 
       if (withAnswers) {
-        const answer = answerText(question);
+        const answer = answerText(question, brand.letters);
         if (answer) {
           body.push(new Paragraph({
             bidirectional: true,

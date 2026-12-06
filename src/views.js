@@ -7,6 +7,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { calcCost } = require('./pricing');
+const { detectSheetLang, lettersFor, labelsFor } = require('./sheetlang');
 
 const BRAND = process.env.BRAND_NAME || 'ورّاق';
 
@@ -114,15 +115,39 @@ function latinDominant(text) {
   const t = String(text || '');
   return (t.match(/[A-Za-z]/g) || []).length > (t.match(/[\u0600-\u06FF]/g) || []).length;
 }
-function lettersForSheet(subject) {
-  return /رياضيات|math|إنجليزي|english/i.test(String(subject || '')) ? LETTERS_EN : LETTERS_AR;
-}
+function lettersForSheet(subject) { return lettersFor(detectSheetLang({ brand: { subject } })); }
 function letterIndex(ch) {
   const c = String(ch || '').trim();
   const en = LETTERS_EN.indexOf(c.toUpperCase());
   return en >= 0 ? en : LETTERS_AR.indexOf(c);
 }
 function answerHead(L, i) { return `${L[i] || i + 1}${L === LETTERS_AR ? ' - ' : ') '}`; }
+
+// عناوين الورقة بلغة المادة — نفس اللي في ملف الوورد
+function pdfLabels(isLatin) {
+  if (!isLatin) {
+    return {
+      answer: 'الإجابة', model: 'نموذج الإجابة', student: 'نسخة الطالب', end: 'انتهت الأسئلة',
+      score: 'الدرجة النهائية', sign: 'توقيع المصحح', page: 'صفحة', of: 'من', preparing: 'جاري تجهيز صفحة',
+      time: 'الزمن', marks: 'الدرجة',
+      marksOf: (n) => `(${num(n)} درجة)`,
+    };
+  }
+  return {
+    answer: 'Answer', model: 'Answer key', student: 'Student copy', end: 'End of questions',
+    score: 'Total score', sign: 'Examiner signature', page: 'Page', of: 'of', preparing: 'Preparing page',
+    time: 'Time', marks: 'Marks',
+    marksOf: (n) => `(${num(n)} mark${Number(n) === 1 ? '' : 's'})`,
+  };
+}
+
+// حرف الاختيار: اللاتيني بيتحط في جزيرة LTR عشان الأقواس ما تتقلبش جوه سطر عربي
+function optHead(L, i) {
+  const letter = L[i] || String(i + 1);
+  return L === LETTERS_AR
+    ? `${letter}) `
+    : `<span class="math" dir="ltr">${esc(letter)})</span> `;
+}
 
 /** يحوّل وقت قاعدة البيانات لوقت القاهرة بصيغة عربية. */
 function fmtDate(value, { withTime = true } = {}) {
@@ -2351,12 +2376,12 @@ Object.assign(module.exports, { brandPage, adminTemplates, templatePreviewPage, 
  * والألوان والخطوط تطلع زي الشاشة بالظبط.
  */
 
-function pdfHeader({ brand, template }) {
+function pdfHeader({ brand, template, T = pdfLabels(false) }) {
   const logo = brand.logo_url
     ? `<img src="${esc(brand.logo_url)}" alt="">`
     : `<span>${esc((brand.name || 'م').trim().charAt(0))}</span>`;
-  const meta = [brand.subject, brand.duration ? `الزمن: ${num(brand.duration)} دقيقة` : '',
-    brand.marks ? `الدرجة: ${num(brand.marks)}` : ''].filter(Boolean).join(' · ');
+  const meta = [brand.subject, brand.duration ? `${T.time}: ${num(brand.duration)}` : '',
+    brand.marks ? `${T.marks}: ${num(brand.marks)}` : ''].filter(Boolean).join(' · ');
 
   return `
     <header class="pdf-head pdf-head-${template}">
@@ -2369,14 +2394,14 @@ function pdfHeader({ brand, template }) {
     </header>`;
 }
 
-function questionBlock(question, counter, withAnswers, L = LETTERS_AR) {
+function questionBlock(question, counter, withAnswers, L = LETTERS_AR, T = pdfLabels(false)) {
   const letters = L;
   const options = Array.isArray(question.options) ? question.options : [];
   const optionsHtml = options.length ? `
       <div class="pdf-opts">
         ${options.map((opt, i) => `
           <div class="pdf-opt ${withAnswers && Number(question.correct_index) === i ? 'is-correct' : ''}">
-            ${letters[i] || i + 1}) ${mathSafe(opt)}
+            ${optHead(letters, i)}${mathSafe(opt)}
           </div>`).join('')}
       </div>` : '';
 
@@ -2385,17 +2410,14 @@ function questionBlock(question, counter, withAnswers, L = LETTERS_AR) {
     const correctIdx = Number(question.correct_index);
     if (options.length >= 2 && Number.isFinite(correctIdx) && options[correctIdx]) {
       // سطر الإجابة يتبع الاختيار المعلّم بـ✓ نفسه
-      answer = `${answerHead(letters, correctIdx)}${options[correctIdx]}`;
+      answer = `${optHead(letters, correctIdx)}${mathSafe(options[correctIdx])}`;
     } else if (question.answer_kind === 'truefalse') {
       answer = question.model_answer === 'false' ? 'خطأ' : 'صح';
     } else if (question.answer_kind === 'text') {
       const raw = String(question.model_answer || '').trim();
       const m = raw.match(/^([A-Za-z]|[أ-ي])\s*([)\-.])\s*(.+)$/);
       const idx = m ? letterIndex(m[1]) : -1;
-      answer = idx >= 0 ? `${answerHead(letters, idx)}${m[3].trim()}` : raw;
-    } else {
-      const idx = Number(question.correct_index);
-      if (Number.isFinite(idx) && options[idx]) answer = `${answerHead(letters, idx)}${options[idx]}`;
+      answer = idx >= 0 ? `${optHead(letters, idx)}${mathSafe(m[3].trim())}` : mathSafe(raw);
     }
   }
 
@@ -2404,42 +2426,42 @@ function questionBlock(question, counter, withAnswers, L = LETTERS_AR) {
         <div class="pdf-q-line">
           <span class="pdf-q-head">
             <span class="pdf-q-num">${counter})</span>
-            <span class="pdf-q-marks">(${num(question.marks)} درجة)</span>
+            <span class="pdf-q-marks">${T.marksOf(question.marks)}</span>
           </span>
           <span class="pdf-q-text">${mathSafe(question.text)}</span>
         </div>
         ${optionsHtml}
-        ${withAnswers && answer ? `<div class="pdf-answer"><b>الإجابة:</b> ${mathSafe(answer)}</div>` : ''}
+        ${withAnswers && answer ? `<div class="pdf-answer"><b>${T.answer}:</b> ${answer}</div>` : ''}
       </div>`;
 }
 
 /** ختام الورقة — بيتحط في آخر صفحة عشان المساحة الباقية تبقى ليها معنى. */
-function endBlock(withAnswers) {
+function endBlock(withAnswers, T = pdfLabels(false)) {
   return `
     <div class="pdf-end">
       <div class="pdf-end-rule"></div>
-      <p class="pdf-end-text">انتهت الأسئلة</p>
+      <p class="pdf-end-text">${T.end}</p>
       ${withAnswers ? '' : `
       <div class="pdf-end-boxes">
-        <div class="pdf-end-box"><span>الدرجة النهائية</span><i></i></div>
-        <div class="pdf-end-box"><span>توقيع المصحح</span><i></i></div>
+        <div class="pdf-end-box"><span>${T.score}</span><i></i></div>
+        <div class="pdf-end-box"><span>${T.sign}</span><i></i></div>
       </div>`}
     </div>`;
 }
 
 /** هيكل صفحة A4 فاضية — المتصفح هو اللي بيقسّم الأسئلة عليها بعدين. */
-function pageShell({ brand, template, title, withAnswers }) {
+function pageShell({ brand, template, title, withAnswers, T = labelsFor('ar'), lang = 'ar' }) {
   return `
-    <section class="pdf-page pdf-page-${template} ${latinDominant(brand.subject || '') ? 'pdf-ltr' : 'pdf-rtl'}" style="--brand:${esc(brand.color || '#1a73a7')}">
-      ${pdfHeader({ brand, template })}
+    <section class="pdf-page pdf-page-${template} ${lang === 'en' ? 'pdf-ltr' : 'pdf-rtl'}" style="--brand:${esc(brand.color || '#1a73a7')}">
+      ${pdfHeader({ brand, template, T })}
       <div class="pdf-title">
         <strong>${esc(title)}</strong>
-        <span>${withAnswers ? 'نموذج الإجابة' : 'نسخة الطالب'}</span>
+        <span>${withAnswers ? T.model : T.student}</span>
       </div>
       <div class="pdf-body"></div>
       <footer class="pdf-foot">
         <span>${esc(brand.name || '')}${brand.subject ? ' — ' + esc(brand.subject) : ''}</span>
-        <span class="pdf-foot-num">صفحة 1 من 1</span>
+        <span class="pdf-foot-num">${T.page} 1 ${T.of} 1</span>
       </footer>
     </section>`;
 }
@@ -2447,9 +2469,11 @@ function pageShell({ brand, template, title, withAnswers }) {
 function printPage({ req, brand, questions, withAnswers, template, isAdmin, user, csrf, flash }) {
   // الأسئلة بتترندر كلها في مخزن مخفي، والمتصفح بيقسّمها على صفحات A4
   // حسب طول كل سؤال فعليًا (مش عدد ثابت لكل صفحة).
-  const L = lettersForSheet(brand.subject || '');
-  const blocks = questions.map((q, i) => questionBlock(q, i + 1, withAnswers, L)).join('');
-  const shell = pageShell({ brand, template, title: req.title, withAnswers });
+  const lang = detectSheetLang({ request: req, questions, brand });
+  const L = lettersFor(lang);
+  const T = labelsFor(lang);
+  const blocks = questions.map((q, i) => questionBlock(q, i + 1, withAnswers, L, T)).join('');
+  const shell = pageShell({ brand, template, title: req.title, withAnswers, T, lang });
 
   const fileName = `${req.title} - ${withAnswers ? 'بالحل' : 'بدون حل'}`;
 
@@ -2469,7 +2493,7 @@ function printPage({ req, brand, questions, withAnswers, template, isAdmin, user
 
     <div class="pdf-stack" id="pdf-stack"></div>
     <div id="pdf-source" hidden>${blocks}</div>
-    <div id="pdf-end" hidden>${endBlock(withAnswers)}</div>
+    <div id="pdf-end" hidden>${endBlock(withAnswers, T)}</div>
     <div id="pdf-shell" hidden>${shell}</div>
 
     <script src="/assets/vendor/html2canvas.min.js"></script>
@@ -2536,7 +2560,7 @@ function printPage({ req, brand, questions, withAnswers, template, isAdmin, user
 
           pages.forEach(function (p, i) {
             var n = p.querySelector('.pdf-foot-num');
-            if (n) n.textContent = 'صفحة ' + (i + 1) + ' من ' + pages.length;
+            if (n) n.textContent = '${T.page} ' + (i + 1) + ' ${T.of} ' + pages.length;
             stack.appendChild(p);
           });
 
@@ -2583,7 +2607,7 @@ function printPage({ req, brand, questions, withAnswers, template, isAdmin, user
           var pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
 
           for (var i = 0; i < pages.length; i += 1) {
-            if (status) status.textContent = 'جاري تجهيز صفحة ' + (i + 1) + ' من ' + pages.length + '…';
+            if (status) status.textContent = '${T.preparing} ' + (i + 1) + ' ${T.of} ' + pages.length + '…';
             var canvas = await renderPage(pages[i]);
             var img = canvas.toDataURL('image/jpeg', 0.94);
             if (i > 0) pdf.addPage();
