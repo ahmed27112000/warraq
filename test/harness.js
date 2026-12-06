@@ -69,7 +69,8 @@ async function startHarness({ demo = false, verbose = false } = {}) {
     HOST: '127.0.0.1',
     DATABASE_URL: `postgres://postgres@127.0.0.1:${pgPort}/postgres`,
     DATABASE_SSL: 'false',
-    PG_POOL_MAX: '1',
+    // افتراضي 1 للاختبارات العادية؛ اختبار التزامن بيحدده أعلى عشان يبقى في اتصالات متوازية حقيقية
+    PG_POOL_MAX: process.env.TEST_PG_POOL_MAX || '1',
     SUPABASE_URL: `http://127.0.0.1:${storagePort}`,
     SUPABASE_SERVICE_KEY: SERVICE_KEY,
     STORAGE_BUCKET: 'exam-files',
