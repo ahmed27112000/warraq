@@ -107,7 +107,7 @@ function pushText(out, text) {
 function parseParts(text) {
   // مسار سريع: لو مفيش جذور ولا ^/_ نخليها قطعًا بينها مسافات صريحة
   // (زي المسافة قبل dx) والأسس المكتوبة بحروف يونيكود تفضل ملزوقة في أساسها.
-  if (!/[\u221a\u222b^_]/.test(text)) {
+  if (!/[\u221a\u222b^_\u00b9\u00b2\u00b3\u2070-\u2079\u2080-\u2089]/.test(text)) {
     const fast = [];
     pushText(fast, text);
     return fast;
