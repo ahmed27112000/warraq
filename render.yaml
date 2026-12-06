@@ -15,8 +15,16 @@ services:
         value: "true"
       - key: BRAND_NAME
         value: ورّاق
-      - key: DATABASE_URL
+      - key: PGHOST
         sync: false
+      - key: PGUSER
+        sync: false
+      - key: PGPASSWORD
+        sync: false
+      - key: PGPORT
+        value: "6543"
+      - key: PGDATABASE
+        value: postgres
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_SERVICE_KEY
