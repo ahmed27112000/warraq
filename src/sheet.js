@@ -275,7 +275,7 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
   // اسم المدرس هو العنوان الأساسي في الهيدر؛ السلوجان/التاجلاين تحته بس لو مختلف
   const teacherName = brand.name || brand.slogan || 'اسم المدرس';
   const tagline = brand.tagline && brand.tagline !== teacherName ? brand.tagline : '';
-  const art = artworkFor(subject);
+  // رسمة المادة اتشالت من الهيدر المضغوط (بقت خربشة) — سايبين خط فاصل رفيع
   const qCount = questions.length;
   // لغة الورقة من محتوى الطلب نفسه (الملف المرفوع/الملاحظات/الأسئلة) مش من اسم المادة
   const lang = detectSheetLang({ request, brand, questions });
@@ -342,15 +342,13 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
           ],
         })],
       }),
-      // رسمة المادة — شريط رفيع بس (9:1)؛ لو الملف مش موجود البوكس بيختفي خالص
-      ...(art
-        ? [new Paragraph({
-            bidirectional: false,
-            alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
-            spacing: { before: 10, after: 10 },
-            children: [new ImageRun({ type: 'png', data: art, transformation: { width: 270, height: 30 } })],
-          })]
-        : []),
+      // خط فاصل رفيع بدل رسمة المادة: الرسمة كانت بتتسحق في الهيدر المضغوط
+      // وبتطلع زي خربشة، فشيلناها وسيبنا خط نظيف تحت سطر الاسم.
+      new Paragraph({
+        spacing: { before: 20, after: 0 },
+        border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: NAVY, space: 2 } },
+        children: [new TextRun({ text: '', size: 2 })],
+      }),
     ],
   });
 
