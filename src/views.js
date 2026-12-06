@@ -1541,7 +1541,7 @@ function teacherSubjectPage({ teacher, subject, types, user, csrf, flash }) {
         </details>`}
     </section>`;
 
-  return layout({ title: 'مادتي', user, csrf, active: 'subject', flash, body });
+  return layout({ title: 'مادتي', user, csrf, active: 'subject', flash, body, theme: subjectTheme(subject && subject.name) });
 }
 
 function teacherDashboard({ teacher, requests, itemsByRequest = {}, stats, user, csrf, flash, accepting, blocked }) {
@@ -1805,7 +1805,7 @@ function accountPage({ user, csrf, flash }) {
       </aside>
     </div>`;
 
-  return layout({ title: 'حسابي', user, csrf, active: 'account', flash, body });
+  return layout({ title: 'حسابي', user, csrf, active: 'account', flash, body, theme: user && user.role === 'teacher' ? subjectTheme(null) : null });
 }
 
 /* ---------------------------------- error --------------------------------- */
@@ -2054,7 +2054,7 @@ function brandPage({ teacher, templates, user, csrf, flash, canEdit, subjectName
       })();
     </script>`;
 
-  return layout({ title: 'هويتي البصرية', user, csrf, active: 'brand', flash, body });
+  return layout({ title: 'هويتي البصرية', user, csrf, active: 'brand', flash, body, theme: subjectTheme(subjectName || (teacher && teacher.subject_name)) });
 }
 
 /* ------------------------------ admin: templates --------------------------- */
