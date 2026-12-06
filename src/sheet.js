@@ -218,7 +218,7 @@ function latinDominant(text) {
   return latin > arabic;
 }
 
-const { detectSheetLang, lettersFor: lettersForLang, latinName } = require('./sheetlang');
+const { detectSheetLang, lettersFor: lettersForLang, latinName, subjectEn } = require('./sheetlang');
 
 const LETTERS_AR = ['أ', 'ب', 'ج', 'د', 'هـ', 'و'];
 const LETTERS_EN = ['A', 'B', 'C', 'D', 'E', 'F'];
@@ -355,7 +355,7 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
   const TK_PURPLE = '4A1E6E';
   const TK_GOLD = 'D4A32C';
   const chipBits = [
-    subject ? `${T.subject}: ${subject}` : '',
+    subject ? `${T.subject}: ${isRtl ? subject : subjectEn(subject)}` : '',
     duration ? `${T.time}: ${dg(String(duration))}` : '',
     totalMarks ? `${T.total}: ${dg(String(totalMarks))}` : '',
   ].filter(Boolean).join('   •   ');

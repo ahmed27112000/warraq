@@ -38,7 +38,7 @@ function setFont(name) { if (name) FONT = name; }
 
 const LAYOUTS = ['sheet', 'cards', 'classic', 'modern', 'minimal'];
 const { buildSheetDoc } = require('./sheet');
-const { latinName } = require('./sheetlang');
+const { latinName, subjectEn } = require('./sheetlang');
 const { mathParts, mathSegments, setDigits: setMathDigits } = require('./mathomml');
 
 function cleanColor(value) {
@@ -265,7 +265,7 @@ function buildHeader({ brand, template }) {
   const align = isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT;
 
   const chips = [
-    subject ? `${L.subject}: ${subject}` : '',
+    subject ? `${L.subject}: ${brand.lang === 'en' ? subjectEn(subject) : subject}` : '',
     brand.duration ? `${L.time}: ${brand.duration}` : '',
     brand.marks ? `${L.marks}: ${brand.marks}` : '',
   ].filter(Boolean).join('   •   ');

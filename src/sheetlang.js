@@ -113,4 +113,24 @@ function latinName(name) {
   return /^\s*(?:ال)?مستر/.test(src) ? `Mr. ${out}` : out;
 }
 
-module.exports = { latinName, detectSheetLang, lettersFor, labelsFor, scriptCounts, langFromNotes, langOfSourceText: (t) => { const c = scriptCounts(t); if (!c.ar && !c.lat) return null; return c.ar >= c.lat ? 'ar' : 'en'; } };
+
+// اسم المادة في ورقة إنجليزي: قاموس للمواد الشائعة، وغير المعروف بيفضل زي ما المدرس كتبه
+const SUBJECT_EN = {
+  'الرياضيات': 'Mathematics', 'رياضيات': 'Mathematics', 'الرياضة': 'Mathematics', 'رياضة': 'Mathematics',
+  'الفيزياء': 'Physics', 'فيزياء': 'Physics', 'الكيمياء': 'Chemistry', 'كيمياء': 'Chemistry',
+  'الأحياء': 'Biology', 'أحياء': 'Biology', 'العلوم': 'Science', 'علوم': 'Science',
+  'الدراسات الاجتماعية': 'Social Studies', 'دراسات اجتماعية': 'Social Studies',
+  'اللغة العربية': 'Arabic', 'لغة عربية': 'Arabic', 'عربي': 'Arabic',
+  'اللغة الإنجليزية': 'English', 'لغة إنجليزية': 'English', 'إنجليزي': 'English',
+  'التاريخ': 'History', 'تاريخ': 'History', 'الجغرافيا': 'Geography', 'جغرافيا': 'Geography',
+  'الجبر': 'Algebra', 'جبر': 'Algebra', 'الهندسة': 'Geometry', 'هندسة': 'Geometry',
+  'التفاضل والتكامل': 'Calculus', 'الميكانيكا': 'Mechanics', 'الإحصاء': 'Statistics',
+};
+function subjectEn(name) {
+  const src = String(name || '').trim();
+  if (!src) return '';
+  const key = src.replace(/\s+/g, ' ');
+  return SUBJECT_EN[key] || SUBJECT_EN[key.replace(/^ال/, '')] || src;
+}
+
+module.exports = { latinName, subjectEn, detectSheetLang, lettersFor, labelsFor, scriptCounts, langFromNotes, langOfSourceText: (t) => { const c = scriptCounts(t); if (!c.ar && !c.lat) return null; return c.ar >= c.lat ? 'ar' : 'en'; } };
