@@ -1502,7 +1502,7 @@ function requestPage({ req, items = [], lessonFiles, resultFiles, referenceFiles
           ${sourceMode === 'ready'
             ? `<p class="muted small">المدرس بعت الأسئلة جاهزة — تتكتب زي ما هي بالحرف، ومفيش إعادة صياغة. التغيير في التصميم بس.</p>
                ${lessonFiles.some((f) => String(f.mime || '').includes('pdf'))
-                 ? '<div class="note-box"><strong>تنبيه</strong><p>الأسئلة مرفوعة PDF — النص المستخرج ممكن يكون مبعثر (خصوصًا العربي)، والأسئلة هتتراجع يدوي قبل النسخ بالحرف.</p></div>'
+                 ? '<div class="note-box"><strong>تنبيه</strong><p>الأسئلة مرفوعة PDF — الصفحات بتتصوّر والنسخ بالحرف بيتم من الصور (مش من النص المستخرج)، وهتتراجع يدوي قبل التسليم.</p></div>'
                  : ''}
                ${req.ready_text
                  ? `<pre class="src-text">${esc(req.ready_text)}</pre>`
@@ -1888,7 +1888,7 @@ function newRequestPage({ teacher, types, user, csrf, flash, minPrice, accepting
           <label class="field"><span>نص الأسئلة الجاهزة</span>
             <textarea name="ready_text" rows="6" maxlength="20000" placeholder="الزق الأسئلة هنا بالترتيب اللي عايزه — بالحل أو من غير حل."></textarea></label>
           <p class="hint hint-strong">النص ده هيتم كتابته زي ما هو بالحرف. راجع الإملاء والترتيب والرموز قبل الإرسال — التغيير الوحيد في التصميم.</p>
-          <p class="hint hint-strong">لو عندك الأسئلة جاهزة، ارفعها <strong>Word</strong> — النسخ بالحرف من PDF مش مضمون (خصوصًا العربي).</p>
+          <p class="hint hint-strong">ارفع ورقة الأسئلة PDF أو Word — إحنا بنصوّر صفحات الـPDF ونقراها بنفسنا، فالنص العربي بيوصل صح.</p>
         </div>
 
         <label class="field"><span>اسم الدرس / الامتحان</span>
