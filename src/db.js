@@ -8,9 +8,21 @@
 const { Pool } = require('pg');
 const { calcCost } = require('./pricing');
 
-const DATABASE_URL = process.env.DATABASE_URL;
+// ممكن الاتصال ييجي كنص واحد DATABASE_URL، أو من أجزاء PG* (Render بيسمح
+// بإدخال كلمة السر لوحدها من غير ما تتحط في نص URL).
+function urlFromPgParts() {
+  const host = process.env.PGHOST;
+  const user = process.env.PGUSER;
+  const pass = process.env.PGPASSWORD;
+  if (!host || !user || !pass) return '';
+  const port = process.env.PGPORT || '5432';
+  const db = process.env.PGDATABASE || 'postgres';
+  return `postgres://${encodeURIComponent(user)}:${encodeURIComponent(pass)}@${host}:${port}/${db}`;
+}
+
+const DATABASE_URL = process.env.DATABASE_URL || urlFromPgParts();
 if (!DATABASE_URL) {
-  console.error('\n[خطأ] متغير البيئة DATABASE_URL مش موجود.');
+  console.error('\n[خطأ] متغير البيئة DATABASE_URL مش موجود (أو PGHOST/PGUSER/PGPASSWORD).');
   console.error('حطه في .env أو في إعدادات الاستضافة (Connection string من Supabase → Project Settings → Database).\n');
   process.exit(1);
 }
