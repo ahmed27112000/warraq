@@ -457,3 +457,14 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
 .d.dark .file-drop { background: var(--card); border-color: var(--bord); }
 .d.dark .file-cta { color: var(--acc); }
 .d.dark .q-options, .d.dark .credit-hero, .d.dark .tab { background: var(--chip); }
+.d.dark .subject-row { background: var(--card); border-color: var(--bord); color: var(--ink); }
+.d.dark .subject-row.is-active { background: var(--chip); border-color: var(--acc); }
+.d.dark .subject-row-go, .d.dark .subject-row.is-active .subject-row-go { color: var(--acc); }
+.d.dark .subject-badge { background: var(--chip); color: var(--acc); border-color: var(--bord); }
+.d.dark .qt-row { background: var(--card); border-color: var(--bord); }
+.d.dark .qt-name { color: var(--ink); }
+.d.dark .qt-price { background: var(--chip); border-color: var(--bord); color: var(--ink2); }
+.d.dark .qt-price b { color: var(--ink); }
+.d.dark .qt-badge { background: var(--chip); color: var(--ink2); }
+.d.dark .qt-state.is-on { color: #6fd3c6; }
+.d.dark .qt-state.is-off { color: #f0a1a1; }
