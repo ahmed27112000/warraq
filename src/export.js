@@ -42,9 +42,14 @@ function cleanColor(value) {
   return /^[0-9a-fA-F]{6}$/.test(hex) ? hex : '1A73A7';
 }
 
+// حروف التحكم المخفية (bidi isolates/علامات اتجاه) بتعمل فجوات في WPS وWord على
+// الموبايل حوالين الأسس — والفقرات أصلاً محددة الاتجاه، فمش محتاجينها خالص.
+const CTRL_RE = /[\u200B\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+function clean(text) { return String(text ?? '').replace(CTRL_RE, ''); }
+
 function rtl(text, { bold = false, size = 24, color = '0C2230', italics = false, underline = false } = {}) {
   return new TextRun({
-    text: String(text ?? ''),
+    text: clean(text),
     bold, size, color, italics, underline: underline ? {} : undefined,
     rightToLeft: true, font: FONT,
   });
@@ -126,7 +131,7 @@ function mathRuns(text, { size = 24, bold = false, color = '0C2230' } = {}) {
   parts.forEach((part) => {
     if (part.vert) {
       runs.push(new TextRun({
-        text: part.text,
+        text: clean(part.text),
         bold,
         size: Math.max(12, size - 6),
         color,
@@ -139,15 +144,15 @@ function mathRuns(text, { size = 24, bold = false, color = '0C2230' } = {}) {
     }
     segmentRuns(part.text).forEach((seg) => {
       if (seg.sep) {
-        runs.push(new TextRun({ text: seg.text, bold, size, color, font: FONT, rightToLeft: false }));
+        runs.push(new TextRun({ text: clean(seg.text), bold, size, color, font: FONT, rightToLeft: false }));
         return;
       }
       if (seg.rtl) {
-        runs.push(new TextRun({ text: seg.text, bold, size, color, font: FONT, rightToLeft: true }));
+        runs.push(new TextRun({ text: clean(seg.text), bold, size, color, font: FONT, rightToLeft: true }));
         return;
       }
       runs.push(new TextRun({
-        text: `\u2066${seg.text}\u2069`, bold, size, color, font: FONT, rightToLeft: false,
+        text: clean(seg.text), bold, size, color, font: FONT, rightToLeft: false,
       }));
     });
   });
@@ -412,7 +417,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
             spacing: { after: 40, line: 320 },
             indent: { right: 240 },
             children: [
-              ...mathRuns(`${letters[i] || i + 1}) ${isCorrect ? '✓ ' : ''}${opt}`.replace(`${letters[i] || i + 1})`, `\u2066${letters[i] || i + 1})\u2069`), {
+              ...mathRuns(`${letters[i] || i + 1}) ${isCorrect ? '✓ ' : ''}${opt}`, {
                 size: 22, bold: isCorrect, color: isCorrect ? GREEN : '243447',
               }),
             ],
@@ -436,7 +441,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
           alignment: AlignmentType.RIGHT,
           spacing: { after: 40, line: 320 },
           indent: { right: 240 },
-          children: [...mathRuns(`${letters[i] || i + 1}) ${opt}`.replace(`${letters[i] || i + 1})`, `\u2066${letters[i] || i + 1})\u2069`), { size: 22, color: '243447' })],
+          children: [...mathRuns(`${letters[i] || i + 1}) ${opt}`, { size: 22, color: '243447' })],
         }));
       });
     } else if (question.answer_kind === 'truefalse') {

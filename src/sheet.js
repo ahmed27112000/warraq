@@ -130,6 +130,9 @@ function vertParts(text) {
   return parts;
 }
 
+const CTRL_RE = /[\u200B\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069\uFEFF]/g;
+function clean(text) { return String(text ?? '').replace(CTRL_RE, ''); }
+
 function runs(text, { size = 26, bold = false, color = INK } = {}) {
   const out = [];
   vertParts(text).forEach((part) => {
@@ -137,7 +140,7 @@ function runs(text, { size = 26, bold = false, color = INK } = {}) {
       // أس/ثابت سفلي لاتيني داخل ورقة عربية: isolate عشان ما يتقلبش ترتيبه
       const supTxt = toDigits(part.text, DL);
       out.push(new TextRun({
-        text: DL === 'ar' && /[A-Za-z]/.test(supTxt) ? `\u2066${supTxt}\u2069` : supTxt,
+        text: clean(supTxt),
         bold, size: Math.max(12, size - 7), color, font: LAT_FONT,
         superScript: part.vert === 'sup', subScript: part.vert === 'sub', rightToLeft: false,
       }));
@@ -149,7 +152,7 @@ function runs(text, { size = 26, bold = false, color = INK } = {}) {
       } else if (s.rtl) {
         out.push(new TextRun({ text: s.text, bold, size, color, font: AR_FONT, rightToLeft: true }));
       } else {
-        out.push(new TextRun({ text: `\u2066${toDigits(s.text, DL)}\u2069`, bold, size, color, font: LAT_FONT, rightToLeft: false }));
+        out.push(new TextRun({ text: clean(toDigits(s.text, DL)), bold, size, color, font: LAT_FONT, rightToLeft: false }));
       }
     });
   });
