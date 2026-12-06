@@ -1714,6 +1714,20 @@ function apiRequestJson(bundle) {
     ready_text: r.ready_text || null,
     lesson_text: r.lesson_text || null,
     notes: r.notes || null,
+    // نص الملفات المرفوعة + اللغة المكتشفة منه — المولّد بيستخدم ده بدل ما يقرا الملف بنفسه
+    source: {
+      mode: r.source_mode === 'ready' ? 'ready' : 'content',
+      lang: r.source_lang || null,
+      lang_source: r.source_lang_src || null,
+      estimated: Boolean(r.source_lang_estimated),
+      needs_visual_read: !r.source_text && !r.ready_text && !r.lesson_text
+        && [...(bundle.lessonFiles || []), ...(bundle.referenceFiles || [])].length > 0,
+      text: r.source_text || null,
+      text_chars: (r.source_text || '').length,
+      files: [...(bundle.lessonFiles || []), ...(bundle.referenceFiles || [])].map((f) => ({
+        id: f.id, name: f.original_name, mime: f.mime, size: f.size,
+      })),
+    },
     items: items.map((it) => ({
       item_id: it.id,
       type_name: it.type_name,

@@ -1572,6 +1572,22 @@ function requestPage({ req, items = [], lessonFiles, resultFiles, referenceFiles
           </div>
         </section>
 
+        ${isAdmin ? `
+        <section class="card">
+          <div class="card-head">
+            <h2>نص الملفات المرفوعة</h2>
+            <span class="muted small">${
+              req.source_lang
+                ? `${req.source_lang === 'en' ? 'إنجليزي' : 'عربي'}${req.source_lang_src === 'notes' ? ' (من ملاحظات المدرس)' : ' (من الملف)'}${req.source_lang_estimated ? ' — تقديرية' : ''}`
+                : 'لسه مش متحددة'
+            }</span>
+          </div>
+          ${req.source_text
+            ? `<details><summary class="small">عرض النص المستخرج (${num(String(req.source_text).length)} حرف)</summary>
+                 <pre class="source-text" style="white-space:pre-wrap;word-break:break-word;font-size:12px;line-height:1.7;max-height:280px;overflow:auto;margin:8px 0 0">${esc(String(req.source_text).slice(0, 20000))}</pre></details>`
+            : `<p class="muted small">مفيش نص مستخرج من الملفات — يمكن الملف سكان/صورة: <strong>محتاج قراءة بصرية</strong>.</p>`}
+        </section>` : ''}
+
         <section class="card">
           <div class="card-head"><h2>ملفات التسليم</h2><span class="muted small">${num(resultFiles.length)} ملف</span></div>
           ${['delivered', 'completed'].includes(req.status) || isAdmin

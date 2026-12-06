@@ -14,6 +14,7 @@ const {
   Header, Footer, ImageRun, BorderStyle, PageNumber,
   Table, TableRow, TableCell, WidthType, ShadingType, VerticalAlign,
 } = require('docx');
+const { readZip, writeZip } = require('./zipmini');
 
 const { detectSheetLang, lettersFor, labelsFor } = require('./sheetlang');
 
@@ -442,7 +443,27 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
     }],
   });
 
-  return Packer.toBuffer(doc);
+  return Packer.toBuffer(doc).then((buf) => (brand && brand.lang === 'en' ? forceLtrDocx(buf) : buf));
+}
+
+/** ورقة إنجليزي: نشيل اتجاه RTL من الـdocx نفسه عشان السطور والأرقام ما تتقلبش. */
+function forceLtrDocx(buffer) {
+  try {
+    const entries = readZip(buffer);
+    const touched = entries.map((e) => {
+      if (!/^word\/(document|styles|header\d*|footer\d*)\.xml$/.test(e.name)) return e;
+      let xml = e.data.toString('utf8');
+      const before = xml;
+      xml = xml.replace(/<w:bidi\s*\/>/g, '').replace(/<w:bidi\s+w:val="(?:1|true|on)"\s*\/>/g, '');
+      xml = xml.replace(/<w:jc w:val="right"\s*\/>/g, '<w:jc w:val="left"/>');
+      xml = xml.replace(/<w:jc w:val="end"\s*\/>/g, '<w:jc w:val="start"/>');
+      if (xml === before) return e;
+      return { name: e.name, method: 8, data: Buffer.from(xml, 'utf8') };
+    });
+    return writeZip(touched);
+  } catch {
+    return buffer;
+  }
 }
 
 /**
@@ -587,7 +608,7 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
     }],
   });
 
-  return Packer.toBuffer(doc);
+  return Packer.toBuffer(doc).then((buf) => (brand && brand.lang === 'en' ? forceLtrDocx(buf) : buf));
 }
 
 module.exports = { buildExamDocx, cleanColor, answerText, LAYOUTS };
