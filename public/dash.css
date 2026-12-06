@@ -375,7 +375,8 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
   #wq .wq-main { padding: 0 24px 28px; }
   #wq .card, #wq .kpis, #wq .trio, #wq .acts, #wq .wq-alert, #wq .banner, #wq .flash { margin-inline: 0; }
   #wq .card { margin-bottom: 14px; }
-  #wq .stats-grid { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-inline: 0; }
+  #wq .stats-grid { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; margin-inline: 0; }
+  #wq .spec-grid:has(> div > dt) { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
   #wq .stats-grid-3 > :last-child:nth-child(odd) { grid-column: auto; }
   #wq .request-grid:has(#request-form) { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr); gap: 16px; align-items: start; padding: 0; }
   #wq .subject-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
