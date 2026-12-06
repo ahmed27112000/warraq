@@ -249,56 +249,119 @@ function logoRun(logo) {
 }
 
 function buildHeader({ brand, template }) {
-  // هيدر نضيف واحد لكل القوالب: سطر واحد (اسم + سلوجان + بيانات) وخط فاصل رفيع.
-  // من غير جداول ولا إطارات ولا صناديق ولا رسمة.
-  const color = cleanColor(brand.color);
+  // تصميم «الطارق»: شريط بنفسجي فيه اسم المدرس (أبيض) وشرائح المادة/الزمن/الدرجة
+  // (ذهبي)، وتحته خط ذهبي. من غير اسم منصة أو وصف مادة.
+  const TK_PURPLE = '4A1E6E';
+  const TK_GOLD = 'D4A32C';
   const L = lb(brand);
   const name = brand.name || L.name;
   const tagline = brand.tagline || '';
   const subject = brand.subject || '';
   const logo = logoRun(brand);
-  const align = brand.lang === 'en' ? AlignmentType.LEFT : AlignmentType.RIGHT;
+  const isRtl = brand.lang !== 'en';
+  const align = isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT;
 
-  const meta = [
-    subject,
+  const chips = [
+    subject ? `${L.subject}: ${subject}` : '',
     brand.duration ? `${L.time}: ${brand.duration}` : '',
     brand.marks ? `${L.marks}: ${brand.marks}` : '',
-  ].filter(Boolean).join('  •  ');
+  ].filter(Boolean).join('   •   ');
 
-  const runs = [];
-  if (logo) runs.push(logo, rtl('  ', { size: 18 }));
-  runs.push(...mathRuns(name, { bold: true, size: 24, color }));
-  if (tagline) runs.push(...mathRuns('   ' + tagline, { size: 15, color: '5A6B7A' }));
-  if (meta) runs.push(...mathRuns('   •   ' + meta, { size: 15, color: '5A6B7A' }));
+  const cell = (children, width) => new TableCell({
+    width: { size: width, type: WidthType.PERCENTAGE },
+    shading: { type: ShadingType.CLEAR, fill: TK_PURPLE, color: 'auto' },
+    margins: { top: 90, bottom: 90, left: 140, right: 140 },
+    verticalAlign: VerticalAlign.CENTER,
+    children,
+  });
 
   return new Header({
     children: [
-      line(runs, { align, spacing: 40 }),
-      borderParagraph([rtl(' ', { size: 2 })], { color, size: 6, align, spacing: 0 }),
+      new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        borders: {
+          top: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+          bottom: { style: BorderStyle.SINGLE, size: 18, color: TK_GOLD },
+          left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+          right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+          insideHorizontal: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+          insideVertical: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+        },
+        rows: [new TableRow({
+          children: [
+            cell([new Paragraph({
+              bidirectional: isRtl,
+              alignment: align,
+              spacing: { before: 0, after: 0 },
+              children: [
+                ...(logo ? [logo, rtl('  ', { size: 18 })] : []),
+                ...mathRuns(name, { bold: true, size: 26, color: 'FFFFFF' }),
+                ...(tagline ? mathRuns('   ' + tagline, { size: 15, color: 'E7DBF5' }) : []),
+              ],
+            })], 58),
+            cell([new Paragraph({
+              bidirectional: isRtl,
+              alignment: isRtl ? AlignmentType.LEFT : AlignmentType.RIGHT,
+              spacing: { before: 0, after: 0 },
+              children: mathRuns(chips || ' ', { size: 16, color: 'F2CE6B', bold: true }),
+            })], 42),
+          ],
+        })],
+      }),
+      new Paragraph({ spacing: { before: 0, after: 40 }, children: [new TextRun({ text: '', size: 2 })] }),
     ],
   });
 }
 
 function buildFooter({ brand }) {
-  const color = cleanColor(brand.color);
-  const name = brand.name || lb(brand).name;
-  const subject = brand.subject || '';
-  const right = subject ? `${name} — ${subject}` : name;
+  const TK_PURPLE = '4A1E6E';
+  const TK_GOLD = 'D4A32C';
+  const L = lb(brand);
+  const name = brand.name || L.name;
+  const isRtl = brand.lang !== 'en';
+  const align = isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT;
+
+  const cell = (children, width) => new TableCell({
+    width: { size: width, type: WidthType.PERCENTAGE },
+    shading: { type: ShadingType.CLEAR, fill: TK_PURPLE, color: 'auto' },
+    margins: { top: 80, bottom: 80, left: 140, right: 140 },
+    verticalAlign: VerticalAlign.CENTER,
+    children,
+  });
 
   return new Footer({
-    children: [
-      borderParagraph(
-        [
-          rtl(right, { size: 16, color: '5A6B7A' }),
-          rtl('        ', { size: 16 }),
-          rtl(lb(brand).page + ' ', { size: 16, color: '5A6B7A' }),
-          new TextRun({ children: [PageNumber.CURRENT], size: 16, color: '5A6B7A', font: FONT }),
-          rtl(' ' + lb(brand).of + ' ', { size: 16, color: '5A6B7A' }),
-          new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 16, color: '5A6B7A', font: FONT }),
+    children: [new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      borders: {
+        top: { style: BorderStyle.SINGLE, size: 14, color: TK_GOLD },
+        bottom: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+        left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+        right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+        insideHorizontal: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+        insideVertical: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+      },
+      rows: [new TableRow({
+        children: [
+          cell([new Paragraph({
+            bidirectional: isRtl,
+            alignment: align,
+            spacing: { before: 0, after: 0 },
+            children: [rtl(name, { size: 16, color: 'FFFFFF' })],
+          })], 62),
+          cell([new Paragraph({
+            bidirectional: false,
+            alignment: isRtl ? AlignmentType.LEFT : AlignmentType.RIGHT,
+            spacing: { before: 0, after: 0 },
+            children: [
+              rtl(L.page + ' ', { size: 16, color: 'F2CE6B' }),
+              new TextRun({ children: [PageNumber.CURRENT], size: 16, bold: true, color: 'F2CE6B', font: FONT }),
+              rtl(' ' + L.of + ' ', { size: 16, color: 'F2CE6B' }),
+              new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 16, bold: true, color: 'F2CE6B', font: FONT }),
+            ],
+          })], 38),
         ],
-        { color, size: 4, side: 'top', align: AlignmentType.CENTER, spacing: 0 }
-      ),
-    ],
+      })],
+    })],
   });
 }
 
@@ -588,8 +651,12 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
   body.push(new Paragraph({
     bidirectional: true,
     alignment: AlignmentType.CENTER,
-    spacing: { before: 120, after: 120 },
-    children: [rtl(request && request.title ? request.title : lb(brand).exam, { bold: true, size: 30, color })],
+    spacing: { before: 200, after: 140 },
+    border: {
+      top: { style: BorderStyle.SINGLE, size: 12, color: '4A1E6E', space: 6 },
+      bottom: { style: BorderStyle.SINGLE, size: 12, color: '4A1E6E', space: 6 },
+    },
+    children: [rtl(request && request.title ? request.title : lb(brand).exam, { bold: true, size: 30, color: '4A1E6E' })],
   }));
 
   body.push(new Paragraph({
@@ -633,32 +700,52 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
         spacing: { after: 40, line: 340 },
         keepNext: true,
         children: [
-          rtl(`${counter}) `, { bold: true, size: 24, color }),
+          // رقم السؤال في دايرة/بادج بنفسجي زي التصميم
+          new TextRun({
+            text: ` ${counter} `, bold: true, size: 22, color: 'FFFFFF', font: FONT,
+            shading: { type: ShadingType.CLEAR, fill: '4A1E6E', color: 'auto' },
+          }),
+          rtl('  ', { size: 12 }),
           ...mathRuns(question.text || '', { size: 24 }),
         ],
       }));
 
       const options = Array.isArray(question.options) ? question.options : [];
-      options.forEach((opt, i) => {
-        const isCorrect = withAnswers && Number(question.correct_index) === i;
-        body.push(new Paragraph({
-          bidirectional: true,
-          alignment: AlignmentType.RIGHT,
-          spacing: { after: 20 },
-          indent: { right: 360 },
-          // آخر خيار في بلوك السؤال ما يبقاش keepNext، وإلا سلسلة keepNext بتمتد
-          // على كل الأسئلة والمحرر يقطعها في نص سؤال.
-          keepNext: withAnswers || i < options.length - 1,
-          children: [
-            rtl(`${(brand.letters || OPTION_LETTERS)[i] || i + 1}) `, {
-              size: 22, bold: isCorrect, color: isCorrect ? color : '0C2230',
+      if (options.length) {
+        // الخيارات في سطر أفقي واحد زي الكتاب: جدول صف واحد بلا حدود
+        const NONE_B = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+        body.push(new Table({
+          width: { size: 100, type: WidthType.PERCENTAGE },
+          borders: {
+            top: NONE_B, bottom: NONE_B, left: NONE_B, right: NONE_B,
+            insideHorizontal: NONE_B, insideVertical: NONE_B,
+          },
+          rows: [new TableRow({
+            cantSplit: true,
+            children: options.map((opt, i) => {
+              const isCorrect = withAnswers && Number(question.correct_index) === i;
+              return new TableCell({
+                width: { size: Math.floor(100 / options.length), type: WidthType.PERCENTAGE },
+                margins: { top: 40, bottom: 40, left: 40, right: 40 },
+                verticalAlign: VerticalAlign.CENTER,
+                children: [new Paragraph({
+                  bidirectional: true,
+                  alignment: brand.lang === 'en' ? AlignmentType.LEFT : AlignmentType.RIGHT,
+                  spacing: { before: 0, after: 0, line: 320 },
+                  children: [
+                    rtl(`${(brand.letters || OPTION_LETTERS)[i] || i + 1}) `, {
+                      size: 22, bold: isCorrect, color: isCorrect ? color : '0C2230',
+                    }),
+                    ...mathRuns(opt, {
+                      size: 22, bold: isCorrect, color: isCorrect ? color : '0C2230',
+                    }),
+                  ],
+                })],
+              });
             }),
-            ...mathRuns(opt, {
-              size: 22, bold: isCorrect, color: isCorrect ? color : '0C2230',
-            }),
-          ],
+          })],
         }));
-      });
+      }
 
       if (withAnswers) {
         const answer = answerText(question, brand.letters);

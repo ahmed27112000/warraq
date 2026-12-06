@@ -2827,6 +2827,13 @@ function printPage({ req, brand, questions, withAnswers, template, isAdmin, user
           pages.forEach(function (p, i) {
             var n = p.querySelector('.pdf-foot-num');
             if (n) n.textContent = '${T.page} ' + dig(i + 1) + ' ${T.of} ' + dig(pages.length);
+            // الفراغ الميت: لو الصفحة فيها مساحة زيادة، الأسئلة تتوزّع عليها
+            // بدل ما تتراكم كلها فوق ويفضل فراغ كبير تحت.
+            var b = p.querySelector('.pdf-body');
+            if (b && b.children.length > 1) {
+              var spare = b.clientHeight - b.scrollHeight;
+              if (spare > 6) b.style.justifyContent = 'space-between';
+            }
             stack.appendChild(p);
           });
 

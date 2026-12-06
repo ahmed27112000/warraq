@@ -348,21 +348,57 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
   // ── الهيدر: أول صفحة بس ─────────────────────────────────────────────
   // نضيف: سطر اسم واحد، خط فاصل رفيع، عنوان، سطر بيانات نصي، سطر اسم الطالب.
   // مفيش جداول ولا خلايا ملوّنة ولا صناديق.
+  // ── تصميم «الطارق»: شريط بنفسجي + خط ذهبي + شرائح المادة/الزمن/الدرجة ──
+  const TK_PURPLE = '4A1E6E';
+  const TK_GOLD = 'D4A32C';
+  const chipBits = [
+    subject ? `${T.subject}: ${subject}` : '',
+    duration ? `${T.time}: ${dg(String(duration))}` : '',
+    totalMarks ? `${T.total}: ${dg(String(totalMarks))}` : '',
+  ].filter(Boolean).join('   •   ');
+
+  const barCell = (children, { width = 60, fill = TK_PURPLE, align = AL } = {}) => new TableCell({
+    width: { size: width, type: WidthType.PERCENTAGE },
+    shading: { type: ShadingType.CLEAR, fill, color: 'auto' },
+    margins: { top: 90, bottom: 90, left: 140, right: 140 },
+    verticalAlign: VerticalAlign.CENTER,
+    children,
+  });
+
   const firstHeader = new Header({
     children: [
-      new Paragraph({
-        bidirectional: isRtl,
-        alignment: AL,
-        spacing: { before: 0, after: 40 },
-        children: [
-          ...runs(teacherName, { size: 24, bold: true, color: NAVY }),
-          ...(tagline ? [...runs(`   ${tagline}`, { size: 15, color: MUTED })] : []),
-          ...runs(`   —   ${withAnswers ? T.model : T.student}`, { size: 15, color: GREEN, bold: true }),
-        ],
+      new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        borders: {
+          top: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+          bottom: { style: BorderStyle.SINGLE, size: 18, color: TK_GOLD },
+          left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+          right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+          insideHorizontal: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+          insideVertical: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+        },
+        rows: [new TableRow({
+          children: [
+            barCell([new Paragraph({
+              bidirectional: isRtl,
+              alignment: AL,
+              spacing: { before: 0, after: 0 },
+              children: [
+                ...runs(teacherName, { size: 26, bold: true, color: 'FFFFFF' }),
+                ...(tagline ? [...runs(`   ${tagline}`, { size: 15, color: 'E7DBF5' })] : []),
+              ],
+            })], { width: 58 }),
+            barCell([new Paragraph({
+              bidirectional: isRtl,
+              alignment: isRtl ? AlignmentType.LEFT : AlignmentType.RIGHT,
+              spacing: { before: 0, after: 0 },
+              children: [...runs(chipBits || (withAnswers ? T.model : T.student), { size: 16, color: 'F2CE6B', bold: true })],
+            })], { width: 42 }),
+          ],
+        })],
       }),
       new Paragraph({
-        spacing: { before: 0, after: 0 },
-        border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: NAVY, space: 1 } },
+        spacing: { before: 0, after: 60 },
         children: [new TextRun({ text: '', size: 2 })],
       }),
     ],
@@ -379,16 +415,37 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
 
   // ── التذييل ─────────────────────────────────────────────────────────
   const footer = new Footer({
-    children: [new Paragraph({
-      bidirectional: false,
-      alignment: AlignmentType.CENTER,
-      border: { top: { style: BorderStyle.SINGLE, size: 4, color: LINE, space: 4 } },
-      children: [
-        new TextRun({ text: T.page + ' ', size: 16, color: MUTED, font: AR_FONT, rightToLeft: true }),
-        new TextRun({ children: [PageNumber.CURRENT], size: 16, color: MUTED, font: LAT_FONT, rightToLeft: false }),
-        new TextRun({ text: ' ' + T.of + ' ', size: 16, color: MUTED, font: AR_FONT, rightToLeft: true }),
-        new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 16, color: MUTED, font: LAT_FONT, rightToLeft: false }),
-      ],
+    children: [new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      borders: {
+        top: { style: BorderStyle.SINGLE, size: 14, color: TK_GOLD },
+        bottom: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+        left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+        right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+        insideHorizontal: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+        insideVertical: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+      },
+      rows: [new TableRow({
+        children: [
+          barCell([new Paragraph({
+            bidirectional: isRtl,
+            alignment: AL,
+            spacing: { before: 0, after: 0 },
+            children: [...runs(teacherName, { size: 16, color: 'FFFFFF' })],
+          })], { width: 62 }),
+          barCell([new Paragraph({
+            bidirectional: false,
+            alignment: isRtl ? AlignmentType.LEFT : AlignmentType.RIGHT,
+            spacing: { before: 0, after: 0 },
+            children: [
+              new TextRun({ text: T.page + ' ', size: 16, color: 'F2CE6B', font: AR_FONT, rightToLeft: true }),
+              new TextRun({ children: [PageNumber.CURRENT], size: 16, bold: true, color: 'F2CE6B', font: LAT_FONT, rightToLeft: false }),
+              new TextRun({ text: ' ' + T.of + ' ', size: 16, color: 'F2CE6B', font: AR_FONT, rightToLeft: true }),
+              new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 16, bold: true, color: 'F2CE6B', font: LAT_FONT, rightToLeft: false }),
+            ],
+          })], { width: 38 }),
+        ],
+      })],
     })],
   });
 
@@ -398,8 +455,12 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
   body.push(new Paragraph({
     bidirectional: isRtl,
     alignment: AlignmentType.CENTER,
-    spacing: { before: 140, after: 60 },
-    children: [...runs((request && request.title) || 'امتحان', { size: 30, bold: true, color: NAVY })],
+    spacing: { before: 160, after: 80 },
+    border: {
+      top: { style: BorderStyle.SINGLE, size: 12, color: TK_PURPLE, space: 6 },
+      bottom: { style: BorderStyle.SINGLE, size: 12, color: TK_PURPLE, space: 6 },
+    },
+    children: [...runs((request && request.title) || 'امتحان', { size: 30, bold: true, color: TK_PURPLE })],
   }));
 
   const metaBits = [
@@ -446,7 +507,8 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
               spacing: { before: 10, after: 60 },
               keepNext: true,
               children: [new TextRun({
-                text: `${toDigits(index + 1, lang)})`, bold: true, size: 24, color: NAVY, font: LAT_FONT, rightToLeft: false,
+                text: ` ${toDigits(index + 1, lang)} `, bold: true, size: 22, color: 'FFFFFF', font: LAT_FONT, rightToLeft: false,
+                shading: { type: ShadingType.CLEAR, fill: '4A1E6E', color: 'auto' },
               })],
             })],
           });
@@ -478,24 +540,43 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
     children.push(qHead);
 
     const options = Array.isArray(q.options) ? q.options : [];
-    options.forEach((opt, i) => {
-      const correct = Number(q.correct_index) === i;
-      const marked = withAnswers && correct;
-      const letter = L[i] || String(i + 1);
-      const head = L === LETTERS_AR ? `${letter}- ` : `${letter}) `;
-      children.push(new Paragraph({
-        bidirectional: isRtl,
-        alignment: AL,
-        spacing: { after: 40, line: 320 },
-        indent: IND,
-        keepNext: true,
-        children: [
-          ...runs(`${marked ? '✓ ' : ''}${head}${opt}`, {
-            size: 28, bold: marked, color: marked ? GREEN : INK,
+    if (options.length) {
+      // الخيارات في سطر أفقي واحد زي الكتاب (أ) … ب) … ج) … د)
+      const NONE_B = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+      children.push(new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        visuallyRightToLeft: isRtl,
+        borders: {
+          top: NONE_B, bottom: NONE_B, left: NONE_B, right: NONE_B,
+          insideHorizontal: NONE_B, insideVertical: NONE_B,
+        },
+        rows: [new TableRow({
+          cantSplit: true,
+          children: options.map((opt, i) => {
+            const correct = Number(q.correct_index) === i;
+            const marked = withAnswers && correct;
+            const letter = L[i] || String(i + 1);
+            const head = L === LETTERS_AR ? `${letter}- ` : `${letter}) `;
+            return new TableCell({
+              borders: NONE_B,
+              width: { size: Math.floor(100 / options.length), type: WidthType.PERCENTAGE },
+              margins: { top: 40, bottom: 40, left: 40, right: 40 },
+              verticalAlign: VerticalAlign.CENTER,
+              children: [new Paragraph({
+                bidirectional: isRtl,
+                alignment: AL,
+                spacing: { before: 0, after: 0, line: 320 },
+                children: [
+                  ...runs(`${marked ? '✓ ' : ''}${head}${opt}`, {
+                    size: 28, bold: marked, color: marked ? GREEN : INK,
+                  }),
+                ],
+              })],
+            });
           }),
-        ],
+        })],
       }));
-    });
+    }
 
     if (q.answer_kind === 'truefalse') {
       children.push(new Paragraph({
