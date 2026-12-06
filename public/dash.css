@@ -411,7 +411,7 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
 .d.dark .timeline, .d.dark .timeline li, .d.dark .timeline time,
 .d.dark .timeline .tl-when { color: var(--ink2); }
 .d.dark input::placeholder, .d.dark textarea::placeholder { color: #a9a396; }
-.d.dark .btn[disabled], .d.dark button[disabled] { color: #cfc9bd; }
+.d.dark .btn[disabled], .d.dark button[disabled] { opacity: .72; }
 .d.dark .hint, .d.dark .muted, .d.dark .sub { color: var(--mut); }
 
 
