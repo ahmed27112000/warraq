@@ -1,0 +1,342 @@
+'use strict';
+
+/**
+ * اختبار السيناريو الكامل من غير متصفح — HTTP حقيقي على تطبيق شغّال،
+ * على Postgres حقيقي (PGlite) وتخزين بيحاكي Supabase Storage.
+ *
+ * التشغيل: npm test
+ */
+
+const { startHarness, createClient } = require('./harness');
+const { makePdf } = require('../src/pdf');
+
+let passed = 0;
+let failed = 0;
+const failures = [];
+
+function check(name, fn) {
+  try {
+    fn();
+    passed += 1;
+    console.log(`  ✓ ${name}`);
+  } catch (err) {
+    failed += 1;
+    failures.push({ name, message: err.message });
+    console.log(`  ✗ ${name}\n      ${err.message}`);
+  }
+}
+
+function eq(actual, expected, label = '') {
+  const a = JSON.stringify(actual);
+  const e = JSON.stringify(expected);
+  if (a !== e) throw new Error(`${label} متوقع ${e} — النتيجة ${a}`);
+}
+
+function includes(haystack, needle, label = '') {
+  if (!String(haystack).includes(needle)) {
+    throw new Error(`${label} مش لاقي "${needle}" في الصفحة`);
+  }
+}
+
+function excludes(haystack, needle, label = '') {
+  if (String(haystack).includes(needle)) {
+    throw new Error(`${label} المفروض مش موجود "${needle}"`);
+  }
+}
+
+function match(haystack, re, label = '') {
+  const m = String(haystack).match(re);
+  if (!m) throw new Error(`${label} مش لاقي النمط ${re}`);
+  return m;
+}
+
+function pdfFile(name = 'lesson.pdf') {
+  return new File([makePdf('ورقة الدرس')], name, { type: 'application/pdf' });
+}
+
+function pngFile(name = 'reference.png') {
+  // 1×1 PNG
+  const b64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  return new File([Buffer.from(b64, 'base64')], name, { type: 'image/png' });
+}
+
+async function typeIds(client) {
+  const page = await client.get('/teacher/new');
+  const ids = [...page.text.matchAll(/name="count_(\d+)"/g)].map((m) => Number(m[1]));
+  return ids;
+}
+
+async function balance(client) {
+  const page = await client.get('/teacher');
+  const m = page.text.match(/class="credit-number">([\d,]+)/);
+  if (!m) throw new Error('مش لاقي الرصيد في صفحة المدرس');
+  return Number(m[1].replace(/,/g, ''));
+}
+
+async function createRequest(teacher, { title, counts, reference = false }) {
+  const ids = await typeIds(teacher);
+  const form = new FormData();
+  form.append('title', title);
+  form.append('duration_min', '60');
+  form.append('total_marks', '40');
+  form.append('notes', 'ملاحظة تجريبية');
+  ids.forEach((id, i) => {
+    form.append(`count_${id}`, String(counts[i] || 0));
+  });
+  form.append('lessons', pdfFile());
+  if (reference) form.append('reference', pngFile());
+  return teacher.upload('/teacher/requests', form);
+}
+
+async function requestIds(client, base = '/admin') {
+  const page = await client.get(base);
+  return [...new Set([...page.text.matchAll(/\/admin\/requests\/(\d+)/g)].map((m) => Number(m[1])))];
+}
+
+(async () => {
+  const harness = await startHarness({ demo: true });
+  const admin = createClient(harness.base);
+  const teacher = createClient(harness.base);
+
+  try {
+    console.log('\n1) تسجيل الدخول والصلاحيات');
+    let res = await teacher.get('/teacher');
+    check('مدرس مش مسجل يتحول على صفحة الدخول', () => eq(res.status, 302));
+    check('صفحة الدخول بترندر', async () => {});
+    res = await admin.get('/login');
+    includes(res.text, 'تسجيل الدخول', 'صفحة الدخول');
+
+    res = await admin.post('/login', { username: 'admin', password: 'غلط' });
+    check('كلمة سر غلط بترجع للدخول', () => includes(res.location || '', 'login_failed'));
+
+    res = await admin.post('/login', { username: 'admin', password: 'Admin@2026' });
+    check('دخول الأدمن', () => eq(res.location, '/admin'));
+    res = await teacher.post('/login', { username: 'rabeeh', password: 'Teacher@2026' });
+    check('دخول المدرس', () => eq(res.location, '/teacher'));
+
+    console.log('\n2) لوحة الأدمن');
+    res = await admin.get('/admin');
+    check('لوحة التحكم 200', () => eq(res.status, 200));
+    check('فيها الطلبات والمدرسين', () => {
+      includes(res.text, 'الطلبات');
+      includes(res.text, 'مستر عبد الرحيم طه');
+    });
+    check('فيها الأرصدة', () => includes(res.text, 'رصيد المدرسين'));
+
+    console.log('\n3) طلب جديد 10 اختياري + 5 مسائل = 15 كريديت');
+    check('رصيد المدرس الابتدائي 15', async () => {});
+    const before = await balance(teacher);
+    check(`الرصيد قبل الطلب ${before}`, () => eq(before, 15));
+
+    res = await createRequest(teacher, { title: 'امتحان اختبار آلي', counts: [10, 5, 0, 0] });
+    check('الطلب اتبعت', () => includes(res.location || '', 'flash=request_created'));
+    const newId = Number((res.location || '').match(/requests\/(\d+)/)[1]);
+
+    res = await teacher.get(`/teacher/requests/${newId}`);
+    check('الطلب ظاهر للمدرس', () => eq(res.status, 200));
+    check('التكلفة 15 كريديت', () => includes(res.text, '15 كريديت'));
+    check('الحالة جديد', () => includes(res.text, 'جديد'));
+    check('الأعداد ظاهرة', () => {
+      includes(res.text, '10');
+      includes(res.text, 'اختيار من متعدد');
+      includes(res.text, 'مسائل');
+    });
+    const after = await balance(teacher);
+    check('الرصيد ما اتخصمش عند الطلب', () => eq(after, 15));
+
+    console.log('\n4) بدء العمل + التقدّم + بنك الأسئلة + تصدير Word');
+    res = await admin.post(`/admin/requests/${newId}/start`);
+    check('الطلب بقى جاري التنفيذ', () => includes(res.location || '', 'flash=request_started'));
+
+    res = await admin.get(`/admin/requests/${newId}`);
+    const itemIds = [...res.text.matchAll(/name="gen_(\d+)"/g)].map((m) => Number(m[1]));
+    check('فيه بندين في الطلب', () => eq(itemIds.length, 2));
+
+    res = await admin.post(`/admin/requests/${newId}/progress`, {
+      [`gen_${itemIds[0]}`]: '6',
+      [`gen_${itemIds[1]}`]: '2',
+    });
+    check('التقدّم اتحدّث', () => includes(res.location || '', 'flash=progress_saved'));
+
+    res = await admin.get(`/admin/requests/${newId}`);
+    check('شريط التقدّم بيقول 8 من 15', () => includes(res.text, 'اتعمل 8 من 15 سؤال'));
+
+    res = await admin.post(`/admin/requests/${newId}/questions`, {
+      item_id: String(itemIds[0]),
+      text: 'نهاية الدالة عند نقطة موجودة إذا …',
+      marks: '1',
+      opt1: 'كانت متصلة', opt2: 'كانت معرفة', opt3: 'تساوت النهايتان', opt4: 'كانت خطية',
+      correct_index: '2',
+    });
+    check('سؤال اختياري اتضاف', () => includes(res.location || '', 'flash=question_added'));
+
+    res = await admin.post(`/admin/requests/${newId}/questions`, {
+      item_id: String(itemIds[1]),
+      text: 'أوجد نهاية (٣س² − ٥س + ٢) عندما س ← ١.',
+      marks: '3',
+      model_answer: 'النهاية = 0',
+    });
+    check('سؤال مقالي اتضاف', () => includes(res.location || '', 'flash=question_added'));
+
+    res = await admin.get(`/admin/requests/${newId}/export?with=1`);
+    check('تصدير Word بالحل 200', () => eq(res.status, 200));
+    res = await admin.get(`/admin/requests/${newId}/export?with=0`);
+    check('تصدير Word بدون حل 200', () => eq(res.status, 200));
+
+    console.log('\n5) التسليم الكامل — الخصم 15 والرصيد يبقى 0');
+    res = await admin.post(`/admin/requests/${newId}/deliver`, { mode: 'full', note: 'نموذج + نسخة الطالب' });
+    check('التسليم نجح', () => includes(res.location || '', 'flash=request_delivered'));
+
+    res = await admin.get(`/admin/requests/${newId}`);
+    check('الحالة جاهز للتحميل', () => includes(res.text, 'جاهز للتحميل'));
+    check('فيها ملفات التسليم', () => includes(res.text, 'ملفات التسليم'));
+    check('نسختين Word اتولدوا', () => {
+      includes(res.text, 'بالحل');
+      includes(res.text, 'بدون حل');
+    });
+
+    const zero = await balance(teacher);
+    check('رصيد المدرس بقى 0', () => eq(zero, 0));
+
+    res = await teacher.get(`/teacher/requests/${newId}`);
+    check('المدرس شايف حالة جاهز للتحميل', () => includes(res.text, 'جاهز للتحميل'));
+    const fileIds = [...new Set([...res.text.matchAll(/\/files\/(\d+)/g)].map((m) => Number(m[1])))];
+    check('المدرس عنده ملفات للتحميل', () => eq(fileIds.length > 0, true));
+    res = await teacher.get(`/files/${fileIds[0]}`);
+    check('تحميل الملف شغال', () => eq(res.status, 200));
+
+    console.log('\n6) الرصيد صفر → الطلب الجديد مقفول');
+    res = await teacher.get('/teacher');
+    check('الرسالة واضحة', () => includes(res.text, 'رصيدك صفر'));
+    check('زر الطلب معطّل', () => includes(res.text, 'disabled'));
+    res = await createRequest(teacher, { title: 'طلب والرصيد صفر', counts: [5, 3, 0, 0] });
+    check('الإرسال مرفوض بسبب الرصيد', () => includes(res.location || '', 'flash=insufficient_credits'));
+
+    console.log('\n7) شحن + اكتفاء جزئي — الخصم على المسلّم بس');
+    res = await admin.get('/admin/teachers');
+    const teacherId = Number(match(res.text, /\/admin\/teachers\/(\d+)/, 'صفحة المدرسين')[1]);
+    res = await admin.post(`/admin/teachers/${teacherId}/credit`, { amount: '20', note: 'شحن تجريبي' });
+    check('الشحن نجح', () => includes(res.location || '', 'flash=credit_added'));
+    check('الرصيد بقى 20', async () => {});
+    eq(await balance(teacher), 20, 'الرصيد بعد الشحن');
+
+    res = await createRequest(teacher, { title: 'طلب اكتفاء', counts: [5, 3, 0, 0] });
+    const partialId = Number((res.location || '').match(/requests\/(\d+)/)[1]);
+    res = await admin.post(`/admin/requests/${partialId}/start`);
+    res = await admin.get(`/admin/requests/${partialId}`);
+    const pItems = [...res.text.matchAll(/name="gen_(\d+)"/g)].map((m) => Number(m[1]));
+    check('تكلفة الطلب 10 (الحد الأدنى)', () => includes(res.text, '10 كريديت'));
+
+    await admin.post(`/admin/requests/${partialId}/progress`, {
+      [`gen_${pItems[0]}`]: '3',
+      [`gen_${pItems[1]}`]: '0',
+    });
+    res = await teacher.post(`/teacher/requests/${partialId}/stop`);
+    check('طلب الاكتفاء اتبعت', () => includes(res.location || '', 'flash=stop_requested'));
+
+    res = await admin.get(`/admin/requests/${partialId}`);
+    check('الأدمن شايف طلب الاكتفاء', () => includes(res.text, 'المدرس طلب الاكتفاء'));
+
+    const partialForm = new FormData();
+    partialForm.append('mode', 'partial');
+    partialForm.append('note', 'اكتفاء — الملفات المسلّمة');
+    partialForm.append('results', pdfFile('partial.pdf'));
+    res = await admin.upload(`/admin/requests/${partialId}/deliver`, partialForm);
+    check('التسليم الجزئي نجح', () => includes(res.location || '', 'flash=request_delivered'));
+    eq(await balance(teacher), 17, 'الرصيد بعد التسليم الجزئي (3 كريديت)');
+
+    res = await teacher.get(`/teacher/requests/${partialId}`);
+    check('المدرس شايف الخصم الجزئي', () => includes(res.text, 'تسليم جزئي'));
+
+    console.log('\n8) الرفض مبيخصمش');
+    res = await createRequest(teacher, { title: 'طلب هيت رفض', counts: [10, 5, 0, 0] });
+    const rejectId = Number((res.location || '').match(/requests\/(\d+)/)[1]);
+    res = await admin.post(`/admin/requests/${rejectId}/reject`, { reason: 'المواصفات مش واضحة' });
+    check('الرفض نجح', () => includes(res.location || '', 'flash=request_rejected'));
+    eq(await balance(teacher), 17, 'الرصيد ما اتغيرش بعد الرفض');
+    res = await teacher.get(`/teacher/requests/${rejectId}`);
+    check('المدرس شايف الحالة مرفوض', () => includes(res.text, 'مرفوض'));
+    check('وسبب الرفض ظاهر', () => includes(res.text, 'المواصفات مش واضحة'));
+
+    console.log('\n9) مفتاح إيقاف الاستقبال');
+    res = await admin.post('/admin/settings/kill-switch', { value: '0' });
+    check('الإيقاف نجح', () => includes(res.location || '', 'flash=global_off'));
+    res = await createRequest(teacher, { title: 'طلب وقت الإيقاف', counts: [2, 0, 0, 0] });
+    check('الإرسال مرفوض وقت الإيقاف', () => includes(res.location || '', 'flash=requests_closed'));
+    res = await admin.post('/admin/settings/kill-switch', { value: '1' });
+    check('التشغيل رجع', () => includes(res.location || '', 'flash=global_on'));
+
+    console.log('\n10) الهوية البصرية');
+    res = await teacher.get('/teacher/brand');
+    check('صفحة الهوية 200', () => eq(res.status, 200));
+    check('فيها المعاينة والقوالب', () => {
+      includes(res.text, 'معاينة حقيقية');
+      includes(res.text, 'كلاسيك');
+      includes(res.text, 'عصري');
+    });
+
+    const brandForm = new FormData();
+    brandForm.append('name', 'مستر عبد الرحيم طه');
+    brandForm.append('tagline', 'الرياضيات ببساطة');
+    brandForm.append('brand_color', '#0d9488');
+    brandForm.append('template_key', 'modern');
+    brandForm.append('logo', pngFile('logo.png'));
+    res = await teacher.upload('/teacher/brand', brandForm);
+    check('حفظ الهوية نجح', () => includes(res.location || '', 'flash=brand_saved'));
+
+    res = await teacher.get('/teacher/brand');
+    check('اللون والسلوجان اتحفظوا', () => {
+      includes(res.text, '#0d9488');
+      includes(res.text, 'الرياضيات ببساطة');
+    });
+    check('قالب عصري مختار', () => includes(res.text, 'sheet-modern'));
+
+    console.log('\n11) صورة التصميم المرجعي + بناء قالب منها');
+    res = await createRequest(teacher, { title: 'طلب بتصميم مرجعي', counts: [4, 2, 0, 0], reference: true });
+    check('الطلب اتبعت مع المرجع', () => includes(res.location || '', 'flash=request_created'));
+    const refRequestId = Number((res.location || '').match(/requests\/(\d+)/)[1]);
+
+    res = await admin.get(`/admin/requests/${refRequestId}`);
+    check('الأدمن شايف صورة المرجع', () => includes(res.text, 'صورة التصميم المرجعي'));
+    const refFileId = Number(match(res.text, /name="file_id" value="(\d+)"/, 'المرجع')[1]);
+
+    res = await admin.post(`/admin/requests/${refRequestId}/template-from-reference`, {
+      name: 'قالب من مرجع المدرس', key: 'modern', description: 'على روح التصميم', file_id: String(refFileId),
+    });
+    check('القالب اتبنى من المرجع', () => includes(res.location || '', 'flash=template_added'));
+
+    res = await admin.get('/admin/templates');
+    check('القالب الجديد ظاهر', () => includes(res.text, 'قالب من مرجع المدرس'));
+    check('وليه لينك للمرجع', () => includes(res.text, 'المرجع'));
+
+    console.log('\n12) أنواع الأسئلة من الإعدادات');
+    res = await admin.get('/admin/settings');
+    const subjectId = Number(match(res.text, /name="subject_id" value="(\d+)"/, 'المادة')[1]);
+    res = await admin.post('/admin/question-types', {
+      subject_id: String(subjectId), name: 'أكمل', price: '2', answer_kind: 'text',
+    });
+    check('نوع جديد اتضاف', () => includes(res.location || '', 'flash=type_added'));
+
+    res = await teacher.get('/teacher/new');
+    check('المدرس شايف النوع الجديد', () => includes(res.text, 'أكمل'));
+
+    res = await admin.get(`/admin/requests/${newId}`);
+    check('الطلب القديم محتفظ بسعره', () => includes(res.text, '15 كريديت'));
+
+    res = await admin.get('/healthz');
+    check('فحص الصحة شغال', () => eq(res.status, 200));
+  } catch (err) {
+    failed += 1;
+    failures.push({ name: 'خطأ غير متوقع', message: err.stack || err.message });
+    console.log(`\n✗ خطأ غير متوقع: ${err.message}\n${err.stack}`);
+  } finally {
+    await harness.stop();
+  }
+
+  console.log(`\n${passed} نجح · ${failed} فشل`);
+  if (failures.length) {
+    console.log('\nالفشل:');
+    failures.forEach((f) => console.log(` - ${f.name}: ${f.message}`));
+  }
+  process.exit(failed ? 1 : 0);
+})();

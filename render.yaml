@@ -1,0 +1,25 @@
+# نشر بنقرة على Render (خطة مجانية) — غيّر القيم من لوحة Render بعد أول نشر
+services:
+  - type: web
+    name: topmath-exam-desk
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: BRAND_NAME
+        value: ورّاق
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_KEY
+        sync: false
+      - key: STORAGE_BUCKET
+        value: exam-files

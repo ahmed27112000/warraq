@@ -1,0 +1,180 @@
+/* واجهة الطلب: حساب التكلفة لايف + عرض الملفات + تأكيدات + فورم الأسئلة. */
+(function () {
+  'use strict';
+
+  const fmt = (n) => new Intl.NumberFormat('en-US').format(n);
+
+  /* ------------------------- تأكيد الإجراءات الحساسة ------------------------ */
+  document.addEventListener('submit', (event) => {
+    const btn = event.submitter;
+    const message = btn && btn.getAttribute('data-confirm');
+    if (message && !window.confirm(message)) event.preventDefault();
+  });
+
+  /* --------------------------- حاسبة تكلفة الطلب --------------------------- */
+  const form = document.getElementById('request-form');
+  if (form) {
+    const minPrice = Number(form.dataset.minPrice || 0);
+    const balance = Number(form.dataset.balance || 0);
+
+    const rows = Array.from(form.querySelectorAll('[data-type-row]')).map((row) => ({
+      row,
+      name: row.querySelector('.type-check span') ? row.querySelector('.type-check span').textContent.trim() : 'نوع',
+      check: row.querySelector('[data-type-toggle]'),
+      count: row.querySelector('[data-cost-input]'),
+      price: Number((row.querySelector('[data-price]') || {}).dataset ? row.querySelector('[data-price]').dataset.price : 0) || 0,
+      line: document.querySelector(`[data-cost-line="${row.querySelector('[data-cost-input]').name.replace('count_', '')}"]`),
+    }));
+
+    const submitBtn = document.getElementById('submit-btn');
+    const submitHint = document.getElementById('submit-hint');
+    const out = {
+      total: document.getElementById('cost-total'),
+      summary: document.getElementById('cost-summary'),
+      remaining: document.getElementById('cost-remaining'),
+      warning: document.getElementById('cost-warning'),
+    };
+
+    const readCount = (item) => {
+      const enabled = item.check ? item.check.checked : true;
+      if (!enabled) return 0;
+      const n = parseInt(item.count.value, 10);
+      return Number.isFinite(n) && n > 0 ? n : 0;
+    };
+
+    function update() {
+      let raw = 0;
+      let totalQuestions = 0;
+      const parts = [];
+
+      rows.forEach((item) => {
+        const count = readCount(item);
+        const cost = count * item.price;
+        raw += cost;
+        totalQuestions += count;
+        if (count > 0) parts.push(`${count} ${item.name}`);
+        if (item.line) {
+          const strong = item.line.querySelector('strong');
+          if (strong) strong.textContent = `${fmt(cost)} كريديت`;
+          item.line.classList.toggle('is-off', count === 0);
+        }
+      });
+
+      const nothing = totalQuestions === 0;
+      const total = Math.max(raw, minPrice);
+      const short = total > balance;
+
+      if (out.total) {
+        out.total.textContent = (nothing ? 0 : total) + ' كريديت'
+          + (!nothing && raw < minPrice ? ' (الحد الأدنى)' : '');
+      }
+
+      const formula = parts.join(' + ');
+
+      if (out.summary) {
+        out.summary.classList.toggle('is-short', short && !nothing);
+        if (nothing) {
+          out.summary.textContent = 'اختار أنواع الأسئلة وأعدادها عشان تشوف التكلفة.';
+        } else if (short) {
+          out.summary.textContent =
+            `${formula} = ${fmt(total)} كريديت، ورصيدك ${fmt(balance)} — ناقصك ${fmt(total - balance)} كريديت.`;
+        } else {
+          out.summary.textContent =
+            `${formula} = ${fmt(total)} كريديت، رصيدك ${fmt(balance)} → هيتبقى ${fmt(balance - total)}.`;
+        }
+      }
+
+      if (out.remaining) {
+        out.remaining.classList.toggle('is-short', short && !nothing);
+        out.remaining.textContent = nothing
+          ? `هيتبقى ${fmt(balance)} كريديت`
+          : short
+            ? `ناقصك ${fmt(total - balance)} كريديت`
+            : `هيتبقى ${fmt(balance - total)} كريديت`;
+      }
+
+      if (out.warning) {
+        out.warning.textContent = nothing
+          ? ''
+          : short
+            ? `رصيدك مش كافي. كلّم الأدمن يشحنلك ${fmt(total - balance)} كريديت على الأقل.`
+            : '';
+      }
+
+      if (submitBtn) {
+        const serverBlocked = submitBtn.dataset.serverDisabled === '1';
+        submitBtn.disabled = serverBlocked || nothing || short;
+      }
+      if (submitHint) {
+        submitHint.textContent = nothing
+          ? 'اختار نوع سؤال واحد على الأقل وحدد العدد.'
+          : short
+            ? 'الرصيد مش كافي — الزرار مقفول لحد ما تشحن.'
+            : 'الطلب هيتبعت للأدمن، والكريديت هيتخصم وقت التسليم بس.';
+      }
+    }
+
+    if (submitBtn && submitBtn.disabled) submitBtn.dataset.serverDisabled = '1';
+
+    rows.forEach((item) => {
+      if (item.count) item.count.addEventListener('input', update);
+      if (item.check) {
+        item.check.addEventListener('change', () => {
+          if (item.check.checked && !(parseInt(item.count.value, 10) > 0)) item.count.value = '1';
+          if (!item.check.checked) item.count.value = '0';
+          update();
+        });
+      }
+    });
+
+    form.addEventListener('submit', () => {
+      if (submitBtn) submitBtn.disabled = true;
+      if (submitHint) submitHint.textContent = 'جاري الإرسال…';
+    });
+
+    update();
+  }
+
+  /* ---------------------------- قائمة الملفات ---------------------------- */
+  const fileInput = document.querySelector('input[type="file"][data-max-files]');
+  const fileList = document.querySelector('[data-file-list]');
+  if (fileInput && fileList) {
+    fileInput.addEventListener('change', () => {
+      const max = Number(fileInput.dataset.maxFiles || 5);
+      const files = Array.from(fileInput.files || []);
+      if (files.length > max) {
+        fileList.textContent = `اختارت ${files.length} ملفات — الحد ${max} ملفات.`;
+        fileList.style.color = '#b91c1c';
+        return;
+      }
+      fileList.style.color = '';
+      fileList.innerHTML = '';
+      for (const file of files) {
+        const row = document.createElement('span');
+        const mb = (file.size / (1024 * 1024)).toFixed(1);
+        row.textContent = `• ${file.name} (${mb} م.ب)`;
+        fileList.appendChild(row);
+      }
+    });
+  }
+
+  /* --------------------------- فورم إضافة سؤال --------------------------- */
+  const questionForm = document.querySelector('[data-question-form]');
+  if (questionForm) {
+    const select = questionForm.querySelector('[data-qtype]');
+    const blocks = questionForm.querySelectorAll('[data-kind-block]');
+
+    function sync() {
+      const option = select && select.selectedOptions[0];
+      const kind = option ? option.dataset.kind : 'text';
+      blocks.forEach((block) => {
+        block.hidden = block.getAttribute('data-kind-block') !== kind;
+      });
+    }
+
+    if (select) {
+      select.addEventListener('change', sync);
+      sync();
+    }
+  }
+})();

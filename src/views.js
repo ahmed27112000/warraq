@@ -1,0 +1,2009 @@
+'use strict';
+
+/**
+ * كل صفحات الواجهة بتتبني هنا كـ HTML جاهز من السيرفر (بدون أي build step).
+ */
+
+const { calcCost } = require('./pricing');
+
+const BRAND = process.env.BRAND_NAME || 'ورّاق';
+
+/* --------------------------------- helpers -------------------------------- */
+
+const AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو',
+  'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+
+function esc(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[c]));
+}
+
+/**
+ * النص العربي المخلوط برموز رياضية بيتلخبط في الـbidi (الأقواس والكسور بتتقلب).
+ * الدالة دي بتلف كل مقطع رياضي في عنصر LTR معزول، والباقي بيفضل عربي RTL.
+ */
+const MATH_TOKEN = /[0-9\u0660-\u0669A-Za-z+\-\u2212\u00d7\u00f7\u00b1=<>\u2264\u2265/\\^()\u221a\u03c0\u221e\u2248\u2260\u00b2\u00b3\u00b9\u2190-\u2193\u21d0-\u21d3\u2194]/;
+
+function mathSafe(value) {
+  const text = String(value ?? '');
+  if (!text) return '';
+
+  const tokens = text.split(/(\s+)/);
+  let out = '';
+  let buffer = [];
+
+  const flush = () => {
+    if (!buffer.length) return;
+    let content = buffer.join('');
+    const trailing = /\s+$/.test(content);
+    content = content.replace(/\s+$/, '');
+    // المسافات جوه التعبير بتبقى غير قابلة للكسر عشان ما تتشالش في تصوير الـcanvas
+    if (content) out += `<span class="math" dir="ltr">${esc(content).replace(/ /g, '\u00a0')}</span>`;
+    if (trailing) out += ' ';
+    buffer = [];
+  };
+
+  tokens.forEach((token) => {
+    if (!token) return;
+    if (/^\s+$/.test(token)) {
+      if (buffer.length) buffer.push(token);
+      else out += token;
+      return;
+    }
+    if (MATH_TOKEN.test(token)) {
+      buffer.push(token);
+      return;
+    }
+    flush();
+    out += esc(token);
+  });
+  flush();
+  return out;
+}
+
+function num(value) {
+  return new Intl.NumberFormat('en-US').format(Number(value) || 0);
+}
+
+/** يحوّل وقت قاعدة البيانات لوقت القاهرة بصيغة عربية. */
+function fmtDate(value, { withTime = true } = {}) {
+  if (!value) return '—';
+  const d = value instanceof Date ? value : new Date(String(value));
+  if (Number.isNaN(d.getTime())) return '—';
+  const cairo = new Date(d.getTime() + 2 * 60 * 60 * 1000);
+  const date = `${cairo.getUTCDate()} ${AR_MONTHS[cairo.getUTCMonth()]} ${cairo.getUTCFullYear()}`;
+  if (!withTime) return date;
+  let h = cairo.getUTCHours();
+  const m = String(cairo.getUTCMinutes()).padStart(2, '0');
+  const suffix = h < 12 ? 'ص' : 'م';
+  h = h % 12 || 12;
+  return `${date} · ${h}:${m} ${suffix}`;
+}
+
+function fmtSize(bytes) {
+  const b = Number(bytes) || 0;
+  if (b < 1024) return `${b} بايت`;
+  if (b < 1024 * 1024) return `${(b / 1024).toFixed(0)} ك.ب`;
+  return `${(b / (1024 * 1024)).toFixed(1)} م.ب`;
+}
+
+const STATUS = {
+  pending: { label: 'جديد', cls: 'pending' },
+  in_progress: { label: 'جاري التنفيذ', cls: 'progress' },
+  delivered: { label: 'جاهز للتحميل', cls: 'delivered' },
+  completed: { label: 'مكتمل', cls: 'completed' },
+  rejected: { label: 'مرفوض', cls: 'rejected' },
+};
+
+const ANSWER_KINDS = {
+  options: 'اختيارات',
+  truefalse: 'صح/خطأ',
+  text: 'إجابة نصية',
+};
+
+const FLASH = {
+  login_failed: ['err', 'اسم المستخدم أو كلمة السر غلط.'],
+  logged_out: ['ok', 'تم تسجيل الخروج.'],
+  request_created: ['ok', 'تم إرسال الطلب. مستني مراجعة الأدمن.'],
+  request_started: ['ok', 'الطلب بقى «جاري التنفيذ».'],
+  request_delivered: ['ok', 'تم التسليم وخصم الكريديت من رصيد المدرس.'],
+  request_rejected: ['ok', 'تم رفض الطلب. مفيش أي خصم.'],
+  credit_added: ['ok', 'تم شحن رصيد المدرس.'],
+  teacher_created: ['ok', 'تم إنشاء حساب المدرس.'],
+  teacher_blocked: ['ok', 'تم إيقاف استقبال الطلبات من المدرس.'],
+  teacher_unblocked: ['ok', 'تم تشغيل استقبال الطلبات من المدرس.'],
+  global_off: ['ok', 'تم إيقاف استقبال الطلبات من الكل.'],
+  global_on: ['ok', 'تم تشغيل استقبال الطلبات من الكل.'],
+  settings_saved: ['ok', 'تم حفظ الإعدادات.'],
+  insufficient_credits: ['err', 'رصيدك مش كافي للطلب ده. لازم شحن كريديت من الأدمن.'],
+  account_blocked: ['err', 'استقبال الطلبات موقوف لحسابك مؤقتًا. كلّم الأدمن.'],
+  requests_closed: ['err', 'استقبال الطلبات متوقف حاليًا من إدارة المنصة.'],
+  delivery_no_credits: ['err', 'رصيد المدرس مش كافي لتسليم الطلب ده. لازم شحن الأول.'],
+  invalid_input: ['err', 'راجع البيانات المدخلة وحاول تاني.'],
+  not_found: ['err', 'الطلب مش موجود.'],
+  password_changed: ['ok', 'تم تغيير كلمة السر.'],
+  weak_password: ['err', 'كلمة السر لازم تكون 8 حروف على الأقل.'],
+  username_taken: ['err', 'اسم الدخول ده مستخدم بالفعل.'],
+  password_wrong: ['err', 'كلمة السر الحالية غلط.'],
+  password_mismatch: ['err', 'كلمة السر الجديدة وتأكيدها مش متطابقين.'],
+  teacher_password_set: ['ok', 'تم تعيين كلمة سر جديدة للمدرس.'],
+  progress_saved: ['ok', 'تم تحديث تقدّم الشغل على الطلب.'],
+  question_added: ['ok', 'تمت إضافة السؤال.'],
+  question_deleted: ['ok', 'تم حذف السؤال.'],
+  stop_requested: ['ok', 'تم إرسال طلب الاكتفاء للأدمن.'],
+  stop_rejected: ['ok', 'تم رفض الاكتفاء — الطلب رجع يكمل عادي.'],
+  request_completed: ['ok', 'تم إغلاق الطلب كمكتمل.'],
+  subject_added: ['ok', 'تمت إضافة المادة.'],
+  type_added: ['ok', 'تمت إضافة نوع السؤال.'],
+  type_saved: ['ok', 'تم حفظ نوع السؤال.'],
+  type_deleted: ['ok', 'تم حذف نوع السؤال.'],
+  type_toggled: ['ok', 'تم تغيير حالة نوع السؤال.'],
+  no_subjects: ['err', 'لازم تضيف مادة الأول من الإعدادات.'],
+  login_throttled: ['err', 'محاولات دخول كتير. استنى ربع ساعة وحاول تاني.'],
+  brand_saved: ['ok', 'تم حفظ هويتك البصرية.'],
+  logo_removed: ['ok', 'تم حذف اللوغو.'],
+  branding_locked: ['err', 'تعديل الهوية مقفول لحسابك — كلّم الأدمن.'],
+  template_added: ['ok', 'تمت إضافة القالب.'],
+  template_saved: ['ok', 'تم حفظ القالب.'],
+  template_deleted: ['ok', 'تم حذف القالب.'],
+  reference_added: ['ok', 'تم رفع صورة التصميم المرجعي.'],
+  reference_removed: ['ok', 'تم حذف صورة التصميم المرجعي.'],
+};
+
+function flashBlock(code) {
+  if (!code || !FLASH[code]) return '';
+  const [kind, text] = FLASH[code];
+  return `<div class="flash flash-${kind}" role="status">${esc(text)}</div>`;
+}
+
+function statusBadge(status) {
+  const meta = STATUS[status] || { label: status, cls: 'pending' };
+  return `<span class="badge badge-${meta.cls}"><i></i>${esc(meta.label)}</span>`;
+}
+
+function stopBadge(req) {
+  if (!req.stop_requested_at) return '';
+  return '<span class="badge badge-stop"><i></i>طلب اكتفاء</span>';
+}
+
+function itemsSummary(items, key = 'requested') {
+  const parts = (items || [])
+    .filter((item) => Number(item[key]) > 0)
+    .map((item) => `${num(item[key])} ${item.type_name}`);
+  return parts.join(' + ') || '—';
+}
+
+function sumBy(items, key) {
+  return (items || []).reduce((sum, item) => sum + (Number(item[key]) || 0), 0);
+}
+
+function progressPct(items) {
+  const total = sumBy(items, 'requested');
+  if (!total) return 0;
+  return Math.max(0, Math.min(100, Math.round((sumBy(items, 'generated') / total) * 100)));
+}
+
+/* ---------------------------------- layout -------------------------------- */
+
+function layout({ title, user, active = '', body, flash = '', csrf = '' }) {
+  const nav = user && user.role === 'admin'
+    ? [
+      { href: '/admin', label: 'الطلبات', key: 'requests' },
+      { href: '/admin/teachers', label: 'المدرسون', key: 'teachers' },
+      { href: '/admin/ledger', label: 'سجل الكريديت', key: 'ledger' },
+      { href: '/admin/settings', label: 'الإعدادات', key: 'settings' },
+      { href: '/admin/templates', label: 'القوالب', key: 'templates' },
+      { href: '/account', label: 'الحساب', key: 'account' },
+    ]
+    : user
+      ? [
+        { href: '/teacher', label: 'طلباتي', key: 'home' },
+        { href: '/teacher/new', label: 'طلب جديد', key: 'new' },
+        { href: '/teacher/brand', label: 'هويتي', key: 'brand' },
+        { href: '/account', label: 'الحساب', key: 'account' },
+      ]
+      : [];
+
+  const navHtml = nav.map((item) => `
+      <a class="nav-link ${active === item.key ? 'is-active' : ''}" href="${item.href}">${esc(item.label)}</a>`).join('');
+
+  const userChip = user ? `
+    <div class="user-chip">
+      <span class="avatar">${esc((user.name || '?').trim().charAt(0))}</span>
+      <span class="user-meta">
+        <strong>${esc(user.name)}</strong>
+        <small>${user.role === 'admin' ? 'أدمن' : 'مدرس'}</small>
+      </span>
+      <form method="post" action="/logout" class="logout-form">
+        <input type="hidden" name="_csrf" value="${esc(csrf)}">
+        <button class="btn btn-ghost btn-sm" type="submit">خروج</button>
+      </form>
+    </div>` : '';
+
+  return `<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d9488">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="${esc(BRAND)}">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
+  <title>${esc(title)} · ${esc(BRAND)}</title>
+  <link rel="stylesheet" href="/assets/app.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%230d9488'/><text x='50' y='70' font-size='58' text-anchor='middle' fill='white' font-family='Arial'>∑</text></svg>">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="${user ? (user.role === 'admin' ? '/admin' : '/teacher') : '/login'}">
+        <span class="brand-mark">∑</span>
+        <span class="brand-text">
+          <strong>${esc(BRAND)}</strong>
+          <small>مكتب الامتحانات</small>
+        </span>
+      </a>
+      <nav class="nav">${navHtml}</nav>
+      ${userChip}
+    </div>
+  </header>
+  <main class="page">
+    ${flashBlock(flash)}
+    ${body}
+  </main>
+  <footer class="foot">
+    <span>${esc(BRAND)} — مكتب الامتحانات</span>
+    <span>نظام داخلي لإدارة طلبات الامتحانات بالكريديت</span>
+  </footer>
+  <script src="/assets/app.js" defer></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('/sw.js').catch(function () { /* مش مشكلة لو فشل */ });
+      });
+    }
+  </script>
+</body>
+</html>`;
+}
+
+/* ---------------------------------- login --------------------------------- */
+
+function loginPage({ flash = '' } = {}) {
+  return `<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>تسجيل الدخول · ${esc(BRAND)}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body class="login-body">
+  <div class="login-wrap">
+    <section class="login-art">
+      <span class="brand-mark brand-mark-lg">∑</span>
+      <h1>${esc(BRAND)}</h1>
+      <p>مكتب امتحانات رقمي: المدرس يطلب، والأدمن يجهّز ويسلّم، والكريديت بيتحسب بعدد الأسئلة.</p>
+      <ul class="login-points">
+        <li>طلب امتحان بمواصفته في دقيقة</li>
+        <li>تسليم الملفات جوه النظام</li>
+        <li>رصيد كريديت واضح لكل مدرس</li>
+      </ul>
+      <span class="login-art-foot">Grade 11 · منهج مصري</span>
+    </section>
+    <section class="login-card">
+      <h2>تسجيل الدخول</h2>
+      <p class="muted">ادخل ببيانات حسابك للوصول للوحة التحكم.</p>
+      ${flashBlock(flash)}
+      <form method="post" action="/login" class="stack" autocomplete="on">
+        <label class="field">
+          <span>اسم المستخدم</span>
+          <input name="username" type="text" required autofocus autocomplete="username" placeholder="مثال: rabeeh">
+        </label>
+        <label class="field">
+          <span>كلمة السر</span>
+          <input name="password" type="password" required autocomplete="current-password" placeholder="••••••••">
+        </label>
+        <button class="btn btn-primary btn-block" type="submit">دخول</button>
+      </form>
+      <p class="login-hint">أول تشغيل؟ بيانات الأدمن الافتراضية موجودة في ملف README.</p>
+    </section>
+  </div>
+</body>
+</html>`;
+}
+
+/* --------------------------------- widgets -------------------------------- */
+
+function statCard({ label, value, hint, tone = 'teal' }) {
+  return `
+    <article class="stat stat-${tone}">
+      <strong class="stat-value">${esc(value)}</strong>
+      <span class="stat-label">${esc(label)}</span>
+      ${hint ? `<span class="stat-hint">${esc(hint)}</span>` : ''}
+    </article>`;
+}
+
+function fileChip(file, { canDownload }) {
+  const icon = file.mime.includes('pdf') ? 'PDF'
+    : file.mime.startsWith('image/') ? 'IMG'
+      : file.mime.includes('word') ? 'DOC' : 'FILE';
+  const inner = `
+    <span class="file-icon">${icon}</span>
+    <span class="file-meta">
+      <strong>${esc(file.original_name)}</strong>
+      <small>${fmtSize(file.size)} · ${fmtDate(file.created_at, { withTime: false })}</small>
+    </span>`;
+  return canDownload
+    ? `<a class="file-chip" href="/files/${file.id}">${inner}<span class="file-dl">تحميل</span></a>`
+    : `<div class="file-chip">${inner}</div>`;
+}
+
+function timeline(req) {
+  const steps = [
+    { label: 'تم الطلب', at: req.created_at },
+    { label: 'جاري التنفيذ', at: req.started_at },
+    { label: 'جاهز للتحميل', at: req.delivered_at },
+    { label: 'مكتمل', at: req.completed_at },
+  ];
+  const order = { pending: 0, in_progress: 1, delivered: 2, completed: 3, rejected: 1 };
+  const reached = order[req.status] ?? 0;
+  const items = steps.map((step, i) => {
+    const state = req.status === 'rejected' ? (i === 0 ? 'done' : 'idle') : i <= reached ? 'done' : 'idle';
+    return `<li class="step ${state}">
+      <span class="step-dot"></span>
+      <span class="step-label">${step.label}</span>
+      <span class="step-date">${step.at ? fmtDate(step.at) : '—'}</span>
+    </li>`;
+  }).join('');
+  const rejected = req.status === 'rejected'
+    ? `<li class="step rejected"><span class="step-dot"></span><span class="step-label">مرفوض</span><span class="step-date">${fmtDate(req.rejected_at)}</span></li>`
+    : '';
+  return `<ol class="timeline">${items}${rejected}</ol>`;
+}
+
+/* ------------------------------ admin: dashboard -------------------------- */
+
+function adminDashboard({ requests, itemsByRequest = {}, stats, teachers, user, csrf, flash, filter = 'all', accepting }) {
+  const tabs = [
+    ['all', 'الكل'], ['pending', 'جديد'], ['in_progress', 'جاري التنفيذ'],
+    ['delivered', 'جاهز للتحميل'], ['completed', 'مكتمل'], ['rejected', 'مرفوض'],
+  ];
+
+  const rows = requests.length ? requests.map((r) => {
+    const items = itemsByRequest[r.id] || [];
+    return `
+    <tr>
+      <td class="cell-id">#${r.id}</td>
+      <td>
+        <div class="cell-strong">${esc(r.teacher_name)}</div>
+        <div class="cell-sub">${esc(r.subject_name || '—')}</div>
+      </td>
+      <td>
+        <a class="cell-link" href="/admin/requests/${r.id}">${esc(r.title)}</a>
+        <div class="cell-sub">${esc(itemsSummary(items))} · ${num(r.duration_min)} دقيقة · ${num(r.total_marks)} درجة</div>
+      </td>
+      <td class="cell-cost"><strong>${num(r.credits_quoted)}</strong><span>كريديت</span></td>
+      <td>${statusBadge(r.status)}${stopBadge(r)}</td>
+      <td class="cell-date">${fmtDate(r.created_at)}</td>
+      <td class="cell-actions">
+        <a class="btn btn-ghost btn-sm" href="/admin/requests/${r.id}">فتح</a>
+      </td>
+    </tr>`;
+  }).join('') : `<tr><td colspan="7" class="empty">مفيش طلبات في القسم ده لحد دلوقتي.</td></tr>`;
+
+  const teacherRows = teachers.map((t) => `
+    <tr>
+      <td>
+        <div class="cell-strong">${esc(t.name)}</div>
+        <div class="cell-sub">${esc(t.subject_name || '—')}</div>
+      </td>
+      <td class="cell-id">${esc(t.username)}</td>
+      <td class="cell-cost"><strong>${num(t.credits)}</strong><span>كريديت</span></td>
+      <td>${num(t.active_requests)} طلب</td>
+      <td>${t.is_active ? '<span class="badge badge-delivered"><i></i>نشط</span>' : '<span class="badge badge-rejected"><i></i>موقوف</span>'}</td>
+      <td class="cell-actions">
+        <a class="btn btn-ghost btn-sm" href="/admin/teachers/${t.id}">تفاصيل</a>
+      </td>
+    </tr>`).join('');
+
+  const body = `
+    <section class="page-head">
+      <div>
+        <h1>لوحة التحكم</h1>
+        <p class="muted">كل الطلبات وحسابات المدرسين وأرصدة الكريديت في مكان واحد.</p>
+      </div>
+      <div class="head-actions">
+        <a class="btn btn-ghost" href="/admin/teachers">إدارة المدرسين</a>
+        <a class="btn btn-primary" href="/admin?status=pending">الطلبات الجديدة (${num(stats.pending)})</a>
+      </div>
+    </section>
+
+    <section class="stats-grid">
+      ${statCard({ label: 'طلبات جديدة', value: num(stats.pending), hint: 'مستنية بدء العمل', tone: 'amber' })}
+      ${statCard({ label: 'جاري التنفيذ', value: num(stats.in_progress), hint: 'شغال عليها دلوقتي', tone: 'blue' })}
+      ${statCard({ label: 'جاهزة للتحميل', value: num(stats.delivered), hint: 'اتسلّمت واتخصم كريديت', tone: 'teal' })}
+      ${statCard({ label: 'مكتملة', value: num(stats.completed), hint: 'المدرس استلم', tone: 'violet' })}
+      ${statCard({ label: 'مرفوضة', value: num(stats.rejected), hint: 'بدون خصم', tone: 'red' })}
+      ${statCard({ label: 'رصيد المدرسين', value: num(stats.creditPool), hint: 'إجمالي الكريديت المتاح', tone: 'teal' })}
+    </section>
+
+    <section class="card switch-card ${accepting ? '' : 'is-off'}">
+      <div class="switch-info">
+        <span class="pulse ${accepting ? 'on' : 'off'}"></span>
+        <div>
+          <strong>${accepting ? 'استقبال الطلبات شغّال' : 'استقبال الطلبات متوقف للكل'}</strong>
+          <p class="muted">${accepting
+            ? 'المدرسين بيقدروا يبعتوا طلبات جديدة طالما رصيدهم كافي.'
+            : 'محدش هيقدر يبعت طلب جديد لحد ما ترجّعه تاني.'}</p>
+        </div>
+      </div>
+      <form method="post" action="/admin/settings/kill-switch">
+        <input type="hidden" name="_csrf" value="${esc(csrf)}">
+        <input type="hidden" name="value" value="${accepting ? '0' : '1'}">
+        <button class="btn ${accepting ? 'btn-danger' : 'btn-primary'}" type="submit" data-confirm="${accepting ? 'إيقاف استقبال الطلبات من كل المدرسين؟' : ''}">
+          ${accepting ? 'إيقاف الكل' : 'تشغيل الاستقبال'}
+        </button>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>الطلبات</h2>
+        <div class="tabs">
+          ${tabs.map(([key, label]) => `
+            <a class="tab ${filter === key ? 'is-active' : ''}" href="/admin?status=${key}">${label}</a>`).join('')}
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead>
+            <tr><th>#</th><th>المدرس</th><th>الدرس / المواصفات</th><th>التكلفة</th><th>الحالة</th><th>التاريخ</th><th></th></tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>المدرسون والأرصدة</h2>
+        <a class="btn btn-ghost btn-sm" href="/admin/teachers">إضافة مدرس / شحن</a>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>المدرس</th><th>اسم الدخول</th><th>الرصيد</th><th>طلبات نشطة</th><th>الحالة</th><th></th></tr></thead>
+          <tbody>${teacherRows || '<tr><td colspan="6" class="empty">مفيش مدرسين بعد.</td></tr>'}</tbody>
+        </table>
+      </div>
+    </section>`;
+
+  return layout({ title: 'لوحة التحكم', user, csrf, active: 'requests', flash, body });
+}
+
+/* ------------------------------ admin: teachers --------------------------- */
+
+function adminTeachers({ teachers, subjects, user, csrf, flash }) {
+  const rows = teachers.map((t) => `
+    <tr>
+      <td>
+        <div class="cell-strong">${esc(t.name)}</div>
+        <div class="cell-sub">${esc(t.subject_name || '—')}${t.phone ? ' · ' + esc(t.phone) : ''}</div>
+      </td>
+      <td class="cell-id">${esc(t.username)}</td>
+      <td class="cell-cost"><strong>${num(t.credits)}</strong><span>كريديت</span></td>
+      <td>${num(t.active_requests)}</td>
+      <td>${t.is_active ? '<span class="badge badge-delivered"><i></i>نشط</span>' : '<span class="badge badge-rejected"><i></i>موقوف</span>'}</td>
+      <td class="cell-actions">
+        <a class="btn btn-ghost btn-sm" href="/admin/teachers/${t.id}">تفاصيل وشحن</a>
+      </td>
+    </tr>`).join('');
+
+  const subjectOptions = subjects.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
+
+  const body = `
+    <section class="page-head">
+      <div>
+        <h1>المدرسون والكريديت</h1>
+        <p class="muted">أضف حساب مدرس، اربطه بمادة، اشحن رصيده، ووقّف استقبال الطلبات منه وقت ما تحب.</p>
+      </div>
+      <div class="head-actions"><a class="btn btn-ghost" href="/admin/settings">إدارة المواد وأنواع الأسئلة</a></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>حسابات المدرسين</h2></div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>المدرس</th><th>اسم الدخول</th><th>الرصيد</th><th>طلبات نشطة</th><th>الحالة</th><th></th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="6" class="empty">مفيش مدرسين بعد.</td></tr>'}</tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>إضافة مدرس</h2></div>
+      <form method="post" action="/admin/teachers" class="stack">
+        <input type="hidden" name="_csrf" value="${esc(csrf)}">
+        <div class="grid-2">
+          <label class="field"><span>اسم المدرس</span>
+            <input name="name" required placeholder="مستر عبد الرحيم طه"></label>
+          <label class="field"><span>المادة</span>
+            <select name="subject_id" ${subjects.length ? '' : 'disabled'}>
+              ${subjectOptions || '<option value="">مفيش مواد — ضيفها من الإعدادات</option>'}
+            </select></label>
+        </div>
+        <div class="grid-2">
+          <label class="field"><span>اسم الدخول</span>
+            <input name="username" required placeholder="rabeeh" autocomplete="off"></label>
+          <label class="field"><span>كلمة السر</span>
+            <input name="password" type="text" required minlength="8" placeholder="8 حروف على الأقل" autocomplete="new-password"></label>
+        </div>
+        <div class="grid-2">
+          <label class="field"><span>رقم الموبايل (اختياري)</span>
+            <input name="phone" placeholder="01000000000"></label>
+          <label class="field"><span>رصيد ابتدائي بالكريديت</span>
+            <input name="credits" type="number" min="0" step="1" value="0"></label>
+        </div>
+        <button class="btn btn-primary" type="submit" ${subjects.length ? '' : 'disabled'}>إنشاء الحساب</button>
+        ${subjects.length ? '' : '<p class="hint">لازم تضيف مادة الأول من الإعدادات.</p>'}
+      </form>
+    </section>`;
+
+  return layout({ title: 'المدرسون', user, csrf, active: 'teachers', flash, body });
+}
+
+function adminTeacher({ teacher, requests, itemsByRequest = {}, ledger, user, csrf, flash }) {
+  const ledgerRows = ledger.map((l) => `
+    <tr>
+      <td class="${l.delta > 0 ? 'pos' : 'neg'}">${l.delta > 0 ? '+' : ''}${num(l.delta)}</td>
+      <td>${num(l.balance_after)}</td>
+      <td>${esc(l.reason)}${l.request_id ? ` <a class="cell-link" href="/admin/requests/${l.request_id}">#${l.request_id}</a>` : ''}</td>
+      <td class="cell-sub">${esc(l.note || '—')}</td>
+      <td class="cell-sub">${esc(l.admin_name || 'النظام')}</td>
+      <td class="cell-date">${fmtDate(l.created_at)}</td>
+    </tr>`).join('');
+
+  const requestRows = requests.map((r) => `
+    <tr>
+      <td class="cell-id">#${r.id}</td>
+      <td>
+        <a class="cell-link" href="/admin/requests/${r.id}">${esc(r.title)}</a>
+        <div class="cell-sub">${esc(itemsSummary(itemsByRequest[r.id] || []))}</div>
+      </td>
+      <td>${num(r.credits_quoted)} كريديت</td>
+      <td>${statusBadge(r.status)}${stopBadge(r)}</td>
+      <td class="cell-date">${fmtDate(r.created_at)}</td>
+    </tr>`).join('');
+
+  const body = `
+    <section class="page-head">
+      <div>
+        <a class="back" href="/admin/teachers">→ كل المدرسين</a>
+        <h1>${esc(teacher.name)}</h1>
+        <p class="muted">${esc(teacher.subject_name || '—')} · اسم الدخول: <strong>${esc(teacher.username)}</strong></p>
+      </div>
+      <form method="post" action="/admin/teachers/${teacher.id}/toggle">
+        <input type="hidden" name="_csrf" value="${esc(csrf)}">
+        <button class="btn ${teacher.is_active ? 'btn-danger' : 'btn-primary'}" type="submit"
+          data-confirm="${teacher.is_active ? 'إيقاف استقبال الطلبات من المدرس ده؟' : ''}">
+          ${teacher.is_active ? 'إيقاف استقبال الطلبات منه' : 'تشغيل استقبال الطلبات منه'}
+        </button>
+      </form>
+    </section>
+
+    <div class="two-col">
+      <section class="card credit-hero">
+        <span class="credit-label">الرصيد الحالي</span>
+        <div class="credit-number">${num(teacher.credits)}<span>كريديت</span></div>
+        <p class="credit-note">${teacher.is_active ? 'الحساب نشط' : 'الحساب موقوف — مش هيقدر يبعت طلبات'}</p>
+      </section>
+
+      <section class="card" id="credit">
+        <div class="card-head"><h2>شحن كريديت</h2></div>
+        <form method="post" action="/admin/teachers/${teacher.id}/credit" class="stack">
+          <input type="hidden" name="_csrf" value="${esc(csrf)}">
+          <div class="grid-2">
+            <label class="field"><span>عدد الكريديت</span>
+              <input name="amount" type="number" step="1" required placeholder="50"></label>
+            <label class="field"><span>ملاحظة (اختياري)</span>
+              <input name="note" placeholder="تحويل فودافون كاش"></label>
+          </div>
+          <p class="hint">اكتب رقم موجب للشحن، أو رقم سالب لخصم تصحيحي.</p>
+          <button class="btn btn-primary" type="submit">شحن الرصيد</button>
+        </form>
+      </section>
+    </div>
+
+    <section class="card">
+      <div class="card-head"><h2>إعادة تعيين كلمة السر</h2></div>
+      <form method="post" action="/admin/teachers/${teacher.id}/password" class="inline-form-row">
+        <input type="hidden" name="_csrf" value="${esc(csrf)}">
+        <input name="password" type="text" required minlength="8" placeholder="كلمة سر جديدة (8 حروف على الأقل)" autocomplete="new-password">
+        <button class="btn btn-ghost" type="submit">تعيين</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>طلبات المدرس</h2></div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>#</th><th>الدرس</th><th>التكلفة</th><th>الحالة</th><th>التاريخ</th></tr></thead>
+          <tbody>${requestRows || '<tr><td colspan="5" class="empty">مفيش طلبات لسه.</td></tr>'}</tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>سجل الكريديت</h2></div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>الحركة</th><th>الرصيد بعدها</th><th>السبب</th><th>ملاحظة</th><th>بواسطة</th><th>التاريخ</th></tr></thead>
+          <tbody>${ledgerRows || '<tr><td colspan="6" class="empty">مفيش حركات كريديت لسه.</td></tr>'}</tbody>
+        </table>
+      </div>
+    </section>`;
+
+  return layout({ title: teacher.name, user, csrf, active: 'teachers', flash, body });
+}
+
+/* ------------------------------- admin: ledger ---------------------------- */
+
+function adminLedger({ rows, totals, user, csrf, flash }) {
+  const tableRows = rows.map((l) => `
+    <tr>
+      <td>
+        <div class="cell-strong">${esc(l.teacher_name)}</div>
+        <div class="cell-sub">${esc(l.teacher_username)}</div>
+      </td>
+      <td class="${l.delta > 0 ? 'pos' : 'neg'}">${l.delta > 0 ? '+' : ''}${num(l.delta)}</td>
+      <td>${num(l.balance_after)}</td>
+      <td>${esc(l.reason)}${l.request_id ? ` <a class="cell-link" href="/admin/requests/${l.request_id}">#${l.request_id}</a>` : ''}</td>
+      <td class="cell-sub">${esc(l.note || '—')}</td>
+      <td class="cell-sub">${esc(l.admin_name || 'النظام')}</td>
+      <td class="cell-date">${fmtDate(l.created_at)}</td>
+    </tr>`).join('');
+
+  const body = `
+    <section class="page-head">
+      <div>
+        <h1>سجل الكريديت</h1>
+        <p class="muted">كل حركة كريديت: مين، امتى، كام، وليه.</p>
+      </div>
+    </section>
+
+    <section class="stats-grid stats-grid-3">
+      ${statCard({ label: 'إجمالي المشحون', value: '+' + num(totals.charged), tone: 'teal' })}
+      ${statCard({ label: 'إجمالي المستهلك', value: num(totals.consumed), tone: 'blue' })}
+      ${statCard({ label: 'الرصيد المتاح حاليًا', value: num(totals.pool), tone: 'violet' })}
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>الحركات</h2><span class="muted small">${num(rows.length)} حركة</span></div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>المدرس</th><th>الحركة</th><th>الرصيد بعدها</th><th>السبب</th><th>ملاحظة</th><th>بواسطة</th><th>التاريخ</th></tr></thead>
+          <tbody>${tableRows || '<tr><td colspan="7" class="empty">مفيش حركات كريديت لسه.</td></tr>'}</tbody>
+        </table>
+      </div>
+    </section>`;
+
+  return layout({ title: 'سجل الكريديت', user, csrf, active: 'ledger', flash, body });
+}
+
+/* ------------------------------ admin: settings --------------------------- */
+
+function adminSettings({ subjects, types, selectedSubject, minPrice, accepting, user, csrf, flash }) {
+  const subjectChips = subjects.map((s) => `
+    <a class="subject-chip ${selectedSubject && s.id === selectedSubject.id ? 'is-active' : ''}"
+       href="/admin/settings?subject=${s.id}">
+      ${esc(s.name)}<span>${num(s.types_count)} نوع</span>
+    </a>`).join('');
+
+  const typeRows = types.map((t) => `
+    <form class="type-row-form" method="post" action="/admin/question-types/${t.id}">
+      <input type="hidden" name="_csrf" value="${esc(csrf)}">
+      <input name="name" value="${esc(t.name)}" required maxlength="60">
+      <input name="price" type="number" min="0" max="1000" step="1" value="${num(t.price)}" class="type-price-input">
+      <select name="answer_kind">
+        ${Object.entries(ANSWER_KINDS).map(([value, label]) =>
+          `<option value="${value}" ${t.answer_kind === value ? 'selected' : ''}>${label}</option>`).join('')}
+      </select>
+      <span class="type-state">${t.is_active ? 'نشط' : 'موقوف'}</span>
+      <div class="type-actions">
+        <button class="btn btn-ghost btn-sm" type="submit">حفظ</button>
+        <button class="btn btn-ghost btn-sm" type="submit"
+          formaction="/admin/question-types/${t.id}/toggle">${t.is_active ? 'إيقاف' : 'تشغيل'}</button>
+        <button class="btn btn-ghost btn-sm" type="submit"
+          formaction="/admin/question-types/${t.id}/delete"
+          data-confirm="حذف نوع السؤال ده؟ الطلبات القديمة هتفضل محتفظة باسمه.">حذف</button>
+      </div>
+    </form>`).join('');
+
+  const body = `
+    <section class="page-head">
+      <div>
+        <h1>الإعدادات</h1>
+        <p class="muted">المواد وأنواع الأسئلة وأسعارها، والحد الأدنى لسعر الامتحان.</p>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>المواد</h2></div>
+      <div class="subject-chips">${subjectChips || '<span class="muted small">مفيش مواد بعد.</span>'}</div>
+      <form method="post" action="/admin/subjects" class="inline-form-row" style="margin-top:14px">
+        <input type="hidden" name="_csrf" value="${esc(csrf)}">
+        <input name="name" required maxlength="60" placeholder="اسم المادة — مثال: دراسات اجتماعية">
+        <button class="btn btn-primary" type="submit">إضافة مادة</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>أنواع الأسئلة ${selectedSubject ? '— ' + esc(selectedSubject.name) : ''}</h2>
+        <span class="muted small">كل نوع له سعره، والمدرس بيشوف أنواع مادته بس.</span>
+      </div>
+
+      ${selectedSubject ? `
+        <div class="type-list">${typeRows || '<p class="muted small">مفيش أنواع أسئلة للمادة دي — ضيف واحدة تحت.</p>'}</div>
+
+        <form method="post" action="/admin/question-types" class="type-row-form is-new" style="margin-top:14px">
+          <input type="hidden" name="_csrf" value="${esc(csrf)}">
+          <input type="hidden" name="subject_id" value="${selectedSubject.id}">
+          <input name="name" required maxlength="60" placeholder="نوع جديد — مثال: أكمل">
+          <input name="price" type="number" min="0" max="1000" step="1" value="1" class="type-price-input">
+          <select name="answer_kind">
+            ${Object.entries(ANSWER_KINDS).map(([value, label]) =>
+              `<option value="${value}">${label}</option>`).join('')}
+          </select>
+          <span class="type-state">جديد</span>
+          <div class="type-actions">
+            <button class="btn btn-primary btn-sm" type="submit">إضافة النوع</button>
+          </div>
+        </form>` : '<p class="muted small">اختار مادة من فوق عشان تدير أنواع أسئلتها.</p>'}
+    </section>
+
+    <div class="two-col">
+      <section class="card">
+        <div class="card-head"><h2>الحد الأدنى لسعر الامتحان</h2></div>
+        <form method="post" action="/admin/settings/min-price" class="stack">
+          <input type="hidden" name="_csrf" value="${esc(csrf)}">
+          <label class="field"><span>الحد الأدنى (كريديت)</span>
+            <input name="min_exam_price" type="number" min="0" max="1000" step="1" value="${num(minPrice)}"></label>
+          <p class="hint">بيتطبق على التسليم الكامل. التسليم الجزئي (اكتفاء) بيتحسب على الأسئلة المسلّمة بس.</p>
+          <button class="btn btn-primary" type="submit">حفظ</button>
+        </form>
+      </section>
+
+      <section class="card">
+        <div class="card-head"><h2>استقبال الطلبات</h2></div>
+        <p class="muted small">مفتاح عام بيوقف استقبال الطلبات من كل المدرسين في نفس الوقت. الإيقاف لكل مدرس لوحده موجود في صفحة المدرسين.</p>
+        <div class="switch-card switch-card-inline ${accepting ? '' : 'is-off'}">
+          <div class="switch-info">
+            <span class="pulse ${accepting ? 'on' : 'off'}"></span>
+            <div><strong>${accepting ? 'الاستقبال شغّال' : 'الاستقبال متوقف'}</strong></div>
+          </div>
+          <form method="post" action="/admin/settings/kill-switch">
+            <input type="hidden" name="_csrf" value="${esc(csrf)}">
+            <input type="hidden" name="value" value="${accepting ? '0' : '1'}">
+            <button class="btn ${accepting ? 'btn-danger' : 'btn-primary'}" type="submit">
+              ${accepting ? 'إيقاف الكل' : 'تشغيل الاستقبال'}
+            </button>
+          </form>
+        </div>
+      </section>
+    </div>`;
+
+  return layout({ title: 'الإعدادات', user, csrf, active: 'settings', flash, body });
+}
+
+/* ----------------------------- request detail ----------------------------- */
+
+function progressBlock(items) {
+  const total = sumBy(items, 'requested');
+  const done = sumBy(items, 'generated');
+  const pct = progressPct(items);
+  const rows = items.map((item) => `
+    <span class="progress-type"><b>${esc(item.type_name)}</b> ${num(item.generated)} / ${num(item.requested)}</span>`).join('');
+  return `
+    <div class="progress-head">
+      <strong>اتعمل ${num(done)} من ${num(total)} سؤال</strong>
+      <span class="progress-pct">${pct}%</span>
+    </div>
+    <div class="progress"><span class="progress-fill" style="width:${pct}%"></span></div>
+    <div class="progress-types">${rows}</div>`;
+}
+
+function questionItem(question, index, { isAdmin, csrf }) {
+  const options = Array.isArray(question.options) ? question.options : [];
+  const letters = ['أ', 'ب', 'ج', 'د', 'هـ', 'و'];
+  const optionsHtml = options.map((opt, i) => `
+      <span class="option ${Number(question.correct_index) === i ? 'is-correct' : ''}">
+        ${letters[i] || i + 1}) ${mathSafe(opt)}
+      </span>`).join('');
+
+  const answer = question.answer_kind === 'truefalse'
+    ? (question.model_answer === 'false' ? 'خطأ' : 'صح')
+    : question.answer_kind === 'text'
+      ? (question.model_answer || '—')
+      : '';
+
+  return `
+    <li class="question-item">
+      <div class="question-head">
+        <span class="q-num">${index + 1}</span>
+        <span class="q-type">${esc(question.type_name)}</span>
+        <span class="q-marks">${num(question.marks)} درجة</span>
+        ${isAdmin ? `
+          <form method="post" action="/admin/questions/${question.id}/delete" class="q-delete">
+            <input type="hidden" name="_csrf" value="${esc(csrf)}">
+            <button class="btn btn-ghost btn-xs" type="submit" data-confirm="حذف السؤال ده؟">حذف</button>
+          </form>` : ''}
+      </div>
+      <p class="q-text">${mathSafe(question.text)}</p>
+      ${options.length ? `<div class="q-options">${optionsHtml}</div>` : ''}
+      ${answer ? `<div class="q-answer"><span>الإجابة:</span> ${mathSafe(answer)}</div>` : ''}
+    </li>`;
+}
+
+function requestPage({ req, items = [], lessonFiles, resultFiles, referenceFiles = [], questions = [], isAdmin, teacher, user, csrf, flash, minPrice }) {
+  const active = ['pending', 'in_progress'].includes(req.status);
+  const fullCost = calcCost(items.map((i) => ({ count: i.requested, price: i.price })), minPrice);
+  const partialCost = calcCost(
+    items.map((i) => ({ count: i.generated, price: i.price })), minPrice, { partial: true }
+  );
+  const generatedTotal = sumBy(items, 'generated');
+  const hasQuestions = questions.length > 0;
+
+  const progressForm = isAdmin && active ? `
+    <form method="post" action="/admin/requests/${req.id}/progress" class="stack progress-form">
+      <input type="hidden" name="_csrf" value="${esc(csrf)}">
+      <div class="progress-inputs">
+        ${items.map((item) => `
+          <label class="field"><span>${esc(item.type_name)} خلص</span>
+            <input name="gen_${item.id}" type="number" min="0" max="${item.requested}" value="${item.generated}"></label>`).join('')}
+      </div>
+      <button class="btn btn-ghost" type="submit">تحديث التقدّم</button>
+    </form>` : '';
+
+  const stopCard = isAdmin && req.stop_requested_at && active ? `
+    <section class="card stop-card">
+      <div class="card-head"><h2>المدرس طلب الاكتفاء</h2></div>
+      <p class="muted small">
+        طلب يقف عند ${num(generatedTotal)} سؤال من ${num(sumBy(items, 'requested'))}، ويتحسب عليه
+        <strong>${num(partialCost)} كريديت</strong> بدل ${num(req.credits_quoted)}.
+        وافق بتسليم جزئي من فورم التسليم، أو ارفض وكمّل عادي.
+      </p>
+      <form method="post" action="/admin/requests/${req.id}/stop/reject">
+        <input type="hidden" name="_csrf" value="${esc(csrf)}">
+        <button class="btn btn-ghost btn-sm" type="submit">رفض الاكتفاء والمتابعة</button>
+      </form>
+    </section>` : '';
+
+  const deliverForm = isAdmin && active ? `
+    <section class="card">
+      <div class="card-head"><h2>التسليم</h2></div>
+      <form method="post" action="/admin/requests/${req.id}/deliver" enctype="multipart/form-data" class="stack">
+        <input type="hidden" name="_csrf" value="${esc(csrf)}">
+        <label class="field"><span>ملفات النتيجة (Word / PDF)</span>
+          <input type="file" name="results" multiple accept=".pdf,.doc,.docx">
+          <small class="hint">${hasQuestions
+            ? 'النظام هيولّد نسختين Word من الأسئلة المسجلة تلقائيًا (بالحل / بدون حل) ويضيفهم للتسليم.'
+            : 'مفيش أسئلة مسجلة على الطلب — ارفع ملفات التسليم بنفسك.'}</small>
+        </label>
+        <label class="field"><span>ملاحظة للمدرس (اختياري)</span>
+          <textarea name="note" rows="2" placeholder="نموذج الإجابة + نسخة الطالب"></textarea>
+        </label>
+
+        <div class="deliver-mode">
+          <label class="mode-option">
+            <input type="radio" name="mode" value="full" ${req.stop_requested_at ? '' : 'checked'}>
+            <span><strong>تسليم كامل</strong> — كل الأسئلة المطلوبة · خصم ${num(fullCost)} كريديت</span>
+          </label>
+          <label class="mode-option">
+            <input type="radio" name="mode" value="partial" ${req.stop_requested_at ? 'checked' : ''}>
+            <span><strong>تسليم جزئي (اكتفاء)</strong> — ${num(generatedTotal)} سؤال متولّد · خصم ${num(partialCost)} كريديت</span>
+          </label>
+        </div>
+
+        <p class="hint">رصيد ${esc(teacher.name)} الحالي: <strong>${num(teacher.credits)} كريديت</strong>.</p>
+        <button class="btn btn-primary" type="submit" data-confirm="تسليم الطلب وخصم الكريديت من رصيد المدرس؟">تسليم الطلب</button>
+      </form>
+    </section>` : '';
+
+  const adminActions = isAdmin ? `
+    <section class="card">
+      <div class="card-head"><h2>إجراءات</h2></div>
+      ${req.status === 'pending' ? `
+        <form method="post" action="/admin/requests/${req.id}/start" class="inline-form">
+          <input type="hidden" name="_csrf" value="${esc(csrf)}">
+          <button class="btn btn-primary" type="submit">بدء العمل على الطلب</button>
+        </form>` : ''}
+      ${active ? `
+        <form method="post" action="/admin/requests/${req.id}/reject" class="stack reject-form">
+          <input type="hidden" name="_csrf" value="${esc(csrf)}">
+          <label class="field"><span>سبب الرفض</span>
+            <input name="reason" required placeholder="مثال: المواصفات مش واضحة"></label>
+          <button class="btn btn-ghost" type="submit" data-confirm="رفض الطلب؟ مفيش كريديت هيتخصم.">رفض الطلب</button>
+        </form>` : '<p class="muted small">الطلب خلص — مفيش إجراءات متاحة.</p>'}
+      ${req.status === 'delivered' ? `
+        <form method="post" action="/admin/requests/${req.id}/complete" class="inline-form">
+          <input type="hidden" name="_csrf" value="${esc(csrf)}">
+          <button class="btn btn-ghost btn-sm" type="submit">تأكيد إن المدرس استلم</button>
+        </form>` : ''}
+    </section>` : '';
+
+  const teacherActions = !isAdmin ? `
+    <section class="card">
+      <div class="card-head"><h2>إجراءات</h2></div>
+      ${['delivered', 'completed'].includes(req.status) ? `
+        <div class="pdf-links">
+          <span class="muted small">نسخة PDF جاهزة للطباعة:</span>
+          <a class="btn btn-ghost btn-sm" href="/teacher/requests/${req.id}/print?with=0">PDF بدون حل</a>
+          <a class="btn btn-ghost btn-sm" href="/teacher/requests/${req.id}/print?with=1">PDF بالحل</a>
+        </div>` : ''}
+      ${req.status === 'delivered' ? `
+        <form method="post" action="/teacher/requests/${req.id}/complete" class="inline-form">
+          <input type="hidden" name="_csrf" value="${esc(csrf)}">
+          <button class="btn btn-primary" type="submit">استلمت الملفات — إكمال الطلب</button>
+        </form>` : ''}
+      ${active ? (req.stop_requested_at ? `
+        <div class="banner banner-info">
+          <strong>طلبت الاكتفاء بهذا القدر</strong>
+          <span>مستني موافقة الأدمن. لو وافق، هيتسلّم اللي اتولد ويتحسب عليه
+            <strong>${num(partialCost)} كريديت</strong>.</span>
+        </div>` : `
+        <p class="muted small">لو اللي اتولد كفاية، اطلب الاكتفاء — الكريديت هيتحسب على اللي اتسلم فعلًا بس.</p>
+        <form method="post" action="/teacher/requests/${req.id}/stop" class="inline-form">
+          <input type="hidden" name="_csrf" value="${esc(csrf)}">
+          <button class="btn btn-ghost" type="submit"
+            data-confirm="تطلب الاكتفاء عند ${num(generatedTotal)} سؤال؟ الأدمن هو اللي هيوافق.">اكتفاء بهذا القدر</button>
+        </form>`)
+        : ''}
+      ${!active && req.status !== 'delivered' ? '<p class="muted small">مفيش إجراءات متاحة.</p>' : ''}
+    </section>` : '';
+
+  const typeOptions = items.map((item) => `
+    <option value="${item.question_type_id}" data-kind="${esc(item.answer_kind)}" data-name="${esc(item.type_name)}">
+      ${esc(item.type_name)}
+    </option>`).join('');
+
+  const questionsCard = isAdmin ? `
+    <section class="card">
+      <div class="card-head">
+        <h2>أسئلة الامتحان (${num(questions.length)})</h2>
+        <div class="head-actions">
+          ${hasQuestions ? `
+            <a class="btn btn-ghost btn-sm" href="/admin/requests/${req.id}/export?with=1">Word بالحل</a>
+            <a class="btn btn-ghost btn-sm" href="/admin/requests/${req.id}/export?with=0">Word بدون حل</a>
+            <a class="btn btn-ghost btn-sm" href="/admin/requests/${req.id}/print?with=1">PDF بالحل</a>
+            <a class="btn btn-ghost btn-sm" href="/admin/requests/${req.id}/print?with=0">PDF بدون حل</a>` : ''}
+        </div>
+      </div>
+      <p class="muted small">الأسئلة اللي بتتسجل هنا هي اللي بتطلع في ملفات Word المسلّمة (نسختين: بالحل وبدون حل).</p>
+      <ul class="question-list">
+        ${questions.map((q, i) => questionItem(q, i, { isAdmin, csrf })).join('') || '<li class="empty">مفيش أسئلة مسجلة لسه.</li>'}
+      </ul>
+
+      <details class="question-add" ${hasQuestions ? '' : 'open'}>
+        <summary>+ إضافة سؤال</summary>
+        <form method="post" action="/admin/requests/${req.id}/questions" class="stack" data-question-form>
+          <input type="hidden" name="_csrf" value="${esc(csrf)}">
+          <div class="grid-2">
+            <label class="field"><span>نوع السؤال</span>
+              <select name="item_id" data-qtype>${typeOptions}</select></label>
+            <label class="field"><span>الدرجة</span>
+              <input name="marks" type="number" min="1" max="20" value="1"></label>
+          </div>
+          <label class="field"><span>نص السؤال</span>
+            <textarea name="text" rows="2" required maxlength="1000" placeholder="مثال: أوجد قيمة النهاية ..."></textarea></label>
+
+          <div class="q-fields" data-kind-block="options">
+            <div class="grid-2">
+              <label class="field"><span>اختيار أ</span><input name="opt1" maxlength="200"></label>
+              <label class="field"><span>اختيار ب</span><input name="opt2" maxlength="200"></label>
+              <label class="field"><span>اختيار ج</span><input name="opt3" maxlength="200"></label>
+              <label class="field"><span>اختيار د</span><input name="opt4" maxlength="200"></label>
+            </div>
+            <label class="field"><span>الإجابة الصحيحة</span>
+              <select name="correct_index">
+                <option value="0">أ</option><option value="1">ب</option>
+                <option value="2">ج</option><option value="3">د</option>
+              </select></label>
+          </div>
+
+          <label class="field q-fields" data-kind-block="truefalse"><span>الإجابة الصحيحة</span>
+            <select name="tf_answer"><option value="true">صح</option><option value="false">خطأ</option></select></label>
+
+          <label class="field q-fields" data-kind-block="text"><span>نموذج الإجابة (لنسخة الحل)</span>
+            <textarea name="model_answer" rows="2" maxlength="1000"></textarea></label>
+
+          <button class="btn btn-primary" type="submit">إضافة السؤال</button>
+        </form>
+      </details>
+    </section>` : '';
+
+  const body = `
+    <section class="page-head">
+      <div>
+        <a class="back" href="${isAdmin ? '/admin' : '/teacher'}">→ رجوع</a>
+        <h1>${esc(req.title)}</h1>
+        <p class="muted">طلب #${req.id} · ${esc(req.teacher_name)} · ${fmtDate(req.created_at)}</p>
+      </div>
+      <div class="head-actions">${statusBadge(req.status)}${stopBadge(req)}</div>
+    </section>
+
+    <div class="request-grid">
+      <div class="request-main">
+        <section class="card">
+          <div class="card-head"><h2>مواصفات الامتحان</h2></div>
+          <dl class="spec-grid">
+            ${items.map((item) => `
+              <div><dt>${esc(item.type_name)}</dt><dd>${num(item.requested)}</dd></div>`).join('')}
+            <div><dt>الزمن</dt><dd>${num(req.duration_min)} دقيقة</dd></div>
+            <div><dt>الدرجة الكلية</dt><dd>${num(req.total_marks)}</dd></div>
+            <div class="spec-cost"><dt>تكلفة الطلب</dt><dd>${num(req.credits_quoted)} كريديت</dd></div>
+          </dl>
+          ${req.notes ? `<div class="note-box"><strong>ملاحظات المدرس</strong><p>${esc(req.notes)}</p></div>` : ''}
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h2>التقدّم</h2><span class="muted small">${num(generatedTotal)} من ${num(sumBy(items, 'requested'))}</span></div>
+          ${progressBlock(items)}
+          ${progressForm}
+        </section>
+
+        ${questionsCard}
+
+        <section class="card reference-card">
+          <div class="card-head">
+            <h2>صورة التصميم المرجعي</h2>
+            <span class="muted small">${isAdmin ? 'طابق شكل التسليم على الصورة دي' : 'ارفع صورة لأي امتحان عاجبك ونعمل زيه'}</span>
+          </div>
+          ${referenceFiles.length ? `
+            <div class="reference-grid">
+              ${referenceFiles.map((f) => `
+                <a class="reference-item" href="/files/${f.id}?view=1" target="_blank" rel="noopener">
+                  ${String(f.mime || '').startsWith('image/')
+                    ? `<img src="/files/${f.id}?view=1" alt="${esc(f.original_name)}">`
+                    : `<span class="reference-file">${esc(f.original_name)}</span>`}
+                  <span class="reference-name">${esc(f.original_name)}</span>
+                </a>`).join('')}
+            </div>` : '<p class="muted small">مفيش صورة مرجعية على الطلب ده.</p>'}
+
+          ${isAdmin && referenceFiles.length ? `
+            <details class="reference-build">
+              <summary>+ بناء قالب جديد من المرجع ده</summary>
+              <form method="post" action="/admin/requests/${req.id}/template-from-reference" class="stack">
+                <input type="hidden" name="_csrf" value="${esc(csrf)}">
+                <div class="grid-2">
+                  <label class="field"><span>اسم القالب</span>
+                    <input name="name" required maxlength="60" placeholder="مثال: قالب مستر عبد الرحيم"></label>
+                  <label class="field"><span>أساس التخطيط</span>
+                    <select name="key">
+                      ${Object.keys(LAYOUTS).map((k) => `<option value="${k}">${esc(LAYOUTS[k])}</option>`).join('')}
+                    </select></label>
+                </div>
+                <input type="hidden" name="file_id" value="${referenceFiles[0].id}">
+                <label class="field"><span>وصف</span>
+                  <input name="description" maxlength="120" placeholder="قالب على روح التصميم المرجعي"></label>
+                <p class="hint">القالب هيبقى متاح لمادة الطلب (${esc(req.subject_name || '—')}) وتقدر تعدّله من صفحة القوالب.</p>
+                <button class="btn btn-primary btn-sm" type="submit">حفظ كقالب</button>
+              </form>
+            </details>` : ''}
+
+          ${!isAdmin && active ? `
+            <form method="post" action="/teacher/requests/${req.id}/reference" enctype="multipart/form-data" class="inline-form-row" style="margin-top:12px">
+              <input type="hidden" name="_csrf" value="${esc(csrf)}">
+              <input type="file" name="reference" accept=".png,.jpg,.jpeg,.webp,.pdf" required>
+              <button class="btn btn-ghost btn-sm" type="submit">رفع الصورة المرجعية</button>
+            </form>` : ''}
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h2>ملفات الدرس</h2><span class="muted small">${num(lessonFiles.length)} ملف</span></div>
+          <div class="file-list">
+            ${lessonFiles.map((f) => fileChip(f, { canDownload: true })).join('') || '<p class="muted small">مفيش ملفات مرفوعة.</p>'}
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h2>ملفات التسليم</h2><span class="muted small">${num(resultFiles.length)} ملف</span></div>
+          ${['delivered', 'completed'].includes(req.status) || isAdmin
+            ? `<div class="file-list">${resultFiles.map((f) => fileChip(f, { canDownload: true })).join('') || '<p class="muted small">لسه مفيش ملفات تسليم.</p>'}</div>`
+            : '<p class="muted small">ملفات التسليم بتظهر بعد ما الأدمن يسلّم الطلب.</p>'}
+          ${req.deliver_note ? `<div class="note-box"><strong>ملاحظة التسليم</strong><p>${esc(req.deliver_note)}</p></div>` : ''}
+          ${req.status === 'rejected' && req.reject_reason
+            ? `<div class="note-box reject"><strong>سبب الرفض</strong><p>${esc(req.reject_reason)}</p></div>` : ''}
+        </section>
+      </div>
+
+      <aside class="request-side">
+        <section class="card">
+          <div class="card-head"><h2>مسار الطلب</h2></div>
+          ${timeline(req)}
+          <div class="credit-mini">
+            <span>${['delivered', 'completed'].includes(req.status) ? 'المخصوم' : 'التكلفة'}</span>
+            <strong>${num(['delivered', 'completed'].includes(req.status) ? req.credits_charged : req.credits_quoted)} كريديت</strong>
+            <small>${['delivered', 'completed'].includes(req.status)
+              ? (req.partial ? 'تسليم جزئي — الخصم على الأسئلة المسلّمة' : 'اتخصمت عند التسليم')
+              : req.status === 'rejected'
+                ? 'الطلب مرفوض — مفيش خصم'
+                : 'هتتخصم عند التسليم بس'}</small>
+          </div>
+        </section>
+        ${isAdmin ? stopCard : ''}
+        ${isAdmin ? deliverForm : ''}
+        ${isAdmin ? adminActions : teacherActions}
+      </aside>
+    </div>`;
+
+  return layout({ title: `طلب #${req.id}`, user, csrf, active: isAdmin ? 'requests' : 'home', flash, body });
+}
+
+/* ------------------------------ teacher pages ----------------------------- */
+
+function teacherDashboard({ teacher, requests, itemsByRequest = {}, stats, user, csrf, flash, accepting, blocked }) {
+  const canRequest = accepting && teacher.is_active && teacher.credits > 0;
+
+  const banner = blocked
+    ? `<div class="banner banner-warn">
+        <strong>استقبال الطلبات موقوف لحسابك.</strong>
+        <span>تقدر تشوف طلباتك القديمة وتنزّل الملفات، لكن مش هتقدر تبعت طلب جديد لحد ما الأدمن يرجّعه.</span>
+      </div>`
+    : !accepting
+      ? `<div class="banner banner-warn">
+          <strong>المنصة متوقفة مؤقتًا عن استقبال الطلبات.</strong>
+          <span>جرّب تاني بعد شوية أو كلّم الإدارة.</span>
+        </div>`
+      : '';
+
+  const rows = requests.map((r) => {
+    const items = itemsByRequest[r.id] || [];
+    const pct = progressPct(items);
+    const showProgress = ['pending', 'in_progress'].includes(r.status);
+    return `
+    <tr>
+      <td class="cell-id">#${r.id}</td>
+      <td>
+        <a class="cell-link" href="/teacher/requests/${r.id}">${esc(r.title)}</a>
+        <div class="cell-sub">${esc(itemsSummary(items))} · ${num(r.duration_min)} دقيقة · ${num(r.total_marks)} درجة</div>
+        ${showProgress ? `
+          <div class="row-progress">
+            <span class="progress progress-sm"><span class="progress-fill" style="width:${pct}%"></span></span>
+            <span class="row-progress-text">${pct}% · ${num(sumBy(items, 'generated'))} من ${num(sumBy(items, 'requested'))}</span>
+          </div>` : ''}
+      </td>
+      <td>${num(r.credits_quoted)} كريديت</td>
+      <td>${statusBadge(r.status)}${stopBadge(r)}</td>
+      <td class="cell-date">${fmtDate(r.created_at)}</td>
+      <td class="cell-actions">
+        <a class="btn btn-ghost btn-sm" href="/teacher/requests/${r.id}">
+          ${['delivered', 'completed'].includes(r.status) ? 'تحميل الملفات' : 'تفاصيل'}
+        </a>
+      </td>
+    </tr>`;
+  }).join('');
+
+  const body = `
+    <section class="page-head">
+      <div>
+        <h1>أهلًا ${esc(teacher.name)}</h1>
+        <p class="muted">اطلب امتحانك، تابع حالته، ونزّل الملفات المسلّمة.</p>
+      </div>
+      ${canRequest
+        ? '<a class="btn btn-primary btn-lg" href="/teacher/new">+ طلب امتحان جديد</a>'
+        : `<button class="btn btn-primary btn-lg" type="button" disabled>+ طلب امتحان جديد</button>`}
+    </section>
+
+    ${banner}
+
+    <section class="credit-card">
+      <div class="credit-card-main">
+        <span class="credit-label">رصيدك من الكريديت</span>
+        <div class="credit-number">${num(teacher.credits)}<span>كريديت</span></div>
+        <p class="credit-note">${teacher.credits > 0
+          ? 'الخصم بيتم عند تسليم الطلب بس — مش عند الإرسال.'
+          : 'رصيدك صفر. كلّم الأدمن لشحن رصيدك قبل ما تبعت طلب جديد.'}</p>
+      </div>
+      <div class="credit-card-side">
+        <div class="mini-stat"><span>كل الطلبات</span><strong>${num(stats.total)}</strong></div>
+        <div class="mini-stat"><span>شغال عليها</span><strong>${num(stats.in_progress + stats.pending)}</strong></div>
+        <div class="mini-stat"><span>جاهز للتحميل</span><strong>${num(stats.delivered + stats.completed)}</strong></div>
+        <div class="mini-stat"><span>استهلكت</span><strong>${num(stats.spent || 0)}</strong></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>طلباتي</h2><span class="muted small">${num(requests.length)} طلب</span></div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>#</th><th>الدرس / المواصفات</th><th>التكلفة</th><th>الحالة</th><th>التاريخ</th><th></th></tr></thead>
+          <tbody>${rows || '<tr><td colspan="6" class="empty">لسه مبعتش أي طلب. ابدأ بطلب امتحان جديد.</td></tr>'}</tbody>
+        </table>
+      </div>
+    </section>`;
+
+  return layout({ title: 'طلباتي', user, csrf, active: 'home', flash, body });
+}
+
+function newRequestPage({ teacher, types, user, csrf, flash, minPrice, accepting, blocked }) {
+  const canSubmit = accepting && teacher.is_active && teacher.credits > 0;
+
+  const typeRow = (type) => `
+    <div class="type-row" data-type-row>
+      <label class="type-check">
+        <input type="checkbox" name="type_${type.id}" value="1" data-type-toggle>
+        <span>${esc(type.name)}</span>
+      </label>
+      <input class="type-count" name="count_${type.id}" type="number" min="0" max="200" step="1"
+             value="0" data-cost-input>
+      <span class="type-price" data-price="${type.price}">× ${num(type.price)} كريديت</span>
+    </div>`;
+
+  const body = `
+    <section class="page-head">
+      <div>
+        <a class="back" href="/teacher">→ رجوع</a>
+        <h1>طلب امتحان جديد</h1>
+        <p class="muted">ارفع ملف الدرس، اختار أنواع الأسئلة وأعدادها، وشوف التكلفة قبل الإرسال.</p>
+      </div>
+      <div class="head-actions"><span class="pill">رصيدك: <strong>${num(teacher.credits)}</strong> كريديت</span></div>
+    </section>
+
+    ${blocked || !accepting ? `<div class="banner banner-warn"><strong>${blocked ? 'حسابك موقوف' : 'الاستقبال متوقف'}</strong><span>مش هتقدر تبعت طلب جديد دلوقتي.</span></div>` : ''}
+
+    <div class="request-grid">
+      <form class="card request-main stack" method="post" action="/teacher/requests" enctype="multipart/form-data"
+        id="request-form"
+        data-min-price="${esc(minPrice)}"
+        data-balance="${esc(teacher.credits)}">
+        <input type="hidden" name="_csrf" value="${esc(csrf)}">
+
+        <div class="card-head"><h2>بيانات الطلب</h2></div>
+
+        <label class="field"><span>اسم الدرس / الامتحان</span>
+          <input name="title" required maxlength="120" placeholder="مثال: امتحان على النهايات والاتصال"></label>
+
+        <label class="field"><span>ملفات الدرس (PDF أو صور)</span>
+          <input type="file" name="lessons" multiple accept=".pdf,.png,.jpg,.jpeg,.webp" data-max-files="5">
+          <small class="hint">لحد 5 ملفات، كل ملف 10 م.ب كحد أقصى.</small>
+          <span class="file-picked" data-file-list></span>
+        </label>
+
+        <label class="field"><span>صورة تصميم مرجعي (اختياري)</span>
+          <input type="file" name="reference" accept=".png,.jpg,.jpeg,.webp,.pdf">
+          <small class="hint">لو عندك امتحان عاجبك شكله، ارفع صورته ونحاول نطلع بنفس الروح والألوان.</small>
+        </label>
+
+        <div class="field">
+          <span>أنواع الأسئلة والأعداد</span>
+          <div class="type-table">
+            ${types.map(typeRow).join('') || '<p class="muted small">مفيش أنواع أسئلة متاحة لمادتك — كلّم الأدمن.</p>'}
+          </div>
+          <small class="hint">شيل علامة النوع لو مش عايزه. الحد الأدنى لسعر الامتحان ${num(minPrice)} كريديت.</small>
+        </div>
+
+        <div class="grid-2">
+          <label class="field"><span>زمن الامتحان (دقيقة)</span>
+            <input name="duration_min" type="number" min="5" max="300" step="1" required value="60"></label>
+          <label class="field"><span>الدرجة الكلية</span>
+            <input name="total_marks" type="number" min="1" max="200" step="1" required value="40"></label>
+        </div>
+
+        <label class="field"><span>ملاحظات إضافية (اختياري)</span>
+          <textarea name="notes" rows="3" maxlength="1000" placeholder="مثال: الأسئلة تكون على مستوى الامتحان النهائي، ومحتاج نموذج إجابة. لو عايز حاجة مختلفة اكتبها هنا."></textarea></label>
+
+        <button class="btn btn-primary btn-lg" type="submit" id="submit-btn" ${canSubmit ? '' : 'disabled'}>
+          إرسال الطلب
+        </button>
+        <p class="hint" id="submit-hint">${canSubmit ? 'الطلب هيتبعت للأدمن، والكريديت هيتخصم وقت التسليم بس.' : 'مش هتقدر تبعت طلب دلوقتي.'}</p>
+      </form>
+
+      <aside class="request-side">
+        <section class="card cost-card" id="cost-card">
+          <div class="card-head"><h2>تكلفة الطلب</h2></div>
+          <div class="cost-lines" id="cost-lines">
+            ${types.map((type) => `
+              <div class="cost-line" data-cost-line="${type.id}">
+                <span>${esc(type.name)}</span><strong>0 كريديت</strong>
+              </div>`).join('')}
+            <div class="cost-line cost-total"><span>الإجمالي</span><strong id="cost-total">0 كريديت</strong></div>
+          </div>
+          <p class="cost-summary" id="cost-summary">اختار أنواع الأسئلة وأعدادها عشان تشوف التكلفة.</p>
+          <div class="cost-balance">
+            <span>رصيدك</span><strong>${num(teacher.credits)} كريديت</strong>
+            <span id="cost-remaining">هيتبقى ${num(teacher.credits)} كريديت</span>
+          </div>
+          <p class="hint" id="cost-warning"></p>
+          <div class="example-box">
+            السعر بيتحدد لكل نوع من إعدادات الأدمن. الحد الأدنى للامتحان ${num(minPrice)} كريديت،
+            والتسليم الجزئي بيتحسب على الأسئلة المسلّمة بس.
+          </div>
+        </section>
+      </aside>
+    </div>`;
+
+  return layout({ title: 'طلب جديد', user, csrf, active: 'new', flash, body });
+}
+
+/* --------------------------------- account -------------------------------- */
+
+function accountPage({ user, csrf, flash }) {
+  const body = `
+    <section class="page-head">
+      <div>
+        <h1>حسابي</h1>
+        <p class="muted">${esc(user.name)} · اسم الدخول: <strong>${esc(user.username)}</strong></p>
+      </div>
+      <div class="head-actions"><span class="pill">${user.role === 'admin' ? 'أدمن' : 'مدرس'}</span></div>
+    </section>
+
+    <div class="two-col">
+      <section class="card">
+        <div class="card-head"><h2>تغيير كلمة السر</h2></div>
+        <form method="post" action="/account/password" class="stack">
+          <input type="hidden" name="_csrf" value="${esc(csrf)}">
+          <label class="field"><span>كلمة السر الحالية</span>
+            <input name="current_password" type="password" required autocomplete="current-password"></label>
+          <div class="grid-2">
+            <label class="field"><span>كلمة السر الجديدة</span>
+              <input name="new_password" type="password" required minlength="8" autocomplete="new-password"></label>
+            <label class="field"><span>تأكيد كلمة السر</span>
+              <input name="confirm_password" type="password" required minlength="8" autocomplete="new-password"></label>
+          </div>
+          <p class="hint">8 حروف على الأقل.</p>
+          <button class="btn btn-primary" type="submit">حفظ كلمة السر</button>
+        </form>
+      </section>
+
+      <aside class="card">
+        <div class="card-head"><h2>تفاصيل الحساب</h2></div>
+        <dl class="spec-grid" style="grid-template-columns: 1fr 1fr">
+          <div><dt>الدور</dt><dd style="font-size:15px">${user.role === 'admin' ? 'أدمن' : 'مدرس'}</dd></div>
+          <div><dt>اسم الدخول</dt><dd style="font-size:15px">${esc(user.username)}</dd></div>
+        </dl>
+        <p class="hint" style="margin-top:12px">لو نسيت كلمة السر، الأدمن يقدر يعيّنلك واحدة جديدة من صفحة المدرسين.</p>
+      </aside>
+    </div>`;
+
+  return layout({ title: 'حسابي', user, csrf, active: 'account', flash, body });
+}
+
+/* ---------------------------------- error --------------------------------- */
+
+function errorPage({ code = 500, message = 'حصل خطأ غير متوقع.' }) {
+  return layout({
+    title: `خطأ ${code}`,
+    user: null,
+    body: `<section class="card error-card">
+      <h1>${code}</h1>
+      <p>${esc(message)}</p>
+      <a class="btn btn-primary" href="/">الصفحة الرئيسية</a>
+    </section>`,
+  });
+}
+
+module.exports = {
+  esc,
+  num,
+  fmtDate,
+  fmtSize,
+  STATUS,
+  ANSWER_KINDS,
+  layout,
+  loginPage,
+  adminDashboard,
+  adminTeachers,
+  adminTeacher,
+  adminLedger,
+  adminSettings,
+  requestPage,
+  teacherDashboard,
+  newRequestPage,
+  accountPage,
+  errorPage,
+  flashBlock,
+};
+
+/* ------------------------------ brand: teacher ---------------------------- */
+
+const LAYOUTS = {
+  classic: 'كلاسيك — هيدر بخط فاصل وترويسة موسّطة',
+  modern: 'عصري — شريط ملوّن على الجنب وعنوان على الشمال',
+  minimal: 'بسيط — مساحة بيضا وترويسة صغيرة هادية',
+};
+
+function examSheet({ brand, template = 'classic', sample = true }) {
+  const color = brand.brand_color || '#1a73a7';
+  const name = brand.name || 'اسم المدرس';
+  const tagline = brand.tagline || 'سلوجان المدرس';
+  const subject = brand.subject_name || 'المادة';
+
+  const questions = sample ? `
+    <div class="sheet-q">
+      <div class="q-line"><span class="q-mark">(٢)</span> اختر الإجابة الصحيحة: نهاية الدالة عند النقطة موجودة إذا …</div>
+      <div class="q-opts"><span>أ) كانت الدالة متصلة</span><span>ب) كانت الدالة معرفة</span>
+        <span>ج) تساوت النهايتان من اليمين واليسار</span><span>د) كانت الدالة خطية</span></div>
+    </div>
+    <div class="sheet-q">
+      <div class="q-line"><span class="q-mark">(٣)</span> اكتب فقرة قصيرة تشرح فيها خطوات إيجاد النهاية جبريًا.</div>
+    </div>` : '';
+
+  return `
+    <div class="sheet sheet-${template}" style="--brand:${esc(color)}">
+      <header class="sheet-head">
+        <div class="sheet-logo">${brand.logo_url
+          ? `<img src="${esc(brand.logo_url)}" alt="">`
+          : `<span>${esc((name || 'م').trim().charAt(0))}</span>`}</div>
+        <div class="sheet-id">
+          <strong>${esc(name)}</strong>
+          <span>${esc(tagline)}</span>
+        </div>
+        <div class="sheet-meta">
+          <span>${esc(subject)}</span>
+          <span>الزمن: ٦٠ دقيقة · الدرجة: ٤٠</span>
+        </div>
+      </header>
+      <div class="sheet-title">امتحان تجريبي — الوحدة الأولى</div>
+      <div class="sheet-body">
+        ${questions || '<p class="sheet-empty">هنا هتظهر الأسئلة اللي اتولدت في الطلب.</p>'}
+      </div>
+      <footer class="sheet-foot">
+        <span>${esc(name)} — ${esc(subject)}</span>
+        <span>صفحة ١ من ١</span>
+      </footer>
+    </div>`;
+}
+
+function brandPage({ teacher, templates, user, csrf, flash, canEdit, subjectName }) {
+  const selectedTemplate = teacher.template_key || (templates[0] && templates[0].key) || 'classic';
+
+  const templateCards = templates.map((t) => `
+    <label class="template-card ${t.key === selectedTemplate ? 'is-active' : ''}" data-template-card>
+      <input type="radio" name="template_key" value="${esc(t.key)}" ${t.key === selectedTemplate ? 'checked' : ''} ${canEdit ? '' : 'disabled'}>
+      <div class="template-thumb thumb-${esc(t.key)}" style="--brand:${esc(teacher.brand_color || '#1a73a7')}">
+        <span class="thumb-bar"></span>
+        <span class="thumb-line"></span>
+        <span class="thumb-line short"></span>
+        <span class="thumb-line"></span>
+      </div>
+      <div class="template-name">${esc(t.name)}</div>
+      <div class="template-desc">${esc(t.description || LAYOUTS[t.key] || '')}</div>
+    </label>`).join('');
+
+  const body = `
+    <section class="page-head">
+      <div>
+        <h1>هويتي البصرية</h1>
+        <p class="muted">اسمك وسلوجانك ولونك ولوغو — كل ده بيظهر في هيدر وفوتر كل ملف بتسلّمه.</p>
+      </div>
+      <div class="head-actions">
+        <a class="btn btn-ghost" href="/teacher">→ رجوع</a>
+      </div>
+    </section>
+
+    ${canEdit ? '' : `<div class="banner banner-warn"><strong>تعديل الهوية مقفول لحسابك.</strong>
+      <span>الأدمن قافل التعديل. كلّم الإدارة لو محتاج تغيّر الاسم أو اللون.</span></div>`}
+
+    <div class="request-grid brand-grid">
+      <form class="card stack" method="post" action="/teacher/brand" enctype="multipart/form-data" id="brand-form">
+        <input type="hidden" name="_csrf" value="${esc(csrf)}">
+        <div class="card-head"><h2>بيانات الهوية</h2></div>
+
+        <div class="grid-2">
+          <label class="field"><span>الاسم الظاهر في الملفات</span>
+            <input name="name" value="${esc(teacher.name)}" required maxlength="80" ${canEdit ? '' : 'disabled'} data-brand-name></label>
+          <label class="field"><span>المادة</span>
+            <input value="${esc(subjectName || '—')}" disabled></label>
+        </div>
+
+        <label class="field"><span>السلوجان (سطر تحت الاسم)</span>
+          <input name="tagline" value="${esc(teacher.tagline || '')}" maxlength="90"
+            placeholder="مثال: الرياضيات ببساطة · شرح وأسئلة على كل درس" ${canEdit ? '' : 'disabled'} data-brand-tagline></label>
+
+        <div class="grid-2">
+          <label class="field"><span>اللون الأساسي</span>
+            <div class="color-row">
+              <input name="brand_color" type="color" value="${esc(teacher.brand_color || '#1a73a7')}"
+                ${canEdit ? '' : 'disabled'} data-brand-color>
+              <span class="color-hint">بيستخدم في الهيدر والفوتر والعناوين</span>
+            </div></label>
+          <label class="field"><span>اللوغو (اختياري)</span>
+            <input type="file" name="logo" accept=".png,.jpg,.jpeg,.webp,.svg" ${canEdit ? '' : 'disabled'}>
+            <small class="hint">صورة مربعة أفضل حاجة، لحد 2 م.ب.${teacher.logo_path ? ' — عندك لوغو محفوظ.' : ''}</small></label>
+        </div>
+
+        <div class="field">
+          <span>قالب التصميم</span>
+          <div class="template-grid">${templateCards || '<p class="muted small">مفيش قوالب متاحة لمادتك.</p>'}</div>
+        </div>
+
+        <div class="field">
+          <span>صورة تصميم مرجعي لبروفايلك (اختياري)</span>
+          ${teacher.reference_url ? `
+            <div class="reference-grid">
+              <a class="reference-item" href="${esc(teacher.reference_url)}" target="_blank" rel="noopener">
+                <img src="${esc(teacher.reference_url)}" alt="التصميم المرجعي">
+                <span class="reference-name">التصميم المرجعي الحالي</span>
+              </a>
+            </div>` : '<small class="hint">ارفع صورة امتحان عاجبك تصميمه، وهنراعيها في التسليم.</small>'}
+          <div class="inline-form-row">
+            <input type="file" name="reference" accept=".png,.jpg,.jpeg,.webp,.pdf" ${canEdit ? '' : 'disabled'} form="brand-reference-form">
+            <button class="btn btn-ghost btn-sm" type="submit" form="brand-reference-form" ${canEdit ? '' : 'disabled'}>رفع المرجع</button>
+          </div>
+          ${teacher.reference_url && canEdit ? `
+            <button class="btn btn-ghost btn-sm" type="submit" formaction="/teacher/brand/reference/remove"
+              data-confirm="تحذف صورة التصميم المرجعي؟">حذف المرجع</button>` : ''}
+        </div>
+
+        <button class="btn btn-primary btn-lg" type="submit" ${canEdit ? '' : 'disabled'}>حفظ الهوية</button>
+        ${teacher.logo_path && canEdit ? `
+          <button class="btn btn-ghost btn-sm" type="submit" formaction="/teacher/brand/logo/remove"
+            data-confirm="تحذف اللوغو الحالي؟">حذف اللوغو</button>` : ''}
+      </form>
+
+      <form id="brand-reference-form" method="post" action="/teacher/brand/reference" enctype="multipart/form-data"></form>
+
+      <aside class="request-side">
+        <section class="card preview-card">
+          <div class="card-head">
+            <h2>معاينة حقيقية</h2>
+            <span class="muted small">نفس اللي هيطلع في الملف</span>
+          </div>
+          <div id="brand-preview">
+            ${examSheet({
+              brand: {
+                name: teacher.name, tagline: teacher.tagline, brand_color: teacher.brand_color,
+                subject_name: subjectName, logo_url: teacher.logo_url,
+              },
+              template: selectedTemplate,
+            })}
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <script>
+      (function () {
+        var form = document.getElementById('brand-form');
+        var preview = document.getElementById('brand-preview');
+        if (!form || !preview) return;
+        var nameInput = form.querySelector('[data-brand-name]');
+        var taglineInput = form.querySelector('[data-brand-tagline]');
+        var colorInput = form.querySelector('[data-brand-color]');
+
+        function update() {
+          var sheet = preview.querySelector('.sheet');
+          if (!sheet) return;
+          sheet.style.setProperty('--brand', colorInput ? colorInput.value : '#1a73a7');
+          var n = preview.querySelector('.sheet-id strong');
+          var t = preview.querySelector('.sheet-id span');
+          if (n && nameInput) n.textContent = nameInput.value || 'اسم المدرس';
+          if (t && taglineInput) t.textContent = taglineInput.value || 'سلوجان المدرس';
+          var f = preview.querySelector('.sheet-foot span');
+          if (f && nameInput) f.textContent = (nameInput.value || 'اسم المدرس') + ' — ' + (f.dataset.subject || f.textContent.split('—').pop().trim());
+        }
+
+        [nameInput, taglineInput, colorInput].forEach(function (el) {
+          if (el) el.addEventListener('input', update);
+        });
+
+        form.querySelectorAll('[data-template-card]').forEach(function (card) {
+          card.addEventListener('click', function () {
+            var input = card.querySelector('input');
+            if (!input || input.disabled) return;
+            form.querySelectorAll('[data-template-card]').forEach(function (c) { c.classList.remove('is-active'); });
+            card.classList.add('is-active');
+            var sheet = preview.querySelector('.sheet');
+            if (sheet) {
+              sheet.className = 'sheet sheet-' + input.value;
+            }
+          });
+        });
+
+        var logoInput = form.querySelector('input[name="logo"]');
+        if (logoInput) {
+          logoInput.addEventListener('change', function () {
+            var file = logoInput.files && logoInput.files[0];
+            if (!file) return;
+            var url = URL.createObjectURL(file);
+            var box = preview.querySelector('.sheet-logo');
+            if (box) box.innerHTML = '<img src="' + url + '" alt="">';
+          });
+        }
+      })();
+    </script>`;
+
+  return layout({ title: 'هويتي البصرية', user, csrf, active: 'brand', flash, body });
+}
+
+/* ------------------------------ admin: templates --------------------------- */
+
+function adminTemplates({ templates, subjects, selectedSubject, user, csrf, flash, allowSelf }) {
+  const rows = templates.map((t) => `
+    <form class="type-row-form" method="post" action="/admin/templates/${t.id}">
+      <input type="hidden" name="_csrf" value="${esc(csrf)}">
+      <input name="name" value="${esc(t.name)}" required maxlength="60">
+      <select name="subject_id">
+        <option value="">كل المواد</option>
+        ${subjects.map((s) => `<option value="${s.id}" ${t.subject_id === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
+      </select>
+      <input name="description" value="${esc(t.description || '')}" maxlength="120" placeholder="وصف قصير">
+      <span class="type-state">${esc(t.key)}</span>
+      <div class="type-actions">
+        <button class="btn btn-ghost btn-sm" type="submit">حفظ</button>
+        <button class="btn btn-ghost btn-sm" type="submit" formaction="/admin/templates/${t.id}/delete"
+          data-confirm="حذف القالب ده؟">حذف</button>
+      </div>
+    </form>`).join('');
+
+  const body = `
+    <section class="page-head">
+      <div>
+        <h1>قوالب التصميم</h1>
+        <p class="muted">القوالب اللي المدرس بيختار منها، والمتاح لكل مادة، وقفل تعديل الهوية.</p>
+      </div>
+      <div class="head-actions"><a class="btn btn-ghost" href="/admin/settings">→ الإعدادات</a></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>تعديل المدرس لهويته</h2></div>
+      <div class="switch-card switch-card-inline ${allowSelf ? '' : 'is-off'}">
+        <div class="switch-info">
+          <span class="pulse ${allowSelf ? 'on' : 'off'}"></span>
+          <div>
+            <strong>${allowSelf ? 'المدرسين يقدروا يعدّلوا هويتهم' : 'تعديل الهوية مقفول على كل المدرسين'}</strong>
+            <p class="muted small">لو قفلته، الاسم والسلوجان واللون والقالب بيبقوا من عندك بس. (الإعداد الافتراضي لكل مدرس، وتقدر تغيّره من صفحة المدرس.)</p>
+          </div>
+        </div>
+        <form method="post" action="/admin/templates/allow-self">
+          <input type="hidden" name="_csrf" value="${esc(csrf)}">
+          <input type="hidden" name="value" value="${allowSelf ? '0' : '1'}">
+          <button class="btn ${allowSelf ? 'btn-danger' : 'btn-primary'}" type="submit">
+            ${allowSelf ? 'قفل التعديل' : 'السماح بالتعديل'}
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>القوالب</h2><span class="muted small">${num(templates.length)} قالب</span></div>
+      <div class="template-grid template-grid-admin">
+        ${templates.map((t) => `
+          <div class="template-card is-active">
+            <div class="template-thumb thumb-${esc(t.key)}" style="--brand:#1a73a7">
+              <span class="thumb-bar"></span><span class="thumb-line"></span>
+              <span class="thumb-line short"></span><span class="thumb-line"></span>
+            </div>
+            <div class="template-name">${esc(t.name)}</div>
+            <div class="template-desc">${esc(t.subject_name || 'كل المواد')} · ${esc(t.key)}</div>
+            <div class="template-actions">
+              <a class="btn btn-ghost btn-xs" href="/admin/templates/${t.id}/preview">معاينة</a>
+              ${t.ref_file_id ? `<a class="btn btn-ghost btn-xs" href="/files/${t.ref_file_id}?view=1" target="_blank" rel="noopener">المرجع</a>` : ''}
+            </div>
+          </div>`).join('')}
+      </div>
+      <div class="type-list" style="margin-top:18px">${rows}</div>
+
+      <form method="post" action="/admin/templates" class="type-row-form is-new" style="margin-top:14px">
+        <input type="hidden" name="_csrf" value="${esc(csrf)}">
+        <input name="name" required maxlength="60" placeholder="اسم القالب — مثال: قالب المراجعة">
+        <select name="subject_id">
+          <option value="">كل المواد</option>
+          ${subjects.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}
+        </select>
+        <select name="key">
+          ${Object.keys(LAYOUTS).map((k) => `<option value="${k}">${esc(LAYOUTS[k])}</option>`).join('')}
+        </select>
+        <input name="description" value="" maxlength="120" placeholder="وصف قصير">
+        <span class="type-state">جديد</span>
+        <div class="type-actions"><button class="btn btn-primary btn-sm" type="submit">إضافة القالب</button></div>
+      </form>
+    </section>`;
+
+  return layout({ title: 'القوالب', user, csrf, active: 'templates', flash, body });
+}
+
+function templatePreviewPage({ template, brand, user, csrf, flash }) {
+  const body = `
+    <section class="page-head">
+      <div>
+        <a class="back" href="/admin/templates">→ رجوع للقوالب</a>
+        <h1>معاينة: ${esc(template.name)}</h1>
+        <p class="muted">دي نفس شكل الملف اللي بيتصدّر — الهيدر والفوتر واللون.</p>
+      </div>
+      <div class="head-actions">
+        <a class="btn btn-ghost" href="/admin/requests?status=delivered">طلبات جاهزة للتجربة</a>
+      </div>
+    </section>
+    <section class="card preview-card">
+      ${examSheet({ brand, template: template.key })}
+    </section>`;
+  return layout({ title: template.name, user, csrf, active: 'templates', flash, body });
+}
+
+Object.assign(module.exports, { brandPage, adminTemplates, templatePreviewPage, examSheet, LAYOUTS, mathSafe });
+
+/* ------------------------------ PDF من المتصفح ---------------------------- */
+
+/**
+ * صفحة الطباعة: نفس تصميم المعاينة بالظبط، لكن بكل الأسئلة وبتقسيم صفحات A4.
+ * زرار التحميل بيستخدم html2canvas + jsPDF (مستضافين محليًا) عشان العربي
+ * والألوان والخطوط تطلع زي الشاشة بالظبط.
+ */
+
+function pdfHeader({ brand, template }) {
+  const logo = brand.logo_url
+    ? `<img src="${esc(brand.logo_url)}" alt="">`
+    : `<span>${esc((brand.name || 'م').trim().charAt(0))}</span>`;
+  const meta = [brand.subject, brand.duration ? `الزمن: ${num(brand.duration)} دقيقة` : '',
+    brand.marks ? `الدرجة: ${num(brand.marks)}` : ''].filter(Boolean).join(' · ');
+
+  return `
+    <header class="pdf-head pdf-head-${template}">
+      <div class="pdf-logo">${logo}</div>
+      <div class="pdf-id">
+        <strong>${esc(brand.name || 'اسم المدرس')}</strong>
+        ${brand.tagline ? `<span>${esc(brand.tagline)}</span>` : ''}
+      </div>
+      <div class="pdf-meta">${esc(meta)}</div>
+    </header>`;
+}
+
+function questionBlock(question, counter, withAnswers) {
+  const letters = ['أ', 'ب', 'ج', 'د', 'هـ', 'و'];
+  const options = Array.isArray(question.options) ? question.options : [];
+  const optionsHtml = options.length ? `
+      <div class="pdf-opts">
+        ${options.map((opt, i) => `
+          <div class="pdf-opt ${withAnswers && Number(question.correct_index) === i ? 'is-correct' : ''}">
+            ${letters[i] || i + 1}) ${mathSafe(opt)}
+          </div>`).join('')}
+      </div>` : '';
+
+  let answer = '';
+  if (withAnswers) {
+    if (question.answer_kind === 'truefalse') {
+      answer = question.model_answer === 'false' ? 'خطأ' : 'صح';
+    } else if (question.answer_kind === 'text') {
+      answer = question.model_answer || '';
+    } else {
+      const idx = Number(question.correct_index);
+      if (Number.isFinite(idx) && options[idx]) answer = `${letters[idx] || idx + 1}) ${options[idx]}`;
+    }
+  }
+
+  return `
+      <div class="pdf-q">
+        <div class="pdf-q-line">
+          <span class="pdf-q-head">
+            <span class="pdf-q-num">${counter})</span>
+            <span class="pdf-q-marks">(${num(question.marks)} درجة)</span>
+          </span>
+          <span class="pdf-q-text">${mathSafe(question.text)}</span>
+        </div>
+        ${optionsHtml}
+        ${withAnswers && answer ? `<div class="pdf-answer"><b>الإجابة:</b> ${mathSafe(answer)}</div>` : ''}
+      </div>`;
+}
+
+/** ختام الورقة — بيتحط في آخر صفحة عشان المساحة الباقية تبقى ليها معنى. */
+function endBlock(withAnswers) {
+  return `
+    <div class="pdf-end">
+      <div class="pdf-end-rule"></div>
+      <p class="pdf-end-text">انتهت الأسئلة</p>
+      ${withAnswers ? '' : `
+      <div class="pdf-end-boxes">
+        <div class="pdf-end-box"><span>الدرجة النهائية</span><i></i></div>
+        <div class="pdf-end-box"><span>توقيع المصحح</span><i></i></div>
+      </div>`}
+    </div>`;
+}
+
+/** هيكل صفحة A4 فاضية — المتصفح هو اللي بيقسّم الأسئلة عليها بعدين. */
+function pageShell({ brand, template, title, withAnswers }) {
+  return `
+    <section class="pdf-page pdf-page-${template}" style="--brand:${esc(brand.color || '#1a73a7')}">
+      ${pdfHeader({ brand, template })}
+      <div class="pdf-title">
+        <strong>${esc(title)}</strong>
+        <span>${withAnswers ? 'نموذج الإجابة' : 'نسخة الطالب'}</span>
+      </div>
+      <div class="pdf-body"></div>
+      <footer class="pdf-foot">
+        <span>${esc(brand.name || '')}${brand.subject ? ' — ' + esc(brand.subject) : ''}</span>
+        <span class="pdf-foot-num">صفحة 1 من 1</span>
+      </footer>
+    </section>`;
+}
+
+function printPage({ req, brand, questions, withAnswers, template, isAdmin, user, csrf, flash }) {
+  // الأسئلة بتترندر كلها في مخزن مخفي، والمتصفح بيقسّمها على صفحات A4
+  // حسب طول كل سؤال فعليًا (مش عدد ثابت لكل صفحة).
+  const blocks = questions.map((q, i) => questionBlock(q, i + 1, withAnswers)).join('');
+  const shell = pageShell({ brand, template, title: req.title, withAnswers });
+
+  const fileName = `${req.title} - ${withAnswers ? 'بالحل' : 'بدون حل'}`;
+
+  const body = `
+    <section class="page-head print-head">
+      <div>
+        <a class="back" href="${isAdmin ? `/admin/requests/${req.id}` : `/teacher/requests/${req.id}`}">→ رجوع للطلب</a>
+        <h1>${esc(req.title)} — ${withAnswers ? 'بالحل' : 'بدون حل'}</h1>
+        <p class="muted">معاينة PDF بنفس شكل التسليم. التحميل بيتم من المتصفح (مفيش أي تحويل على السيرفر).</p>
+      </div>
+      <div class="head-actions">
+        <button class="btn btn-primary" type="button" data-pdf-download data-filename="${esc(fileName)}">تحميل PDF</button>
+        <button class="btn btn-ghost" type="button" data-pdf-print>طباعة</button>
+        <span class="pdf-status" data-pdf-status></span>
+      </div>
+    </section>
+
+    <div class="pdf-stack" id="pdf-stack"></div>
+    <div id="pdf-source" hidden>${blocks}</div>
+    <div id="pdf-end" hidden>${endBlock(withAnswers)}</div>
+    <div id="pdf-shell" hidden>${shell}</div>
+
+    <script src="/assets/vendor/html2canvas.min.js"></script>
+    <script src="/assets/vendor/modern-screenshot.js"></script>
+    <script src="/assets/vendor/jspdf.umd.min.js"></script>
+    <script>
+      (function () {
+        var stack = document.getElementById('pdf-stack');
+        var status = document.querySelector('[data-pdf-status]');
+        var downloadBtn = document.querySelector('[data-pdf-download]');
+        var printBtn = document.querySelector('[data-pdf-print]');
+        var source = document.getElementById('pdf-source');
+        var shellBox = document.getElementById('pdf-shell');
+
+        // توزيع الأسئلة على صفحات A4 بحسب الطول الحقيقي لكل سؤال بعد الرندر،
+        // والصفحة اللي فيها مساحة فاضية بتتوزع أسئلتها بمسافات متساوية.
+        function fitPages() {
+          var blocks = Array.prototype.slice.call(source.querySelectorAll('.pdf-q'));
+          var shell = shellBox.firstElementChild;
+          var holder = document.createElement('div');
+          holder.style.cssText = 'position:absolute;left:-10000px;top:0;width:210mm;';
+          document.body.appendChild(holder);
+
+          function makePage(first) {
+            var node = shell.cloneNode(true);
+            if (!first) {
+              var t = node.querySelector('.pdf-title');
+              if (t) t.parentNode.removeChild(t);
+            }
+            holder.appendChild(node);
+            return node;
+          }
+
+          var pages = [];
+          var page = makePage(true);
+          var body = page.querySelector('.pdf-body');
+
+          blocks.forEach(function (block) {
+            var node = block.cloneNode(true);
+            body.appendChild(node);
+            if (body.children.length > 1 && body.scrollHeight - body.clientHeight > 1) {
+              body.removeChild(node);
+              pages.push(page);
+              page = makePage(false);
+              body = page.querySelector('.pdf-body');
+              body.appendChild(node);
+            }
+          });
+          pages.push(page);
+
+          var endTpl = document.getElementById('pdf-end');
+          if (endTpl && pages.length) {
+            var endNode = endTpl.firstElementChild.cloneNode(true);
+            var lastBody = pages[pages.length - 1].querySelector('.pdf-body');
+            lastBody.appendChild(endNode);
+            if (lastBody.scrollHeight - lastBody.clientHeight > 1) {
+              lastBody.removeChild(endNode);
+              var extra = makePage(false);
+              extra.querySelector('.pdf-body').appendChild(endNode);
+              pages.push(extra);
+            }
+            endTpl.parentNode.removeChild(endTpl);
+          }
+
+          pages.forEach(function (p, i) {
+            var n = p.querySelector('.pdf-foot-num');
+            if (n) n.textContent = 'صفحة ' + (i + 1) + ' من ' + pages.length;
+            stack.appendChild(p);
+          });
+
+          holder.parentNode.removeChild(holder);
+          source.parentNode.removeChild(source);
+          shellBox.parentNode.removeChild(shellBox);
+        }
+
+        function whenReady() {
+          var jobs = [];
+          if (document.fonts && document.fonts.ready) jobs.push(document.fonts.ready.catch(function () {}));
+          Array.prototype.forEach.call(document.images, function (im) {
+            if (im.complete) return;
+            jobs.push(new Promise(function (res) { im.onload = res; im.onerror = res; }));
+          });
+          return Promise.all(jobs);
+        }
+
+        var layoutDone = null;
+        function ensureLayout() {
+          if (!layoutDone) layoutDone = whenReady().then(function () { fitPages(); });
+          return layoutDone;
+        }
+
+        // modern-screenshot بيرسم النص عن طريق SVG foreignObject — يعني المتصفح هو اللي
+        // بيعمل تشكيل العربي والـbidi، فالرموز الرياضية بتطلع زي الشاشة بالظبط.
+        async function renderPage(el) {
+          var lib = window.modernScreenshot;
+          if (lib && lib.domToCanvas) {
+            return lib.domToCanvas(el, { scale: 2, backgroundColor: '#ffffff', width: el.offsetWidth, height: el.offsetHeight });
+          }
+          return html2canvas(el, {
+            scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false,
+            windowWidth: el.scrollWidth, windowHeight: el.scrollHeight,
+          });
+        }
+
+        async function buildPdf() {
+          var pages = Array.prototype.slice.call(stack.querySelectorAll('.pdf-page'));
+          if (!pages.length) throw new Error('مفيش صفحات');
+          if (document.fonts && document.fonts.ready) await document.fonts.ready;
+
+          var jsPDF = window.jspdf.jsPDF;
+          var pdf = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+
+          for (var i = 0; i < pages.length; i += 1) {
+            if (status) status.textContent = 'جاري تجهيز صفحة ' + (i + 1) + ' من ' + pages.length + '…';
+            var canvas = await renderPage(pages[i]);
+            var img = canvas.toDataURL('image/jpeg', 0.94);
+            if (i > 0) pdf.addPage();
+            pdf.addImage(img, 'JPEG', 0, 0, 210, 297, undefined, 'FAST');
+          }
+          return pdf;
+        }
+
+        if (downloadBtn) {
+          downloadBtn.addEventListener('click', async function () {
+            downloadBtn.disabled = true;
+            try {
+              await ensureLayout();
+              var pdf = await buildPdf();
+              pdf.save((downloadBtn.dataset.filename || 'exam') + '.pdf');
+              if (status) status.textContent = 'تم تحميل الملف ✓';
+            } catch (err) {
+              if (status) status.textContent = 'حصل خطأ في التحميل — جرّب تاني.';
+              console.error(err);
+            } finally {
+              downloadBtn.disabled = false;
+            }
+          });
+        }
+
+        if (printBtn) {
+          printBtn.addEventListener('click', function () { window.print(); });
+        }
+
+        // للاختبارات وللتحميل التلقائي: بيرجّع الـ PDF كـ base64
+        window.__makeExamPdf = async function () {
+          await ensureLayout();
+          var pdf = await buildPdf();
+          return pdf.output('datauristring');
+        };
+
+        // الصفحات بتتبني أول ما الصفحة تحمّل، عشان المعاينة تبان صح.
+        ensureLayout();
+      })();
+    </script>`;
+
+  return layout({ title: `PDF — ${req.title}`, user, csrf, active: isAdmin ? 'requests' : 'home', flash, body });
+}
+
+Object.assign(module.exports, { printPage });

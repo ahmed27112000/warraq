@@ -1,0 +1,29 @@
+{
+  "name": "topmath-exam-desk",
+  "version": "1.0.0",
+  "private": true,
+  "description": "مكتب امتحانات ورّاق — نظام طلبات امتحانات بالكريديت (Express + Supabase)",
+  "main": "server.js",
+  "engines": {
+    "node": ">=20.6.0"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
+    "dev": "node --env-file-if-exists=.env --watch server.js",
+    "create-admin": "node --env-file-if-exists=.env scripts/create-admin.js",
+    "seed-demo": "node --env-file-if-exists=.env scripts/seed-demo.js",
+    "test": "node test/scenario.test.js",
+    "screenshots": "node test/screenshots.js"
+  },
+  "dependencies": {
+    "docx": "^9.16.2",
+    "express": "^5.3.0",
+    "multer": "^2.5.0",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "@electric-sql/pglite-socket": "^0.3.1",
+    "puppeteer-core": "^24.0.0"
+  }
+}

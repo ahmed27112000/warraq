@@ -1,0 +1,1330 @@
+'use strict';
+
+/**
+ * ورّاق — مكتب الامتحانات
+ * Express + Postgres (Supabase) + Supabase Storage.
+ * كل الإعدادات من متغيرات البيئة، ومفيش أي سر في الكود.
+ */
+
+const path = require('node:path');
+const crypto = require('node:crypto');
+const express = require('express');
+const multer = require('multer');
+
+const db = require('./src/db');
+const auth = require('./src/auth');
+const storage = require('./src/storage');
+const views = require('./src/views');
+const { buildExamDocx } = require('./src/export');
+
+const PORT = Number(process.env.PORT || 3000);
+const HOST = process.env.HOST || '0.0.0.0';
+const MAX_FILE_MB = Number(process.env.MAX_FILE_MB || 10);
+
+/* -------------------------------- uploads --------------------------------- */
+
+const EXT_BY_MIME = {
+  'application/pdf': '.pdf',
+  'image/png': '.png',
+  'image/jpeg': '.jpg',
+  'image/webp': '.webp',
+  'image/svg+xml': '.svg',
+  'application/msword': '.doc',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx',
+};
+
+const LESSON_MIMES = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/webp']);
+const RESULT_MIMES = new Set([
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+]);
+const LOGO_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+
+function makeUploader(allowedMimes, maxCount, maxMb) {
+  return multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: maxMb * 1024 * 1024, files: maxCount },
+    fileFilter: (req, file, cb) => {
+      if (!allowedMimes.has(file.mimetype)) {
+        const err = new Error('نوع الملف غير مسموح');
+        err.code = 'BAD_FILE_TYPE';
+        return cb(err);
+      }
+      cb(null, true);
+    },
+  });
+}
+
+const uploadLessons = makeUploader(LESSON_MIMES, 5, MAX_FILE_MB);
+const uploadResults = makeUploader(RESULT_MIMES, 5, Math.round(MAX_FILE_MB * 1.5));
+const uploadLogo = makeUploader(LOGO_MIMES, 1, 2);
+const REFERENCE_MIMES = new Set([...LESSON_MIMES]);
+const uploadReference = makeUploader(REFERENCE_MIMES, 1, MAX_FILE_MB);
+const uploadLessonBundle = makeUploader(REFERENCE_MIMES, 6, MAX_FILE_MB);
+
+/** أسماء الملفات العربية بتيجي من المتصفح بترميز latin1 — نرجّعها UTF-8. */
+function fixName(name) {
+  const raw = String(name || 'file');
+  try {
+    const fixed = Buffer.from(raw, 'latin1').toString('utf8');
+    return /[\u0600-\u06FF]/.test(fixed) ? fixed : raw;
+  } catch {
+    return raw;
+  }
+}
+
+async function uploadFiles(files, { prefix, kind, userId }) {
+  const out = [];
+  for (const file of files) {
+    const originalName = fixName(file.originalname);
+    const key = storage.makeKey(prefix, originalName || EXT_BY_MIME[file.mimetype] || 'file');
+    await storage.put(key, file.buffer, file.mimetype);
+    out.push({ kind, originalName, key, mime: file.mimetype, size: file.size, userId });
+  }
+  return out;
+}
+
+async function insertFileRows(client, requestId, files) {
+  for (const file of files) {
+    await client.query(
+      `insert into files (request_id, kind, original_name, storage_path, mime, size, uploaded_by)
+       values ($1, $2, $3, $4, $5, $6, $7)`,
+      [requestId, file.kind, file.originalName, file.key, file.mime, file.size, file.userId]
+    );
+  }
+}
+
+async function removeObjects(files) {
+  for (const file of files) {
+    await storage.remove(file.key).catch(() => {});
+  }
+}
+
+/* --------------------------------- app ----------------------------------- */
+
+const app = express();
+app.disable('x-powered-by');
+app.use(express.urlencoded({ extended: false, limit: '1mb' }));
+app.use('/assets', express.static(path.join(__dirname, 'public'), { maxAge: '1h' }));
+app.use(auth.attachSession);
+
+const adminOnly = auth.requireRole('admin');
+const teacherOnly = auth.requireRole('teacher');
+
+/* ------------------------------- helpers --------------------------------- */
+
+function flashFrom(req, fallback = '') {
+  return req.query.flash || fallback;
+}
+
+async function userRow(id) {
+  return db.one('select * from users where id = $1', [id]);
+}
+
+async function acceptingRequests() {
+  return (await db.getSetting('accepting_requests', '1')) === '1';
+}
+
+async function allowSelfBrandingGlobal() {
+  return (await db.getSetting('allow_self_branding', '1')) === '1';
+}
+
+async function subjectName(subjectId) {
+  if (!subjectId) return '';
+  const row = await db.one('select name from subjects where id = $1', [subjectId]);
+  return row ? row.name : '';
+}
+
+async function templatesFor(subjectId, { adminView = false } = {}) {
+  return db.q(
+    `select * from brand_templates
+      where (subject_id is null or subject_id = $1) ${adminView ? '' : 'and is_active = true'}
+      order by sort_order, id`,
+    [subjectId || null]
+  );
+}
+
+/** هوية المدرس جاهزة للتصدير والمعاينة: الاسم، السلوجان، اللون، اللوغو، القالب. */
+async function brandFor(teacherRow, { subjectNameOverride } = {}) {
+  const subject = subjectNameOverride ?? await subjectName(teacherRow.subject_id);
+  let logo = null;
+  if (teacherRow.logo_path) {
+    try {
+      const data = await storage.get(teacherRow.logo_path);
+      if (data && data.length) logo = { data, mime: teacherRow.logo_mime || 'image/png' };
+    } catch { /* اللوغو مش موجود — نكمل من غيره */ }
+  }
+  return {
+    name: teacherRow.name,
+    tagline: teacherRow.tagline || '',
+    color: teacherRow.brand_color || '#1a73a7',
+    subject,
+    template: teacherRow.template_key || 'classic',
+    logo,
+  };
+}
+
+function referenceUrlFor(teacherRow) {
+  return teacherRow.reference_path ? `/files/reference/${teacherRow.id}?v=${Date.now()}` : '';
+}
+
+function logoUrlFor(teacherRow) {
+  return teacherRow.logo_path ? `/files/logo/${teacherRow.id}?v=${Date.now()}` : '';
+}
+
+async function itemsByRequest(ids) {
+  if (!ids.length) return {};
+  const rows = await db.q(
+    'select * from request_items where request_id = any($1::bigint[]) order by id',
+    [ids]
+  );
+  const map = {};
+  rows.forEach((row) => {
+    (map[row.request_id] = map[row.request_id] || []).push(row);
+  });
+  return map;
+}
+
+/* --------------------------------- auth ---------------------------------- */
+
+app.get('/', (req, res) => {
+  if (!req.user) return res.redirect('/login');
+  res.redirect(req.user.role === 'admin' ? '/admin' : '/teacher');
+});
+
+app.get('/login', (req, res) => {
+  if (req.user) return res.redirect(req.user.role === 'admin' ? '/admin' : '/teacher');
+  res.send(views.loginPage({ flash: flashFrom(req) }));
+});
+
+app.post('/login', async (req, res) => {
+  const username = String(req.body.username || '').trim();
+  const password = String(req.body.password || '');
+  const key = `${req.ip}:${username.toLowerCase()}`;
+
+  if (auth.loginBlocked(key)) return res.redirect('/login?flash=login_throttled');
+
+  const row = username
+    ? await db.one('select * from users where lower(username) = lower($1)', [username])
+    : null;
+
+  if (!row || !auth.verifyPassword(password, row.password_hash)) {
+    auth.recordFailedLogin(key);
+    return res.redirect('/login?flash=login_failed');
+  }
+
+  auth.clearLoginAttempts(key);
+  const { token, expires } = await auth.createSession(row.id, req.ip);
+  res.setHeader('Set-Cookie', auth.sessionCookie(token, expires));
+  res.redirect(row.role === 'admin' ? '/admin' : '/teacher');
+});
+
+app.post('/logout', auth.requireCsrf, async (req, res) => {
+  await auth.destroySession(req);
+  res.setHeader('Set-Cookie', auth.clearCookie());
+  res.redirect('/login?flash=logged_out');
+});
+
+app.get('/account', auth.requireAuth, async (req, res) => {
+  const row = await userRow(req.user.id);
+  res.send(views.accountPage({ user: req.user, csrf: req.session.csrf, flash: flashFrom(req), row }));
+});
+
+app.post('/account/password', auth.requireAuth, auth.requireCsrf, async (req, res) => {
+  const current = String(req.body.current_password || '');
+  const next = String(req.body.new_password || '');
+  const confirm = String(req.body.confirm_password || '');
+  const row = await userRow(req.user.id);
+
+  if (!auth.verifyPassword(current, row.password_hash)) return res.redirect('/account?flash=password_wrong');
+  if (next.length < 8) return res.redirect('/account?flash=weak_password');
+  if (next !== confirm) return res.redirect('/account?flash=password_mismatch');
+
+  await db.q('update users set password_hash = $1 where id = $2', [auth.hashPassword(next), row.id]);
+  res.redirect('/account?flash=password_changed');
+});
+
+/* ------------------------------- admin: home ------------------------------ */
+
+const STATUS_FILTERS = new Set(['all', 'pending', 'in_progress', 'delivered', 'completed', 'rejected']);
+
+async function adminCounts() {
+  const rows = await db.q('select status, count(*)::int as n from requests group by status');
+  const counts = { pending: 0, in_progress: 0, delivered: 0, completed: 0, rejected: 0 };
+  rows.forEach((row) => { counts[row.status] = row.n; });
+  const pool = await db.one("select coalesce(sum(credits),0)::int as s from users where role = 'teacher'");
+  return { ...counts, creditPool: pool ? pool.s : 0 };
+}
+
+app.get('/admin', adminOnly, async (req, res) => {
+  const filter = STATUS_FILTERS.has(String(req.query.status)) ? String(req.query.status) : 'all';
+  const requests = await db.q(
+    `select r.*, u.name as teacher_name, s.name as subject_name
+       from requests r
+       join users u on u.id = r.teacher_id
+       left join subjects s on s.id = r.subject_id
+      ${filter === 'all' ? '' : 'where r.status = $1'}
+      order by r.created_at desc
+      limit 200`,
+    filter === 'all' ? [] : [filter]
+  );
+  const teachers = await db.q(
+    `select u.*, s.name as subject_name,
+            (select count(*)::int from requests r where r.teacher_id = u.id and r.status in ('pending','in_progress')) as active_requests
+       from users u left join subjects s on s.id = u.subject_id
+      where u.role = 'teacher'
+      order by u.created_at desc`
+  );
+
+  res.send(views.adminDashboard({
+    requests,
+    itemsByRequest: await itemsByRequest(requests.map((r) => r.id)),
+    stats: await adminCounts(),
+    teachers,
+    user: req.user,
+    csrf: req.session.csrf,
+    flash: flashFrom(req),
+    filter,
+    accepting: await acceptingRequests(),
+  }));
+});
+
+/* ---------------------------- admin: request ------------------------------ */
+
+async function loadRequestBundle(id) {
+  const request = await db.one(
+    `select r.*, u.name as teacher_name, s.name as subject_name
+       from requests r
+       join users u on u.id = r.teacher_id
+       left join subjects s on s.id = r.subject_id
+      where r.id = $1`,
+    [id]
+  );
+  if (!request) return null;
+  const [items, files, questions, teacher] = await Promise.all([
+    db.getRequestItems(id),
+    db.q('select * from files where request_id = $1 order by id', [id]),
+    db.q('select * from questions where request_id = $1 order by position, id', [id]),
+    userRow(request.teacher_id),
+  ]);
+  return {
+    request,
+    items,
+    questions,
+    teacher,
+    lessonFiles: files.filter((f) => f.kind === 'lesson'),
+    resultFiles: files.filter((f) => f.kind === 'result'),
+    referenceFiles: files.filter((f) => f.kind === 'reference'),
+  };
+}
+
+app.get('/admin/requests/:id', adminOnly, async (req, res) => {
+  const bundle = await loadRequestBundle(Number(req.params.id));
+  if (!bundle) return res.status(404).send(views.errorPage({ code: 404, message: 'الطلب مش موجود.' }));
+
+  res.send(views.requestPage({
+    req: bundle.request,
+    items: bundle.items,
+    lessonFiles: bundle.lessonFiles,
+    resultFiles: bundle.resultFiles,
+    referenceFiles: bundle.referenceFiles,
+    questions: bundle.questions,
+    teacher: bundle.teacher,
+    isAdmin: true,
+    user: req.user,
+    csrf: req.session.csrf,
+    flash: flashFrom(req),
+    minPrice: await db.getMinPrice(),
+  }));
+});
+
+app.post('/admin/requests/:id/start', adminOnly, auth.requireCsrf, async (req, res) => {
+  const id = Number(req.params.id);
+  const out = await db.q(
+    "update requests set status = 'in_progress', started_at = coalesce(started_at, now()) where id = $1 and status = 'pending' returning id",
+    [id]
+  );
+  res.redirect(`/admin/requests/${id}${out.length ? '?flash=request_started' : ''}`);
+});
+
+app.post('/admin/requests/:id/progress', adminOnly, auth.requireCsrf, async (req, res) => {
+  const id = Number(req.params.id);
+  const items = await db.getRequestItems(id);
+  if (!items.length) return res.redirect(`/admin/requests/${id}?flash=invalid_input`);
+
+  await db.tx(async (client) => {
+    for (const item of items) {
+      const raw = req.body[`gen_${item.id}`];
+      if (raw === undefined) continue;
+      const value = Math.max(0, Math.min(item.requested, Number(raw) || 0));
+      await client.query('update request_items set generated = $1 where id = $2', [value, item.id]);
+    }
+  });
+
+  res.redirect(`/admin/requests/${id}?flash=progress_saved`);
+});
+
+app.post('/admin/requests/:id/questions', adminOnly, auth.requireCsrf, async (req, res) => {
+  const id = Number(req.params.id);
+  const request = await db.one('select * from requests where id = $1', [id]);
+  if (!request) return res.status(404).send(views.errorPage({ code: 404, message: 'الطلب مش موجود.' }));
+
+  const itemId = Number(req.body.item_id);
+  const item = await db.one('select * from request_items where id = $1 and request_id = $2', [itemId, id]);
+  if (!item) return res.redirect(`/admin/requests/${id}?flash=invalid_input`);
+
+  const text = String(req.body.text || '').trim();
+  if (!text) return res.redirect(`/admin/requests/${id}?flash=invalid_input`);
+
+  const marks = Math.max(1, Math.min(20, Number(req.body.marks) || 1));
+  let options = [];
+  let correctIndex = null;
+  let modelAnswer = null;
+
+  if (item.answer_kind === 'options') {
+    options = ['opt1', 'opt2', 'opt3', 'opt4']
+      .map((key) => String(req.body[key] || '').trim())
+      .filter(Boolean);
+    correctIndex = Math.max(0, Math.min(options.length - 1, Number(req.body.correct_index) || 0));
+  } else if (item.answer_kind === 'truefalse') {
+    modelAnswer = req.body.tf_answer === 'false' ? 'false' : 'true';
+  } else {
+    modelAnswer = String(req.body.model_answer || '').trim() || null;
+  }
+
+  const next = await db.one('select coalesce(max(position), 0) + 1 as p from questions where request_id = $1', [id]);
+
+  await db.q(
+    `insert into questions (request_id, position, question_type_id, type_name, answer_kind, text, options, correct_index, model_answer, marks)
+     values ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10)`,
+    [id, next.p, item.question_type_id, item.type_name, item.answer_kind, text, JSON.stringify(options), correctIndex, modelAnswer, marks]
+  );
+
+  res.redirect(`/admin/requests/${id}?flash=question_added`);
+});
+
+app.post('/admin/questions/:id/delete', adminOnly, auth.requireCsrf, async (req, res) => {
+  const row = await db.one('delete from questions where id = $1 returning request_id', [Number(req.params.id)]);
+  if (!row) return res.status(404).send(views.errorPage({ code: 404, message: 'السؤال مش موجود.' }));
+  res.redirect(`/admin/requests/${row.request_id}?flash=question_deleted`);
+});
+
+app.get('/admin/requests/:id/export', adminOnly, async (req, res) => {
+  const bundle = await loadRequestBundle(Number(req.params.id));
+  if (!bundle) return res.status(404).send(views.errorPage({ code: 404, message: 'الطلب مش موجود.' }));
+  if (!bundle.questions.length) {
+    return res.status(400).send(views.errorPage({ code: 400, message: 'مفيش أسئلة مسجلة على الطلب ده.' }));
+  }
+
+  const withAnswers = req.query.with === '1';
+  const brand = await brandFor(bundle.teacher, { subjectNameOverride: bundle.request.subject_name });
+  const buffer = await buildExamDocx({
+    request: bundle.request,
+    brand,
+    questions: bundle.questions,
+    withAnswers,
+    template: brand.template,
+  });
+
+  res.attachment(`${bundle.request.title} - ${withAnswers ? 'بالحل' : 'بدون حل'}.docx`);
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+  res.send(buffer);
+});
+
+app.get('/admin/requests/:id/print', adminOnly, async (req, res) => {
+  const bundle = await loadRequestBundle(Number(req.params.id));
+  if (!bundle) return res.status(404).send(views.errorPage({ code: 404, message: 'الطلب مش موجود.' }));
+
+  const brand = await brandFor(bundle.teacher, { subjectNameOverride: bundle.request.subject_name });
+  res.send(views.printPage({
+    req: bundle.request,
+    brand: {
+      ...brand,
+      logo_url: logoUrlFor(bundle.teacher),
+      duration: bundle.request.duration_min,
+      marks: bundle.request.total_marks,
+    },
+    questions: bundle.questions,
+    withAnswers: req.query.with === '1',
+    template: brand.template,
+    isAdmin: true,
+    user: req.user,
+    csrf: req.session.csrf,
+    flash: flashFrom(req),
+  }));
+});
+
+app.get('/teacher/requests/:id/print', teacherOnly, async (req, res) => {
+  const bundle = await loadRequestBundle(Number(req.params.id));
+  if (!bundle || bundle.request.teacher_id !== req.user.id) {
+    return res.status(404).send(views.errorPage({ code: 404, message: 'الطلب مش موجود.' }));
+  }
+  if (!['delivered', 'completed'].includes(bundle.request.status)) {
+    return res.status(403).send(views.errorPage({ code: 403, message: 'الملفات بتفتح بعد التسليم بس.' }));
+  }
+
+  const brand = await brandFor(bundle.teacher, { subjectNameOverride: bundle.request.subject_name });
+  res.send(views.printPage({
+    req: bundle.request,
+    brand: {
+      ...brand,
+      logo_url: logoUrlFor(bundle.teacher),
+      duration: bundle.request.duration_min,
+      marks: bundle.request.total_marks,
+    },
+    questions: bundle.questions,
+    withAnswers: req.query.with === '1',
+    template: brand.template,
+    isAdmin: false,
+    user: req.user,
+    csrf: req.session.csrf,
+    flash: flashFrom(req),
+  }));
+});
+
+app.post('/admin/requests/:id/deliver', adminOnly,
+  uploadResults.array('results', 5),
+  auth.requireCsrf,
+  async (req, res) => {
+    const id = Number(req.params.id);
+    const bundle = await loadRequestBundle(id);
+    if (!bundle || !['pending', 'in_progress'].includes(bundle.request.status)) {
+      return res.redirect(`/admin/requests/${id}?flash=invalid_input`);
+    }
+
+    const { request, items, questions, teacher } = bundle;
+    const mode = req.body.mode === 'partial' ? 'partial' : 'full';
+    const counts = items.map((item) => ({
+      count: mode === 'partial' ? item.generated : item.requested,
+      price: item.price,
+    }));
+    const deliveredQuestions = counts.reduce((sum, c) => sum + c.count, 0);
+    const minPrice = await db.getMinPrice();
+    const cost = db.calcCost(counts, minPrice, { partial: mode === 'partial' });
+
+    if (deliveredQuestions === 0) return res.redirect(`/admin/requests/${id}?flash=invalid_input`);
+
+    const note = String(req.body.note || '').trim() || null;
+    let uploaded = [];
+
+    try {
+      uploaded = await uploadFiles(req.files || [], {
+        kind: 'result', prefix: `requests/${id}/results`, userId: req.user.id,
+      });
+
+      if (questions.length) {
+        const brand = await brandFor(teacher, { subjectNameOverride: request.subject_name });
+        for (const withAnswers of [false, true]) {
+          const buffer = await buildExamDocx({
+            request, brand, questions, withAnswers, template: brand.template,
+          });
+          const key = `requests/${id}/results/${crypto.randomBytes(16).toString('hex')}.docx`;
+          const mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+          await storage.put(key, buffer, mime);
+          uploaded.push({
+            kind: 'result',
+            originalName: `${request.title} - ${withAnswers ? 'بالحل' : 'بدون حل'}.docx`,
+            key, mime, size: buffer.length, userId: req.user.id,
+          });
+        }
+      }
+
+      if (!uploaded.length) throw Object.assign(new Error('no_files'), { code: 'no_files' });
+
+      await db.tx(async (client) => {
+        const updated = await client.query(
+          `update requests
+              set status = 'delivered', partial = $1, delivered_questions = $2, credits_charged = $3,
+                  deliver_note = $4, delivered_at = now(), started_at = coalesce(started_at, now())
+            where id = $5 and status in ('pending','in_progress')
+            returning id`,
+          [mode === 'partial', deliveredQuestions, cost, note, id]
+        );
+        if (updated.rowCount === 0) throw Object.assign(new Error('already_done'), { code: 'already_done' });
+
+        for (let i = 0; i < items.length; i += 1) {
+          await client.query('update request_items set delivered = $1 where id = $2', [counts[i].count, items[i].id]);
+        }
+
+        await insertFileRows(client, id, uploaded);
+        await db.applyCredit(client, {
+          teacherId: request.teacher_id,
+          delta: -cost,
+          reason: `تسليم طلب #${id}${mode === 'partial' ? ' (اكتفاء)' : ''}`,
+          adminId: req.user.id,
+          requestId: id,
+          note: request.title,
+        });
+      });
+    } catch (err) {
+      await removeObjects(uploaded);
+      const flash = err.code === 'insufficient_credits' ? 'delivery_no_credits' : 'invalid_input';
+      return res.redirect(`/admin/requests/${id}?flash=${flash}`);
+    }
+
+    res.redirect(`/admin/requests/${id}?flash=request_delivered`);
+  });
+
+app.post('/admin/requests/:id/reject', adminOnly, auth.requireCsrf, async (req, res) => {
+  const id = Number(req.params.id);
+  const reason = String(req.body.reason || '').trim() || 'مفيش سبب مكتوب';
+  const out = await db.q(
+    `update requests set status = 'rejected', reject_reason = $1, rejected_at = now()
+      where id = $2 and status in ('pending','in_progress') returning id`,
+    [reason, id]
+  );
+  res.redirect(`/admin/requests/${id}${out.length ? '?flash=request_rejected' : ''}`);
+});
+
+app.post('/admin/requests/:id/complete', adminOnly, auth.requireCsrf, async (req, res) => {
+  const id = Number(req.params.id);
+  const out = await db.q(
+    "update requests set status = 'completed', completed_at = now() where id = $1 and status = 'delivered' returning id",
+    [id]
+  );
+  res.redirect(`/admin/requests/${id}${out.length ? '?flash=request_completed' : ''}`);
+});
+
+app.post('/admin/requests/:id/stop/reject', adminOnly, auth.requireCsrf, async (req, res) => {
+  const id = Number(req.params.id);
+  const out = await db.q(
+    "update requests set stop_requested_at = null where id = $1 and status in ('pending','in_progress') returning id",
+    [id]
+  );
+  res.redirect(`/admin/requests/${id}${out.length ? '?flash=stop_rejected' : ''}`);
+});
+
+/* --------------------------- admin: teachers ------------------------------ */
+
+async function teacherList() {
+  return db.q(
+    `select u.*, s.name as subject_name,
+            (select count(*)::int from requests r where r.teacher_id = u.id and r.status in ('pending','in_progress')) as active_requests
+       from users u left join subjects s on s.id = u.subject_id
+      where u.role = 'teacher'
+      order by u.created_at desc`
+  );
+}
+
+app.get('/admin/teachers', adminOnly, async (req, res) => {
+  res.send(views.adminTeachers({
+    teachers: await teacherList(),
+    subjects: await db.q('select * from subjects order by name'),
+    user: req.user,
+    csrf: req.session.csrf,
+    flash: flashFrom(req),
+  }));
+});
+
+app.post('/admin/teachers', adminOnly, auth.requireCsrf, async (req, res) => {
+  const name = String(req.body.name || '').trim();
+  const username = String(req.body.username || '').trim();
+  const password = String(req.body.password || '');
+  const phone = String(req.body.phone || '').trim() || null;
+  const subjectId = Number(req.body.subject_id) || null;
+  const credits = Math.max(0, Number(req.body.credits) || 0);
+
+  if (!name || !username || password.length < 8) return res.redirect('/admin/teachers?flash=invalid_input');
+  if (!subjectId) return res.redirect('/admin/teachers?flash=no_subjects');
+
+  const exists = await db.one('select id from users where lower(username) = lower($1)', [username]);
+  if (exists) return res.redirect('/admin/teachers?flash=username_taken');
+
+  const template = await db.one('select key from brand_templates where subject_id = $1 or subject_id is null order by subject_id nulls last, sort_order limit 1', [subjectId]);
+
+  const created = await db.tx(async (client) => {
+    const out = await client.query(
+      `insert into users (role, name, username, password_hash, phone, subject_id, credits, template_key, brand_color)
+       values ('teacher', $1, $2, $3, $4, $5, 0, $6, '#1a73a7') returning id`,
+      [name, username, auth.hashPassword(password), phone, subjectId, template ? template.key : 'classic']
+    );
+    const teacherId = out.rows[0].id;
+    if (credits > 0) {
+      await db.applyCredit(client, {
+        teacherId, delta: credits, reason: 'رصيد ابتدائي', adminId: req.user.id, note: 'عند إنشاء الحساب',
+      });
+    }
+    return teacherId;
+  });
+
+  res.redirect(`/admin/teachers/${created}?flash=teacher_created`);
+});
+
+app.get('/admin/teachers/:id', adminOnly, async (req, res) => {
+  const id = Number(req.params.id);
+  const teacher = await db.one(
+    `select u.*, s.name as subject_name from users u left join subjects s on s.id = u.subject_id
+      where u.id = $1 and u.role = 'teacher'`, [id]
+  );
+  if (!teacher) return res.status(404).send(views.errorPage({ code: 404, message: 'المدرس مش موجود.' }));
+
+  const requests = await db.q('select * from requests where teacher_id = $1 order by created_at desc limit 50', [id]);
+  const ledger = await db.q(
+    `select l.*, a.name as admin_name from credit_ledger l
+       left join users a on a.id = l.admin_id
+      where l.teacher_id = $1 order by l.created_at desc, l.id desc limit 200`, [id]
+  );
+
+  res.send(views.adminTeacher({
+    teacher: { ...teacher, logo_url: logoUrlFor(teacher) },
+    requests,
+    itemsByRequest: await itemsByRequest(requests.map((r) => r.id)),
+    ledger,
+    user: req.user,
+    csrf: req.session.csrf,
+    flash: flashFrom(req),
+  }));
+});
+
+app.post('/admin/teachers/:id/credit', adminOnly, auth.requireCsrf, async (req, res) => {
+  const id = Number(req.params.id);
+  const amount = Number(req.body.amount);
+  const note = String(req.body.note || '').trim() || null;
+  if (!Number.isFinite(amount) || amount === 0) return res.redirect(`/admin/teachers/${id}?flash=invalid_input`);
+
+  try {
+    await db.tx((client) => db.applyCredit(client, {
+      teacherId: id,
+      delta: Math.trunc(amount),
+      reason: amount > 0 ? 'شحن كريديت' : 'خصم تصحيحي',
+      adminId: req.user.id,
+      note,
+    }));
+  } catch (err) {
+    const flash = err.code === 'insufficient_credits' ? 'invalid_input' : 'invalid_input';
+    return res.redirect(`/admin/teachers/${id}?flash=${flash}`);
+  }
+
+  res.redirect(`/admin/teachers/${id}?flash=credit_added#credit`);
+});
+
+app.post('/admin/teachers/:id/toggle', adminOnly, auth.requireCsrf, async (req, res) => {
+  const id = Number(req.params.id);
+  const row = await db.one('update users set is_active = not is_active where id = $1 and role = $2 returning is_active', [id, 'teacher']);
+  if (!row) return res.status(404).send(views.errorPage({ code: 404, message: 'المدرس مش موجود.' }));
+  res.redirect(`/admin/teachers/${id}?flash=${row.is_active ? 'teacher_unblocked' : 'teacher_blocked'}`);
+});
+
+app.post('/admin/teachers/:id/password', adminOnly, auth.requireCsrf, async (req, res) => {
+  const id = Number(req.params.id);
+  const password = String(req.body.password || '');
+  if (password.length < 8) return res.redirect(`/admin/teachers/${id}?flash=weak_password`);
+  await db.q("update users set password_hash = $1 where id = $2 and role = 'teacher'", [auth.hashPassword(password), id]);
+  res.redirect(`/admin/teachers/${id}?flash=teacher_password_set`);
+});
+
+app.post('/admin/teachers/:id/branding', adminOnly, auth.requireCsrf, async (req, res) => {
+  const id = Number(req.params.id);
+  const allow = req.body.value === '1';
+  await db.q("update users set allow_self_branding = $1 where id = $2 and role = 'teacher'", [allow, id]);
+  res.redirect(`/admin/teachers/${id}?flash=settings_saved`);
+});
+
+/* ---------------------------- admin: ledger ------------------------------- */
+
+app.get('/admin/ledger', adminOnly, async (req, res) => {
+  const rows = await db.q(
+    `select l.*, u.name as teacher_name, u.username as teacher_username, a.name as admin_name
+       from credit_ledger l
+       join users u on u.id = l.teacher_id
+       left join users a on a.id = l.admin_id
+      order by l.created_at desc, l.id desc
+      limit 300`
+  );
+  const sums = await db.one(
+    `select
+       coalesce(sum(case when delta > 0 then delta else 0 end), 0)::int as charged,
+       coalesce(sum(case when delta < 0 then -delta else 0 end), 0)::int as consumed,
+       (select coalesce(sum(credits), 0)::int from users where role = 'teacher') as pool
+     from credit_ledger`
+  );
+
+  res.send(views.adminLedger({
+    rows,
+    totals: { charged: sums.charged, consumed: sums.consumed, pool: sums.pool },
+    user: req.user,
+    csrf: req.session.csrf,
+    flash: flashFrom(req),
+  }));
+});
+
+/* --------------------------- admin: settings ------------------------------ */
+
+app.get('/admin/settings', adminOnly, async (req, res) => {
+  const subjects = await db.q(
+    `select s.*, (select count(*)::int from question_types t where t.subject_id = s.id and t.is_active) as types_count
+       from subjects s order by s.name`
+  );
+  const selectedId = Number(req.query.subject) || (subjects[0] && subjects[0].id) || null;
+  const selectedSubject = subjects.find((s) => s.id === selectedId) || null;
+
+  res.send(views.adminSettings({
+    subjects,
+    types: selectedSubject ? await db.getSubjectTypes(selectedSubject.id, { activeOnly: false }) : [],
+    selectedSubject,
+    minPrice: await db.getMinPrice(),
+    accepting: await acceptingRequests(),
+    user: req.user,
+    csrf: req.session.csrf,
+    flash: flashFrom(req),
+  }));
+});
+
+app.post('/admin/settings/kill-switch', adminOnly, auth.requireCsrf, async (req, res) => {
+  const on = req.body.value === '1';
+  await db.setSetting('accepting_requests', on ? '1' : '0');
+  res.redirect(`/admin/settings?flash=${on ? 'global_on' : 'global_off'}`);
+});
+
+app.post('/admin/settings/min-price', adminOnly, auth.requireCsrf, async (req, res) => {
+  const value = Math.max(0, Math.min(1000, Number(req.body.min_exam_price) || 0));
+  await db.setSetting('min_exam_price', String(value));
+  res.redirect('/admin/settings?flash=settings_saved');
+});
+
+app.post('/admin/subjects', adminOnly, auth.requireCsrf, async (req, res) => {
+  const name = String(req.body.name || '').trim();
+  if (!name) return res.redirect('/admin/settings?flash=invalid_input');
+  const existing = await db.one('select id from subjects where lower(name) = lower($1)', [name]);
+  if (existing) return res.redirect(`/admin/settings?subject=${existing.id}`);
+  const row = await db.one('insert into subjects (name) values ($1) returning id', [name]);
+  res.redirect(`/admin/settings?subject=${row.id}&flash=subject_added`);
+});
+
+app.post('/admin/question-types', adminOnly, auth.requireCsrf, async (req, res) => {
+  const subjectId = Number(req.body.subject_id);
+  const name = String(req.body.name || '').trim();
+  const price = Math.max(0, Math.min(1000, Number(req.body.price) || 0));
+  const kind = ['options', 'truefalse', 'text'].includes(req.body.answer_kind) ? req.body.answer_kind : 'text';
+  if (!subjectId || !name) return res.redirect('/admin/settings?flash=invalid_input');
+
+  const exists = await db.one(
+    'select id from question_types where subject_id = $1 and lower(name) = lower($2)', [subjectId, name]
+  );
+  if (exists) return res.redirect(`/admin/settings?subject=${subjectId}&flash=invalid_input`);
+
+  const next = await db.one('select coalesce(max(sort_order), 0) + 1 as s from question_types where subject_id = $1', [subjectId]);
+  await db.q(
+    'insert into question_types (subject_id, name, price, answer_kind, sort_order) values ($1, $2, $3, $4, $5)',
+    [subjectId, name, price, kind, next.s]
+  );
+  res.redirect(`/admin/settings?subject=${subjectId}&flash=type_added`);
+});
+
+app.post('/admin/question-types/:id', adminOnly, auth.requireCsrf, async (req, res) => {
+  const id = Number(req.params.id);
+  const current = await db.one('select * from question_types where id = $1', [id]);
+  if (!current) return res.status(404).send(views.errorPage({ code: 404, message: 'نوع السؤال مش موجود.' }));
+
+  const name = String(req.body.name || current.name).trim();
+  const price = Math.max(0, Math.min(1000, Number(req.body.price) || 0));
+  const kind = ['options', 'truefalse', 'text'].includes(req.body.answer_kind) ? req.body.answer_kind : current.answer_kind;
+
+  await db.q('update question_types set name = $1, price = $2, answer_kind = $3 where id = $4', [name, price, kind, id]);
+  res.redirect(`/admin/settings?subject=${current.subject_id}&flash=type_saved`);
+});
+
+app.post('/admin/question-types/:id/toggle', adminOnly, auth.requireCsrf, async (req, res) => {
+  const row = await db.one('update question_types set is_active = not is_active where id = $1 returning subject_id', [Number(req.params.id)]);
+  res.redirect(`/admin/settings?subject=${row ? row.subject_id : ''}&flash=type_toggled`);
+});
+
+app.post('/admin/question-types/:id/delete', adminOnly, auth.requireCsrf, async (req, res) => {
+  const row = await db.one('delete from question_types where id = $1 returning subject_id', [Number(req.params.id)]);
+  res.redirect(`/admin/settings?subject=${row ? row.subject_id : ''}&flash=type_deleted`);
+});
+
+/* --------------------------- admin: templates ----------------------------- */
+
+app.get('/admin/templates', adminOnly, async (req, res) => {
+  const templates = await db.q(
+    `select t.*, s.name as subject_name, f.id as ref_file_id
+       from brand_templates t
+       left join subjects s on s.id = t.subject_id
+       left join files f on f.id = t.reference_file_id
+      order by t.subject_id nulls first, t.sort_order, t.id`
+  );
+  res.send(views.adminTemplates({
+    templates,
+    subjects: await db.q('select * from subjects order by name'),
+    selectedSubject: null,
+    allowSelf: await allowSelfBrandingGlobal(),
+    user: req.user,
+    csrf: req.session.csrf,
+    flash: flashFrom(req),
+  }));
+});
+
+app.post('/admin/templates', adminOnly, auth.requireCsrf, async (req, res) => {
+  const name = String(req.body.name || '').trim();
+  const key = ['classic', 'modern', 'minimal'].includes(req.body.key) ? req.body.key : 'classic';
+  const subjectId = Number(req.body.subject_id) || null;
+  const description = String(req.body.description || '').trim() || null;
+  if (!name) return res.redirect('/admin/templates?flash=invalid_input');
+
+  const next = await db.one('select coalesce(max(sort_order), 0) + 1 as s from brand_templates');
+  await db.q(
+    'insert into brand_templates (key, name, description, subject_id, sort_order) values ($1, $2, $3, $4, $5)',
+    [key, name, description, subjectId, next.s]
+  );
+  res.redirect('/admin/templates?flash=template_added');
+});
+
+app.post('/admin/templates/:id', adminOnly, auth.requireCsrf, async (req, res) => {
+  const id = Number(req.params.id);
+  const name = String(req.body.name || '').trim();
+  const subjectId = Number(req.body.subject_id) || null;
+  const description = String(req.body.description || '').trim() || null;
+  if (!name) return res.redirect('/admin/templates?flash=invalid_input');
+  await db.q(
+    'update brand_templates set name = $1, subject_id = $2, description = $3 where id = $4',
+    [name, subjectId, description, id]
+  );
+  res.redirect('/admin/templates?flash=template_saved');
+});
+
+app.post('/admin/requests/:id/template-from-reference', adminOnly, auth.requireCsrf, async (req, res) => {
+  const id = Number(req.params.id);
+  const request = await db.one('select * from requests where id = $1', [id]);
+  if (!request) return res.status(404).send(views.errorPage({ code: 404, message: 'الطلب مش موجود.' }));
+
+  const fileId = Number(req.body.file_id) || null;
+  const name = String(req.body.name || '').trim() || `قالب من طلب #${id}`;
+  const key = ['classic', 'modern', 'minimal'].includes(req.body.key) ? req.body.key : 'classic';
+  const description = String(req.body.description || '').trim() || 'قالب مبني على تصميم مرجعي';
+
+  const file = fileId ? await db.one('select * from files where id = $1 and request_id = $2', [fileId, id]) : null;
+  const next = await db.one('select coalesce(max(sort_order), 0) + 1 as s from brand_templates');
+
+  await db.q(
+    `insert into brand_templates (key, name, description, subject_id, sort_order, reference_file_id)
+     values ($1, $2, $3, $4, $5, $6)`,
+    [key, name, description, request.subject_id, next.s, file ? file.id : null]
+  );
+
+  res.redirect(`/admin/requests/${id}?flash=template_added`);
+});
+
+app.post('/admin/templates/:id/delete', adminOnly, auth.requireCsrf, async (req, res) => {
+  await db.q('delete from brand_templates where id = $1', [Number(req.params.id)]);
+  res.redirect('/admin/templates?flash=template_deleted');
+});
+
+app.post('/admin/templates/allow-self', adminOnly, auth.requireCsrf, async (req, res) => {
+  const allow = req.body.value === '1';
+  await db.setSetting('allow_self_branding', allow ? '1' : '0');
+  await db.q("update users set allow_self_branding = $1 where role = 'teacher'", [allow]);
+  res.redirect(`/admin/templates?flash=${allow ? 'settings_saved' : 'branding_locked'}`);
+});
+
+app.get('/admin/templates/:id/preview', adminOnly, async (req, res) => {
+  const template = await db.one('select * from brand_templates where id = $1', [Number(req.params.id)]);
+  if (!template) return res.status(404).send(views.errorPage({ code: 404, message: 'القالب مش موجود.' }));
+
+  const sample = await db.one(
+    `select u.*, s.name as subject_name from users u left join subjects s on s.id = u.subject_id
+      where u.role = 'teacher' and ($1::bigint is null or u.subject_id = $1)
+      order by u.created_at limit 1`,
+    [template.subject_id]
+  );
+
+  const brand = sample
+    ? await brandFor(sample, { subjectNameOverride: sample.subject_name })
+    : { name: 'مستر عبد الرحيم طه', tagline: 'الرياضيات ببساطة', color: '#1a73a7', subject: 'الرياضيات', logo: null };
+  brand.logo_url = sample ? logoUrlFor(sample) : '';
+
+  res.send(views.templatePreviewPage({
+    template, brand, user: req.user, csrf: req.session.csrf, flash: flashFrom(req),
+  }));
+});
+
+/* ------------------------------ teacher side ------------------------------ */
+
+async function teacherRowOr404(req, res) {
+  const row = await userRow(req.user.id);
+  if (!row) {
+    res.status(404).send(views.errorPage({ code: 404, message: 'الحساب مش موجود.' }));
+    return null;
+  }
+  return row;
+}
+
+app.get('/teacher', teacherOnly, async (req, res) => {
+  const teacher = await teacherRowOr404(req, res);
+  if (!teacher) return;
+
+  const requests = await db.q('select * from requests where teacher_id = $1 order by created_at desc limit 100', [teacher.id]);
+  const counts = { total: requests.length, pending: 0, in_progress: 0, delivered: 0, completed: 0, rejected: 0 };
+  requests.forEach((r) => { counts[r.status] += 1; });
+
+  const spent = await db.one(
+    `select coalesce(sum(case when delta < 0 then -delta else 0 end), 0)::int as used,
+            coalesce(sum(case when delta > 0 then delta else 0 end), 0)::int as added
+       from credit_ledger where teacher_id = $1`,
+    [teacher.id]
+  );
+  counts.spent = spent ? spent.used : 0;
+  counts.added = spent ? spent.added : 0;
+
+  res.send(views.teacherDashboard({
+    teacher,
+    requests,
+    itemsByRequest: await itemsByRequest(requests.map((r) => r.id)),
+    stats: counts,
+    user: req.user,
+    csrf: req.session.csrf,
+    flash: flashFrom(req),
+    accepting: await acceptingRequests(),
+    blocked: !teacher.is_active,
+  }));
+});
+
+app.get('/teacher/new', teacherOnly, async (req, res) => {
+  const teacher = await teacherRowOr404(req, res);
+  if (!teacher) return;
+
+  res.send(views.newRequestPage({
+    teacher,
+    types: await db.getSubjectTypes(teacher.subject_id),
+    user: req.user,
+    csrf: req.session.csrf,
+    flash: flashFrom(req),
+    minPrice: await db.getMinPrice(),
+    accepting: await acceptingRequests(),
+    blocked: !teacher.is_active,
+  }));
+});
+
+app.post('/teacher/requests', teacherOnly,
+  uploadLessonBundle.fields([{ name: 'lessons', maxCount: 5 }, { name: 'reference', maxCount: 1 }]),
+  auth.requireCsrf,
+  async (req, res) => {
+    const teacher = await userRow(req.user.id);
+    // لسه مرفعناش أي حاجة للتخزين — بنرجّع المستخدم برسالة بس
+    const fail = (code) => res.redirect(`/teacher/new?flash=${code}`);
+
+    if (!teacher.is_active) return fail('account_blocked');
+    if (!(await acceptingRequests())) return fail('requests_closed');
+
+    const title = String(req.body.title || '').trim();
+    const duration = Number(req.body.duration_min);
+    const marks = Number(req.body.total_marks);
+    const notes = String(req.body.notes || '').trim() || null;
+    if (!title || !Number.isFinite(duration) || !Number.isFinite(marks)) return fail('invalid_input');
+
+    const types = await db.getSubjectTypes(teacher.subject_id);
+    if (!types.length) return fail('invalid_input');
+
+    const chosen = [];
+    types.forEach((type) => {
+      const count = Math.max(0, Math.min(200, Number(req.body[`count_${type.id}`]) || 0));
+      if (count > 0) {
+        chosen.push({ type, count });
+      }
+    });
+    if (!chosen.length) return fail('invalid_input');
+
+    const minPrice = await db.getMinPrice();
+    const cost = db.calcCost(chosen.map((c) => ({ count: c.count, price: c.type.price })), minPrice);
+    if (teacher.credits < cost) return fail('insufficient_credits');
+
+    const lessonFiles = (req.files && req.files.lessons) || [];
+    const referenceFiles = (req.files && req.files.reference) || [];
+
+    let uploaded = [];
+    try {
+      uploaded = await uploadFiles(lessonFiles, {
+        kind: 'lesson', prefix: `requests/new/lessons`, userId: teacher.id,
+      });
+      uploaded = uploaded.concat(await uploadFiles(referenceFiles, {
+        kind: 'reference', prefix: `requests/new/reference`, userId: teacher.id,
+      }));
+
+      const requestId = await db.tx(async (client) => {
+        const out = await client.query(
+          `insert into requests (teacher_id, subject_id, title, duration_min, total_marks, credits_quoted, notes)
+           values ($1, $2, $3, $4, $5, $6, $7) returning id`,
+          [teacher.id, teacher.subject_id, title, duration, marks, cost, notes]
+        );
+        const id = out.rows[0].id;
+
+        for (const { type, count } of chosen) {
+          await client.query(
+            `insert into request_items (request_id, question_type_id, type_name, answer_kind, price, requested)
+             values ($1, $2, $3, $4, $5, $6)`,
+            [id, type.id, type.name, type.answer_kind, type.price, count]
+          );
+        }
+
+        // نقل الملفات من المجلد المؤقت لمجلد الطلب
+        const moved = [];
+        for (const file of uploaded) {
+          const folder = file.kind === 'reference' ? 'reference' : 'lessons';
+          const key = file.key.replace(`requests/new/${folder}`, `requests/${id}/${folder}`);
+          await storage.put(key, await storage.get(file.key), file.mime);
+          await storage.remove(file.key).catch(() => {});
+          moved.push({ ...file, key });
+        }
+        uploaded = moved;
+        await insertFileRows(client, id, uploaded);
+        return id;
+      });
+
+      return res.redirect(`/teacher/requests/${requestId}?flash=request_created`);
+    } catch (err) {
+      await removeObjects(uploaded);
+      return res.redirect('/teacher/new?flash=invalid_input');
+    }
+  });
+
+app.post('/teacher/requests/:id/reference', teacherOnly, uploadReference.single('reference'), auth.requireCsrf, async (req, res) => {
+  const id = Number(req.params.id);
+  const request = await db.one('select * from requests where id = $1 and teacher_id = $2', [id, req.user.id]);
+  if (!request) return res.status(404).send(views.errorPage({ code: 404, message: 'الطلب مش موجود.' }));
+  if (!['pending', 'in_progress'].includes(request.status)) return res.redirect(`/teacher/requests/${id}?flash=invalid_input`);
+  if (!req.file) return res.redirect(`/teacher/requests/${id}?flash=invalid_input`);
+
+  const uploaded = await uploadFiles([req.file], { kind: 'reference', prefix: `requests/${id}/reference`, userId: req.user.id });
+  await db.tx((client) => insertFileRows(client, id, uploaded));
+  res.redirect(`/teacher/requests/${id}?flash=reference_added`);
+});
+
+app.get('/teacher/requests/:id', teacherOnly, async (req, res) => {
+  const id = Number(req.params.id);
+  const bundle = await loadRequestBundle(id);
+  if (!bundle || bundle.request.teacher_id !== req.user.id) {
+    return res.status(404).send(views.errorPage({ code: 404, message: 'الطلب مش موجود.' }));
+  }
+
+  res.send(views.requestPage({
+    req: bundle.request,
+    items: bundle.items,
+    lessonFiles: bundle.lessonFiles,
+    resultFiles: bundle.resultFiles,
+    referenceFiles: bundle.referenceFiles,
+    questions: bundle.questions,
+    teacher: bundle.teacher,
+    isAdmin: false,
+    user: req.user,
+    csrf: req.session.csrf,
+    flash: flashFrom(req),
+    minPrice: await db.getMinPrice(),
+  }));
+});
+
+app.post('/teacher/requests/:id/stop', teacherOnly, auth.requireCsrf, async (req, res) => {
+  const id = Number(req.params.id);
+  const out = await db.q(
+    `update requests set stop_requested_at = now()
+      where id = $1 and teacher_id = $2 and status in ('pending','in_progress') and stop_requested_at is null
+      returning id`,
+    [id, req.user.id]
+  );
+  res.redirect(`/teacher/requests/${id}${out.length ? '?flash=stop_requested' : ''}`);
+});
+
+app.post('/teacher/requests/:id/complete', teacherOnly, auth.requireCsrf, async (req, res) => {
+  const id = Number(req.params.id);
+  const out = await db.q(
+    `update requests set status = 'completed', completed_at = now()
+      where id = $1 and teacher_id = $2 and status = 'delivered' returning id`,
+    [id, req.user.id]
+  );
+  res.redirect(`/teacher/requests/${id}${out.length ? '?flash=request_completed' : ''}`);
+});
+
+/* ------------------------------- branding --------------------------------- */
+
+app.get('/teacher/brand', teacherOnly, async (req, res) => {
+  const teacher = await teacherRowOr404(req, res);
+  if (!teacher) return;
+
+  const globalAllow = await allowSelfBrandingGlobal();
+  res.send(views.brandPage({
+    teacher: { ...teacher, logo_url: logoUrlFor(teacher), reference_url: referenceUrlFor(teacher) },
+    templates: await templatesFor(teacher.subject_id),
+    subjectName: await subjectName(teacher.subject_id),
+    canEdit: globalAllow && teacher.allow_self_branding,
+    user: req.user,
+    csrf: req.session.csrf,
+    flash: flashFrom(req),
+  }));
+});
+
+app.post('/teacher/brand', teacherOnly, uploadLogo.single('logo'), auth.requireCsrf, async (req, res) => {
+  const teacher = await userRow(req.user.id);
+  const globalAllow = await allowSelfBrandingGlobal();
+  if (!globalAllow || !teacher.allow_self_branding) return res.redirect('/teacher/brand?flash=branding_locked');
+
+  const name = String(req.body.name || '').trim() || teacher.name;
+  const tagline = String(req.body.tagline || '').trim() || null;
+  const color = /^#[0-9a-fA-F]{6}$/.test(String(req.body.brand_color || '')) ? String(req.body.brand_color) : '#1a73a7';
+
+  const available = await templatesFor(teacher.subject_id);
+  const wanted = String(req.body.template_key || '');
+  const templateKey = available.some((t) => t.key === wanted) ? wanted : (available[0] ? available[0].key : 'classic');
+
+  let logoPath = teacher.logo_path;
+  let logoMime = teacher.logo_mime;
+  if (req.file) {
+    const key = `brands/${teacher.id}/logo${EXT_BY_MIME[req.file.mimetype] || '.png'}`;
+    await storage.put(key, req.file.buffer, req.file.mimetype);
+    logoPath = key;
+    logoMime = req.file.mimetype;
+  }
+
+  await db.q(
+    'update users set name = $1, tagline = $2, brand_color = $3, template_key = $4, logo_path = $5, logo_mime = $6 where id = $7',
+    [name, tagline, color, templateKey, logoPath, logoMime, teacher.id]
+  );
+
+  res.redirect('/teacher/brand?flash=brand_saved');
+});
+
+app.post('/teacher/brand/reference', teacherOnly, uploadReference.single('reference'), auth.requireCsrf, async (req, res) => {
+  const teacher = await userRow(req.user.id);
+  const globalAllow = await allowSelfBrandingGlobal();
+  if (!globalAllow || !teacher.allow_self_branding) return res.redirect('/teacher/brand?flash=branding_locked');
+  if (!req.file) return res.redirect('/teacher/brand?flash=invalid_input');
+
+  const key = `brands/${teacher.id}/reference${EXT_BY_MIME[req.file.mimetype] || '.png'}`;
+  await storage.put(key, req.file.buffer, req.file.mimetype);
+  await db.q('update users set reference_path = $1, reference_mime = $2 where id = $3', [key, req.file.mimetype, teacher.id]);
+  res.redirect('/teacher/brand?flash=reference_added');
+});
+
+app.post('/teacher/brand/reference/remove', teacherOnly, auth.requireCsrf, async (req, res) => {
+  const teacher = await userRow(req.user.id);
+  if (teacher.reference_path) await storage.remove(teacher.reference_path).catch(() => {});
+  await db.q('update users set reference_path = null, reference_mime = null where id = $1', [teacher.id]);
+  res.redirect('/teacher/brand?flash=reference_removed');
+});
+
+app.post('/teacher/brand/logo/remove', teacherOnly, auth.requireCsrf, async (req, res) => {
+  const teacher = await userRow(req.user.id);
+  const globalAllow = await allowSelfBrandingGlobal();
+  if (!globalAllow || !teacher.allow_self_branding) return res.redirect('/teacher/brand?flash=branding_locked');
+  if (teacher.logo_path) await storage.remove(teacher.logo_path).catch(() => {});
+  await db.q('update users set logo_path = null, logo_mime = null where id = $1', [teacher.id]);
+  res.redirect('/teacher/brand?flash=logo_removed');
+});
+
+/* --------------------------------- files ---------------------------------- */
+
+app.get('/files/logo/:teacherId', auth.requireAuth, async (req, res) => {
+  const row = await db.one('select id, logo_path, logo_mime from users where id = $1', [Number(req.params.teacherId)]);
+  if (!row || !row.logo_path) return res.status(404).end();
+  if (req.user.role !== 'admin' && req.user.id !== row.id) return res.status(403).end();
+  try {
+    const data = await storage.get(row.logo_path);
+    res.setHeader('Content-Type', row.logo_mime || 'image/png');
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    return res.send(data);
+  } catch {
+    return res.status(404).end();
+  }
+});
+
+app.get('/files/reference/:teacherId', auth.requireAuth, async (req, res) => {
+  const row = await db.one('select id, reference_path, reference_mime from users where id = $1', [Number(req.params.teacherId)]);
+  if (!row || !row.reference_path) return res.status(404).end();
+  if (req.user.role !== 'admin' && req.user.id !== row.id) return res.status(403).end();
+  try {
+    const data = await storage.get(row.reference_path);
+    res.setHeader('Content-Type', row.reference_mime || 'image/png');
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    return res.send(data);
+  } catch {
+    return res.status(404).end();
+  }
+});
+
+app.get('/files/:id', auth.requireAuth, async (req, res) => {
+  const file = await db.one(
+    `select f.*, r.teacher_id, r.status from files f join requests r on r.id = f.request_id where f.id = $1`,
+    [Number(req.params.id)]
+  );
+  if (!file) return res.status(404).send(views.errorPage({ code: 404, message: 'الملف مش موجود.' }));
+
+  if (req.user.role !== 'admin') {
+    if (file.teacher_id !== req.user.id) return res.status(403).send(views.errorPage({ code: 403, message: 'الملف ده مش بتاعك.' }));
+    if (file.kind === 'result' && !['delivered', 'completed'].includes(file.status)) {
+      return res.status(403).send(views.errorPage({ code: 403, message: 'الملف لسه مش جاهز للتحميل.' }));
+    }
+  }
+
+  try {
+    const data = await storage.get(file.storage_path);
+    res.setHeader('Content-Type', file.mime || 'application/octet-stream');
+    const inline = req.query.view === '1' && String(file.mime || '').startsWith('image/');
+    res.setHeader(
+      'Content-Disposition',
+      `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.original_name)}`
+    );
+    return res.send(data);
+  } catch {
+    return res.status(404).send(views.errorPage({ code: 404, message: 'الملف مش موجود في التخزين.' }));
+  }
+});
+
+/* ------------------------------ PWA assets -------------------------------- */
+
+app.get('/manifest.webmanifest', (req, res) => {
+  res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+  res.sendFile(path.join(__dirname, 'public', 'manifest.webmanifest'));
+});
+
+app.get('/sw.js', (req, res) => {
+  res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Service-Worker-Allowed', '/');
+  res.sendFile(path.join(__dirname, 'public', 'sw.js'));
+});
+
+/* -------------------------------- health ---------------------------------- */
+
+app.get('/healthz', async (req, res) => {
+  try {
+    await db.q('select 1');
+    res.json({ ok: true, storage: storage.DRIVER });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+/* -------------------------------- errors ---------------------------------- */
+
+app.use((req, res) => {
+  res.status(404).send(views.errorPage({ code: 404, message: 'الصفحة مش موجودة.' }));
+});
+
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  if (err && (err.code === 'LIMIT_FILE_SIZE' || err.code === 'BAD_FILE_TYPE')) {
+    const target = req.user && req.user.role === 'admin' ? '/admin' : '/teacher/new';
+    return res.redirect(`${target}?flash=invalid_input`);
+  }
+  console.error('[error]', err);
+  res.status(500).send(views.errorPage({ code: 500, message: 'حصل خطأ غير متوقع. جرّب تاني.' }));
+});
+
+/* --------------------------------- start ---------------------------------- */
+
+if (require.main === module) {
+  const server = app.listen(PORT, HOST, () => {
+    console.log(`ورّاق — شغال على http://localhost:${PORT} (تخزين: ${storage.DRIVER})`);
+    auth.cleanupSessions().catch(() => {});
+    setInterval(() => auth.cleanupSessions().catch(() => {}), 60 * 60 * 1000).unref();
+  });
+  const shutdown = () => {
+    server.close(async () => {
+      await db.close().catch(() => {});
+      process.exit(0);
+    });
+  };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
+}
+
+module.exports = app;
