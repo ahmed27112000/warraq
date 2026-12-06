@@ -397,6 +397,23 @@
     });
   })();
 
+  /* --------------------------- طريقة الطلب: محتوى / أسئلة جاهزة --------------------------- */
+  (function sourceMode() {
+    const form = document.getElementById('request-form');
+    if (!form) return;
+    const radios = Array.prototype.slice.call(form.querySelectorAll('[data-src-radio]'));
+    const block = form.querySelector('[data-src-block="ready"]');
+    if (!radios.length || !block) return;
+    const sync = () => {
+      const picked = (radios.filter((r) => r.checked)[0] || radios[0]).value;
+      block.style.display = picked === 'ready' ? '' : 'none';
+    };
+    radios.forEach((r) => r.addEventListener('change', sync));
+    form.addEventListener('input', sync);
+    form.addEventListener('change', sync);
+    sync();
+  })();
+
   /* --------------------------- حفظ مسودة فورم الطلب --------------------------- */
   (function requestDraft() {
     const form = document.getElementById('request-form');

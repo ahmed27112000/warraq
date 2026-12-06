@@ -1382,3 +1382,21 @@ html, body { max-width: 100%; overflow-x: hidden; }
   .template-row { grid-template-columns: 1fr; }
   .filter-row .field { flex: 1 1 100%; }
 }
+
+/* ---- طريقة الطلب: محتوى / أسئلة جاهزة ---- */
+.src-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+@media (max-width: 520px) { .src-cards { grid-template-columns: 1fr; } }
+.src-card {
+  display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid var(--line); background: #fff; cursor: pointer;
+}
+.src-card input { margin-top: 3px; accent-color: var(--teal); }
+.src-card strong { display: block; font-size: 12.5px; color: var(--ink); }
+.src-card small { display: block; margin-top: 3px; font-size: 10.5px; line-height: 1.5; color: var(--muted); }
+.src-card:has(input:checked) { border-color: #7dd3c8; background: #f2fbfa; box-shadow: 0 0 0 3px rgba(13,148,136,.1); }
+.hint-strong { color: var(--ink-soft); font-weight: 600; }
+pre.src-text {
+  margin: 10px 0 0; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line);
+  background: #f7fbfd; color: var(--ink); font: 400 12.5px/1.9 'IBM Plex Sans Arabic', sans-serif;
+  white-space: pre-wrap; word-break: break-word; max-height: 420px; overflow: auto;
+}

@@ -437,3 +437,10 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
 .d.dark .wq .table thead th { color: var(--ink2); background: var(--chip); }
 .d.dark .wq .spec-grid > div, .d.dark .wq .note-box,
 .d.dark .wq .example-box, .d.dark .wq .progress-type { background: var(--chip); border-color: var(--bord); color: var(--ink2); }
+/* الدارك مود: عناصر «طريقة الطلب» الجديدة */
+.d.dark .wq .src-card { background: var(--card); border-color: var(--bord); }
+.d.dark .wq .src-card strong { color: var(--ink); }
+.d.dark .wq .src-card small { color: var(--mut); }
+.d.dark .wq .src-card:has(input:checked) { background: var(--chip); border-color: var(--acc); box-shadow: none; }
+.d.dark .wq pre.src-text { background: var(--chip); border-color: var(--bord); color: var(--ink); }
+.d.dark .wq .hint-strong { color: var(--ink2); }

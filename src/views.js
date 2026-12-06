@@ -157,6 +157,7 @@ const FLASH = {
   global_on: ['ok', 'تم تشغيل استقبال الطلبات من الكل.'],
   settings_saved: ['ok', 'تم حفظ الإعدادات.'],
   insufficient_credits: ['err', 'رصيدك المتاح مش كافي. الطلب محتاج {1} كريديت والمتاح عندك {2} كريديت.'],
+  ready_empty: ['err', 'اختارت «أسئلة جاهزة» — الزق نص الأسئلة أو ارفع ملفها الأول.'],
   account_blocked: ['err', 'استقبال الطلبات موقوف لحسابك مؤقتًا. كلّم الأدمن.'],
   requests_closed: ['err', 'استقبال الطلبات متوقف حاليًا من إدارة المنصة.'],
   delivery_no_credits: ['err', 'رصيد المدرس مش كافي لتسليم الطلب ده. لازم شحن الأول.'],
@@ -1195,6 +1196,7 @@ function questionItem(question, index, { isAdmin, csrf }) {
 
 function requestPage({ req, items = [], lessonFiles, resultFiles, referenceFiles = [], questions = [], isAdmin, teacher, user, csrf, flash, minPrice }) {
   const active = ['pending', 'in_progress'].includes(req.status);
+  const sourceMode = req.source_mode === 'ready' ? 'ready' : 'content';
   const fullCost = calcCost(items.map((i) => ({ count: i.requested, price: i.price })), minPrice);
   const partialCost = calcCost(
     items.map((i) => ({ count: i.generated, price: i.price })), minPrice, { partial: true }
@@ -1409,6 +1411,18 @@ function requestPage({ req, items = [], lessonFiles, resultFiles, referenceFiles
             <div class="spec-cost"><dt>تكلفة الطلب</dt><dd>${num(req.credits_quoted)} كريديت</dd></div>
           </dl>
           ${req.notes ? `<div class="note-box"><strong>ملاحظات المدرس</strong><p>${esc(req.notes)}</p></div>` : ''}
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h2>طريقة الطلب</h2>
+            <span class="chip ${sourceMode === 'ready' ? 'chip-w' : 'chip-n'}">${sourceMode === 'ready' ? 'أسئلة جاهزة' : 'محتوى'}</span>
+          </div>
+          ${sourceMode === 'ready'
+            ? `<p class="muted small">المدرس بعت الأسئلة جاهزة — تتكتب زي ما هي بالحرف، ومفيش إعادة صياغة. التغيير في التصميم بس.</p>
+               ${req.ready_text
+                 ? `<pre class="src-text">${esc(req.ready_text)}</pre>`
+                 : '<p class="muted small">مفيش نص ملزوق — الأسئلة جوه ملفات الدرس تحت.</p>'}`
+            : '<p class="muted small">المدرس بعت محتوى الدرس — الأسئلة بتتطلع منه. الملفات تحت في «ملفات الدرس».</p>'}
         </section>
 
         <section class="card">
@@ -1716,7 +1730,7 @@ function newRequestPage({ teacher, types, user, csrf, flash, minPrice, accepting
         <a class="back" href="/teacher">→ رجوع</a>
         <span class="chip2">المتاح ${num(Number(teacher.credits) - Number(teacher.reserved_credits || 0))} كريديت${Number(teacher.reserved_credits || 0) > 0 ? ` · محجوز ${num(teacher.reserved_credits)}` : ''}</span>
         <h1>طلب امتحان جديد</h1>
-        <div class="sub">ارفع ملف الدرس، اختار أنواع الأسئلة وأعدادها، وشوف التكلفة قبل الإرسال.</div>
+        <div class="sub">ارفع محتوى الدرس أو الزق أسئلتك الجاهزة، حدد الأعداد، وشوف التكلفة قبل الإرسال.</div>
       </div>
     </div>
 
@@ -1732,6 +1746,26 @@ function newRequestPage({ teacher, types, user, csrf, flash, minPrice, accepting
 
         <div class="card-head"><h2>بيانات الطلب</h2></div>
 
+        <div class="field">
+          <span>طريقة الطلب</span>
+          <div class="src-cards">
+            <label class="src-card">
+              <input type="radio" name="source_mode" value="content" checked data-src-radio>
+              <span><strong>محتوى الدرس</strong><small>ارفع ملف الدرس أو الزق النص، وإحنا نطلع منه الأسئلة.</small></span>
+            </label>
+            <label class="src-card">
+              <input type="radio" name="source_mode" value="ready" data-src-radio>
+              <span><strong>أسئلة جاهزة</strong><small>هتتكتب زي ما هي بالحرف — مفيش إعادة صياغة، التغيير في التصميم بس.</small></span>
+            </label>
+          </div>
+        </div>
+
+        <div data-src-block="ready" style="display:none">
+          <label class="field"><span>نص الأسئلة الجاهزة</span>
+            <textarea name="ready_text" rows="6" maxlength="20000" placeholder="الزق الأسئلة هنا بالترتيب اللي عايزه — بالحل أو من غير حل."></textarea></label>
+          <p class="hint hint-strong">النص ده هيتم كتابته زي ما هو بالحرف. راجع الإملاء والترتيب والرموز قبل الإرسال — التغيير الوحيد في التصميم.</p>
+        </div>
+
         <label class="field"><span>اسم الدرس / الامتحان</span>
           <input name="title" required maxlength="120" placeholder="مثال: امتحان على النهايات والاتصال"></label>
 
@@ -1741,7 +1775,7 @@ function newRequestPage({ teacher, types, user, csrf, flash, minPrice, accepting
             <span class="file-name" data-file-list>مفيش ملفات مختارة</span>
             <input type="file" name="lessons" multiple accept=".pdf,.png,.jpg,.jpeg,.webp" data-max-files="5" class="file-native">
           </span>
-          <small class="hint">لحد 5 ملفات، كل ملف 10 م.ب كحد أقصى.</small>
+          <small class="hint">لحد 5 ملفات، كل ملف 10 م.ب كحد أقصى. في وضع «أسئلة جاهزة» تقدر ترفع ورقة الأسئلة نفسها.</small>
           <span class="file-picked" data-file-list></span>
         </label>
 

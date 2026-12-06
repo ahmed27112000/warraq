@@ -231,3 +231,9 @@ alter table public.question_types add column if not exists created_by bigint ref
 -- حجز الكريديت وقت إرسال الطلب (الخصم الفعلي عند التسليم)
 alter table public.users    add column if not exists reserved_credits integer not null default 0;
 alter table public.requests add column if not exists credits_reserved integer not null default 0;
+
+-- طريقة الطلب: محتوى (نطلع منه الأسئلة) أو أسئلة جاهزة (تتكتب بالحرف)
+alter table public.requests add column if not exists source_mode text not null default 'content';
+alter table public.requests add column if not exists ready_text text;
+alter table public.requests drop constraint if exists requests_source_mode_check;
+alter table public.requests add constraint requests_source_mode_check check (source_mode in ('content','ready'));
