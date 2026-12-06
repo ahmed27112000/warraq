@@ -2158,9 +2158,9 @@ const PAPER_CSS = `
       .pdf-q-marks, .pdf-meta, .pdf-foot, .pdf-end-box span { font-size: 9pt; }
       .pdf-hint { display: inline-block; max-width: 240px; line-height: 1.5; }
       /* رياضيات حقيقية: حدود فوق وتحت العلامة، وكسور فوق بعضها */
-      .nary { display: inline-flex; flex-direction: column; align-items: center; vertical-align: -0.32em; line-height: 1; margin: 0 0.14em; }
+      .nary { display: inline-flex; flex-direction: column; align-items: center; vertical-align: -0.18em; line-height: 1; margin: 0 0.16em; }
       .nary-sup, .nary-sub { font-size: 0.56em; line-height: 1.05; }
-      .nary-sym { font-size: 1.12em; line-height: 1.06; }
+      .nary-sym { font-size: 1.5em; line-height: 1.02; }
       .frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: -0.42em; line-height: 1; margin: 0 0.12em; }
       .frac-num { padding: 0 0.18em 0.04em; border-bottom: 1px solid currentColor; }
       .frac-den { padding: 0.04em 0.18em 0; }
