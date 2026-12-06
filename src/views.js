@@ -1501,6 +1501,9 @@ function requestPage({ req, items = [], lessonFiles, resultFiles, referenceFiles
           </div>
           ${sourceMode === 'ready'
             ? `<p class="muted small">المدرس بعت الأسئلة جاهزة — تتكتب زي ما هي بالحرف، ومفيش إعادة صياغة. التغيير في التصميم بس.</p>
+               ${lessonFiles.some((f) => String(f.mime || '').includes('pdf'))
+                 ? '<div class="note-box"><strong>تنبيه</strong><p>الأسئلة مرفوعة PDF — النص المستخرج ممكن يكون مبعثر (خصوصًا العربي)، والأسئلة هتتراجع يدوي قبل النسخ بالحرف.</p></div>'
+                 : ''}
                ${req.ready_text
                  ? `<pre class="src-text">${esc(req.ready_text)}</pre>`
                  : '<p class="muted small">مفيش نص ملزوق — الأسئلة جوه ملفات الدرس تحت.</p>'}`
@@ -1869,6 +1872,7 @@ function newRequestPage({ teacher, types, user, csrf, flash, minPrice, accepting
           <label class="field"><span>نص الأسئلة الجاهزة</span>
             <textarea name="ready_text" rows="6" maxlength="20000" placeholder="الزق الأسئلة هنا بالترتيب اللي عايزه — بالحل أو من غير حل."></textarea></label>
           <p class="hint hint-strong">النص ده هيتم كتابته زي ما هو بالحرف. راجع الإملاء والترتيب والرموز قبل الإرسال — التغيير الوحيد في التصميم.</p>
+          <p class="hint hint-strong">لو عندك الأسئلة جاهزة، ارفعها <strong>Word</strong> — النسخ بالحرف من PDF مش مضمون (خصوصًا العربي).</p>
         </div>
 
         <label class="field"><span>اسم الدرس / الامتحان</span>
@@ -1878,9 +1882,9 @@ function newRequestPage({ teacher, types, user, csrf, flash, minPrice, accepting
           <span class="file-drop">
             <span class="file-cta">اختار ملفات الدرس</span>
             <span class="file-name" data-file-list>مفيش ملفات مختارة</span>
-            <input type="file" name="lessons" multiple accept=".pdf,.png,.jpg,.jpeg,.webp" data-max-files="5" class="file-native">
+            <input type="file" name="lessons" multiple accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp" data-max-files="5" class="file-native">
           </span>
-          <small class="hint">لحد 5 ملفات، كل ملف 10 م.ب كحد أقصى. في وضع «أسئلة جاهزة» تقدر ترفع ورقة الأسئلة نفسها.</small>
+          <small class="hint">لحد 5 ملفات، كل ملف 10 م.ب كحد أقصى — PDF أو Word أو صور. في وضع «أسئلة جاهزة» ارفع ورقة الأسئلة Word لو تقدر.</small>
           <span class="file-picked" data-file-list></span>
         </label>
 

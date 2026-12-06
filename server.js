@@ -35,7 +35,11 @@ const EXT_BY_MIME = {
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': '.docx',
 };
 
-const LESSON_MIMES = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/webp']);
+const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const LESSON_MIMES = new Set([
+  'application/pdf', DOCX_MIME, 'application/msword',
+  'image/png', 'image/jpeg', 'image/webp',
+]);
 const RESULT_MIMES = new Set([
   'application/pdf',
   'application/msword',
