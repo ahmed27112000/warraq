@@ -77,7 +77,7 @@ function postProcess(buffer, { mathSize = 28, embedFonts = true } = {}) {
   if (fontTable) {
     let xml = fontTable.toString('utf8');
     if (!xml.includes('embedRegular')) {
-      const entry = `<w:font w:name="${FONT_NAME}"><w:panose1 w:val="020B0503020204020204"/><w:charset w:val="00"/><w:family w:val="swiss"/><w:pitch w:val="variable"/><w:embedRegular r:id="rIdFont1" w:fontKey="${gRegular}"/><w:embedBold r:id="rIdFont2" w:fontKey="${gBold}"/></w:font>`;
+      const entry = `<w:font w:name="${FONT_NAME}"><w:altName w:val="Tahoma"/><w:panose1 w:val="020B0503020204020204"/><w:charset w:val="00"/><w:family w:val="swiss"/><w:pitch w:val="variable"/><w:embedRegular r:id="rIdFont1" w:fontKey="${gRegular}"/><w:embedBold r:id="rIdFont2" w:fontKey="${gBold}"/></w:font>`;
       xml = xml.replace(new RegExp(`<w:font w:name="${FONT_NAME}"[\\s\\S]*?</w:font>`), '');
       if (xml.includes('</w:fonts>')) {
         xml = xml.replace('</w:fonts>', `${entry}</w:fonts>`);

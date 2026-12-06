@@ -10,8 +10,13 @@ const {
   Header, Footer, PageNumber, TabStopType, TabStopPosition, ImageRun,
 } = require('docx');
 
-const AR_FONT = 'IBM Plex Sans Arabic';
-const LAT_FONT = 'IBM Plex Sans Arabic';
+// الخطوط بتتحدد لكل بناء؛ الافتراضي خط متاح على ويندوز وأوفيس عشان ما يتستبدلش
+let AR_FONT = 'IBM Plex Sans Arabic';
+let LAT_FONT = 'IBM Plex Sans Arabic';
+const SHEET_FONTS = ['IBM Plex Sans Arabic', 'Cairo', 'Arial'];
+function setFonts(name) {
+  if (name) { AR_FONT = name; LAT_FONT = name; }
+}
 
 // رسمة المادة في الهيدر (PNG جاهزة من الـSVG — Word مش بيقرا SVG)
 const ART_DIR = path.join(__dirname, '..', 'public', 'assets', 'subjects');
@@ -90,7 +95,29 @@ function vertParts(text) {
   const parts = [];
   let buf = '';
   const flush = () => { if (buf) { parts.push({ text: buf, vert: null }); buf = ''; } };
-  for (const ch of String(text ?? '')) {
+  // «3^n» و«3^(n−1)»: الأس بعلامة ^ يتحوّل superscript حقيقي زي باقي الورقة
+  const src = String(text ?? '').replace(/\^\{([^}]*)\}/g, (m, g) => '^(' + g + ')');
+  for (let i = 0; i < src.length; i += 1) {
+    const ch = src[i];
+    if (ch === '^' || ch === '_') {
+      let tok = '';
+      if (src[i + 1] === '(') {
+        let j = i + 2;
+        while (j < src.length && src[j] !== ')') { tok += src[j]; j += 1; }
+        i = j;
+      } else {
+        let j = i + 1;
+        while (j < src.length && /[\w\u0600-\u06FF+\u2212-]/.test(src[j])) { tok += src[j]; j += 1; }
+        i = j - 1;
+      }
+      if (!tok) { buf += ch; continue; }
+      flush();
+      const vert = ch === '^' ? 'sup' : 'sub';
+      const last = parts[parts.length - 1];
+      if (last && last.vert === vert) last.text += tok;
+      else parts.push({ text: tok, vert });
+      continue;
+    }
     const vert = SUP_MAP[ch] ? 'sup' : (SUB_MAP[ch] ? 'sub' : null);
     if (!vert) { buf += ch; continue; }
     flush();
@@ -107,8 +134,11 @@ function runs(text, { size = 26, bold = false, color = INK } = {}) {
   const out = [];
   vertParts(text).forEach((part) => {
     if (part.vert) {
+      // أس/ثابت سفلي لاتيني داخل ورقة عربية: isolate عشان ما يتقلبش ترتيبه
+      const supTxt = toDigits(part.text, DL);
       out.push(new TextRun({
-        text: toDigits(part.text, DL), bold, size: Math.max(12, size - 7), color, font: LAT_FONT,
+        text: DL === 'ar' && /[A-Za-z]/.test(supTxt) ? `\u2066${supTxt}\u2069` : supTxt,
+        bold, size: Math.max(12, size - 7), color, font: LAT_FONT,
         superScript: part.vert === 'sup', subScript: part.vert === 'sub', rightToLeft: false,
       }));
       return;
@@ -144,9 +174,15 @@ function splitLeadingMath(text) {
 
 function richRuns(text, opts = {}) {
   const out = [];
+  // أس/ثابت سفلي بعلامة ^ أو _: لازم يتقسّم على vertParts قبل تقسيم الاتجاهات،
+  // وإلا «٣^(ن−١)» بيتقطع نصين والعلامة تطلع حرف عادي.
+  const whole = String(text ?? '');
+  if (!/[\u222b\u221a]/.test(whole) && /[\^_]/.test(whole)) return runs(whole, opts);
   segments(text).forEach((seg) => {
     if (seg.sep) { out.push(...runs(seg.text, opts)); return; }
     if (seg.rtl) {
+      // مقطع عربي فيه أس بعلامة ^ أو ثابت سفلي: يمر على runs عشان يطلع sup/sub حقيقي
+      if (/[\^_]/.test(seg.text)) { out.push(...runs(seg.text, opts)); return; }
       out.push(new TextRun({ text: seg.text, bold: !!opts.bold, size: opts.size || 26, color: opts.color || INK, font: AR_FONT, rightToLeft: true }));
       return;
     }
@@ -267,7 +303,8 @@ function metaCell(caption, value, { first = false, field = null } = {}) {
   });
 }
 
-function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = false }) {
+function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = false, font = null }) {
+  setFonts(font);
   const subject = brand.subject || '';
   const totalMarks = (request && request.total_marks) || brand.marks || '';
   const duration = (request && request.duration_min) || brand.duration || '';
@@ -299,54 +336,23 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
     : { subject: 'Subject', grade: 'Grade', time: 'Time', total: 'Total marks', count: 'Questions', pages: 'Pages', name: 'Name', klass: 'Class', seat: 'Seat No.', score: 'Score', model: 'Answer key', student: 'Student copy', end: 'End of questions', page: 'Page', of: 'of', answer: 'Answer', tfTrue: 'True', tfFalse: 'False' };
 
   // ── الهيدر: أول صفحة بس ─────────────────────────────────────────────
+  // نضيف: سطر اسم واحد، خط فاصل رفيع، عنوان، سطر بيانات نصي، سطر اسم الطالب.
+  // مفيش جداول ولا خلايا ملوّنة ولا صناديق.
   const firstHeader = new Header({
     children: [
-      new Table({
-        width: { size: 100, type: WidthType.PERCENTAGE },
-        borders: noBorders,
-        rows: [new TableRow({
-          children: [
-            new TableCell({
-              borders: noBorders,
-              width: { size: 74, type: WidthType.PERCENTAGE },
-              verticalAlign: VerticalAlign.CENTER,
-              margins: { top: 0, bottom: 0, left: 0, right: 0 },
-              children: [new Paragraph({
-                bidirectional: isRtl,
-                alignment: AL,
-                spacing: { before: 0, after: 0 },
-                children: [
-                  ...runs(teacherName, { size: 22, bold: true, color: NAVY }),
-                  ...(tagline ? [...runs(`   ${tagline}`, { size: 13, color: MUTED })] : []),
-                  ...(subject || grade
-                    ? [...runs(`   ${[subject, grade].filter(Boolean).join('  ·  ')}`, { size: 13, color: MUTED })]
-                    : []),
-                ],
-              })],
-            }),
-            new TableCell({
-              borders: noBorders,
-              width: { size: 26, type: WidthType.PERCENTAGE },
-              verticalAlign: VerticalAlign.CENTER,
-              margins: { top: 0, bottom: 0, left: 0, right: 0 },
-              children: [new Paragraph({
-                bidirectional: isRtl,
-                alignment: AlignmentType.LEFT,
-                spacing: { before: 0, after: 0 },
-                children: [new TextRun({
-                  text: withAnswers ? T.model : T.student,
-                  size: 14, color: GREEN, bold: true, font: AR_FONT, rightToLeft: true,
-                })],
-              })],
-            }),
-          ],
-        })],
-      }),
-      // خط فاصل رفيع بدل رسمة المادة: الرسمة كانت بتتسحق في الهيدر المضغوط
-      // وبتطلع زي خربشة، فشيلناها وسيبنا خط نظيف تحت سطر الاسم.
       new Paragraph({
-        spacing: { before: 20, after: 0 },
-        border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: NAVY, space: 2 } },
+        bidirectional: isRtl,
+        alignment: AL,
+        spacing: { before: 0, after: 40 },
+        children: [
+          ...runs(teacherName, { size: 24, bold: true, color: NAVY }),
+          ...(tagline ? [...runs(`   ${tagline}`, { size: 15, color: MUTED })] : []),
+          ...runs(`   —   ${withAnswers ? T.model : T.student}`, { size: 15, color: GREEN, bold: true }),
+        ],
+      }),
+      new Paragraph({
+        spacing: { before: 0, after: 0 },
+        border: { bottom: { style: BorderStyle.SINGLE, size: 6, color: NAVY, space: 1 } },
         children: [new TextRun({ text: '', size: 2 })],
       }),
     ],
@@ -357,7 +363,7 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
       bidirectional: isRtl,
       alignment: AL,
       border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: LINE, space: 2 } },
-      children: [...runs([subject, grade].filter(Boolean).join('  ·  ') || ' ', { size: 16, color: MUTED })],
+      children: [...runs([teacherName, subject].filter(Boolean).join('  ·  ') || ' ', { size: 15, color: MUTED })],
     })],
   });
 
@@ -381,67 +387,31 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
 
   body.push(new Paragraph({
     bidirectional: isRtl,
-    alignment: AL,
-    spacing: { before: 0, after: 70 },
-    children: [...runs((request && request.title) || 'امتحان', { size: 28, bold: true, color: NAVY })],
+    alignment: AlignmentType.CENTER,
+    spacing: { before: 140, after: 60 },
+    children: [...runs((request && request.title) || 'امتحان', { size: 30, bold: true, color: NAVY })],
   }));
 
-  body.push(new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
-    visuallyRightToLeft: isRtl,
-    borders: hairBorders,
-    rows: [new TableRow({
-      children: [
-        metaCell(T.subject, subject || '—', { first: true }),
-        metaCell(T.grade, grade || '—'),
-        metaCell(T.time, duration ? dg(String(duration)) : '—'),
-        metaCell(T.total, totalMarks ? dg(String(totalMarks)) : '—'),
-        metaCell(T.count, dg(String(qCount))),
-        // خانة «عدد الصفحات» حقل Word بيتكتب بأرقام لاتينية دايمًا، فبنحطها
-        // في الورقة الإنجليزية بس؛ الورقة العربية أرقامها كلها عربية.
-        ...(lang === 'en' ? [metaCell(T.pages, '', { field: PageNumber.TOTAL_PAGES })] : []),
-      ],
-    })],
+  const metaBits = [
+    subject ? `${T.subject}: ${subject}` : '',
+    grade ? `${T.grade}: ${grade}` : '',
+    duration ? `${T.time}: ${dg(String(duration))}` : '',
+    totalMarks ? `${T.total}: ${dg(String(totalMarks))}` : '',
+    `${T.count}: ${dg(String(qCount))}`,
+  ].filter(Boolean);
+  body.push(new Paragraph({
+    bidirectional: isRtl,
+    alignment: AlignmentType.CENTER,
+    spacing: { before: 0, after: 120 },
+    children: [...runs(metaBits.join('   ·   '), { size: 22, color: MUTED })],
   }));
 
-  const nameCell = (label) => new TableCell({
-    borders: { bottom: { style: BorderStyle.SINGLE, size: 6, color: '8FA0B0' }, top: NO_BORDER, left: NO_BORDER, right: NO_BORDER },
-    width: { size: 33, type: WidthType.PERCENTAGE },
-    margins: { top: 16, bottom: 16, left: 60, right: 60 },
-    children: [new Paragraph({
-      bidirectional: isRtl,
-      alignment: AL,
-      spacing: { before: 30, after: 0 },
-      children: [...runs(label, { size: 16, color: MUTED })],
-    })],
-  });
-
-  body.push(new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
-    visuallyRightToLeft: isRtl,
-    borders: noBorders,
-    rows: [new TableRow({
-      children: [nameCell(`${T.name}:`), nameCell(`${T.klass}:`), nameCell(`${T.seat}:`)],
-    })],
-  }));
-
-  body.push(new Paragraph({ spacing: { after: 40 }, children: [] }));
-
-  body.push(new Table({
-    width: { size: 40, type: WidthType.PERCENTAGE },
-    alignment: isRtl ? AlignmentType.LEFT : AlignmentType.RIGHT,
-    borders: hairBorders,
-    rows: [new TableRow({
-      children: [new TableCell({
-        borders: hairBorders,
-        margins: { top: 25, bottom: 25, left: 100, right: 100 },
-        children: [new Paragraph({
-          bidirectional: true,
-          alignment: AlignmentType.CENTER,
-          children: [...runs(`${T.score}:  ______  /  ${dg(totalMarks) || '—'}`, { size: 18, bold: true, color: NAVY })],
-        })],
-      })],
-    })],
+  const nameBits = [`${T.name}: ..............`, `${T.klass}: ..............`, `${T.seat}: ..............`];
+  body.push(new Paragraph({
+    bidirectional: isRtl,
+    alignment: AlignmentType.CENTER,
+    spacing: { before: 0, after: 260 },
+    children: [...runs(nameBits.join('     '), { size: 22, color: MUTED })],
   }));
 
   // ── الأسئلة ─────────────────────────────────────────────────────────
@@ -450,7 +420,7 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
 
     const numCell = new TableCell({
             borders: noBorders,
-            width: { size: 6, type: WidthType.PERCENTAGE },
+            width: { size: 7, type: WidthType.PERCENTAGE },
             verticalAlign: VerticalAlign.TOP,
             margins: { top: 0, bottom: 0, left: 0, right: 60 },
             children: [new Paragraph({
