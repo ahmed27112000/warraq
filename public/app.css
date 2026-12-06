@@ -1187,6 +1187,11 @@ html, body { max-width: 100%; overflow-x: hidden; }
   place-items: center;
   background: radial-gradient(120% 90% at 50% 30%, #16305a 0%, #0e1f3a 55%, #0a1730 100%);
   transition: opacity .45s ease, visibility .45s ease;
+  /* شبكة أمان: الشاشة تختفي بعد 2.4 ثانية حتى لو الـJS ما اشتغلش */
+  animation: splash-fade .4s ease 2.4s forwards;
+}
+@keyframes splash-fade {
+  to { opacity: 0; visibility: hidden; pointer-events: none; }
 }
 .splash.is-hidden { opacity: 0; visibility: hidden; pointer-events: none; }
 .splash-inner { display: flex; flex-direction: column; align-items: center; gap: 22px; padding: 24px; }

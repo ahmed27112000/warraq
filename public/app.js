@@ -18,6 +18,8 @@
     };
     if (document.readyState === 'complete') window.setTimeout(hide, 320);
     else window.addEventListener('load', () => window.setTimeout(hide, 320), { once: true });
+    ['pointerdown', 'keydown', 'touchstart'].forEach((ev) =>
+      window.addEventListener(ev, hide, { once: true, passive: true }));
     window.setTimeout(hide, 2500);
   })();
 
