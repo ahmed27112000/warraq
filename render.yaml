@@ -1,7 +1,7 @@
 # نشر بنقرة على Render (خطة مجانية) — غيّر القيم من لوحة Render بعد أول نشر
 services:
   - type: web
-    name: topmath-exam-desk
+    name: warraq
     runtime: node
     plan: free
     region: frankfurt
@@ -23,3 +23,7 @@ services:
         sync: false
       - key: STORAGE_BUCKET
         value: exam-files
+      - key: SESSION_SECRET
+        sync: false
+      - key: DATABASE_SSL
+        value: "true"
