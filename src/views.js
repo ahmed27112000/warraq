@@ -10,6 +10,9 @@ const { calcCost } = require('./pricing');
 
 const BRAND = process.env.BRAND_NAME || 'ورّاق';
 
+/* نسخة الأصول: بتتغير مع كل تشغيل (كل ديبلوي) علشان المتصفح ما يخدمش CSS قديم */
+const ASSET_V = Date.now().toString(36);
+
 /* ------------------------- هوية المادة والـwatermark ------------------------ */
 const WM_FILES = {
   math: 'warraq-wm-math-dd65c5cb.svg',
@@ -297,8 +300,8 @@ function layout({ title, user, active = '', body, flash = '', csrf = '', theme =
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Reem+Kufi:wght@500;700&family=Inter:wght@500;600;700&family=Amiri:wght@400&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/assets/app.css">
-  <link rel="stylesheet" href="/assets/dash.css">
+  <link rel="stylesheet" href="/assets/app.css?v=${ASSET_V}">
+  <link rel="stylesheet" href="/assets/dash.css?v=${ASSET_V}">
   <link rel="icon" href="/assets/icons/icon-16.png" sizes="16x16" type="image/png">
   <link rel="icon" href="/assets/icons/icon-48.png" sizes="48x48" type="image/png">
   <link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png">
@@ -324,7 +327,7 @@ function layout({ title, user, active = '', body, flash = '', csrf = '', theme =
     </main>
     <nav class="nav">${bottomNav}</nav>
   </div>
-  <script src="/assets/app.js" defer></script>
+  <script src="/assets/app.js?v=${ASSET_V}" defer></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {
@@ -350,8 +353,8 @@ function layout({ title, user, active = '', body, flash = '', csrf = '', theme =
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Reem+Kufi:wght@500;700&family=Inter:wght@500;600;700&family=Amiri:wght@400&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/assets/app.css">
-  <link rel="stylesheet" href="/assets/dash.css">
+  <link rel="stylesheet" href="/assets/app.css?v=${ASSET_V}">
+  <link rel="stylesheet" href="/assets/dash.css?v=${ASSET_V}">
   <link rel="icon" href="/assets/icons/icon-16.png" sizes="16x16" type="image/png">
   <link rel="icon" href="/assets/icons/icon-48.png" sizes="48x48" type="image/png">
   <link rel="icon" href="/assets/icons/quill.svg" type="image/svg+xml">
@@ -380,7 +383,7 @@ function layout({ title, user, active = '', body, flash = '', csrf = '', theme =
     <span>${esc(BRAND)} — مكتب الامتحانات</span>
     <span>نظام داخلي لإدارة طلبات الامتحانات بالكريديت</span>
   </footer>
-  <script src="/assets/app.js" defer></script>
+  <script src="/assets/app.js?v=${ASSET_V}" defer></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {
@@ -443,7 +446,7 @@ function loginPage({ flash = '' } = {}) {
   <link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/assets/app.css">
+  <link rel="stylesheet" href="/assets/app.css?v=${ASSET_V}">
 </head>
 <body class="login-body">
   ${splashBlock()}
