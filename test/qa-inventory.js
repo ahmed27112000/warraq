@@ -89,7 +89,10 @@ function harvest() {
     await page.setCacheEnabled(false);
     await login(page, h.base, ...CREDS);
     const start = new URL(page.url()).pathname + new URL(page.url()).search;
-    const queue = [start];
+    const SEEDS = ROLE === 'admin'
+      ? ['/admin/templates']
+      : ['/teacher', '/teacher/new', '/teacher/subject', '/teacher/brand', '/teacher/account'];
+    const queue = [start, ...SEEDS];
     const seen = new Set();
     while (queue.length && seen.size < 60) {
       const p = queue.shift();

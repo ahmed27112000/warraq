@@ -2280,7 +2280,7 @@ function templatePreviewPage({ template, brand, user, csrf, flash }) {
         <p class="muted">دي نفس شكل الملف اللي بيتصدّر — الهيدر والفوتر واللون.</p>
       </div>
       <div class="head-actions">
-        <a class="btn btn-ghost" href="/admin/requests?status=delivered">طلبات جاهزة للتجربة</a>
+        <a class="btn btn-ghost" href="/admin?status=delivered">طلبات جاهزة للتجربة</a>
       </div>
     </section>
     <section class="card preview-card">
