@@ -1328,10 +1328,13 @@ html, body { max-width: 100%; overflow-x: hidden; }
   .add-form { flex-direction: column; align-items: stretch; gap: 12px; }
   .add-form .field { flex: 0 0 auto; }
   .add-form .btn { min-height: 48px; }
-  .subject-row { flex-direction: column; align-items: stretch; padding: 14px; row-gap: 5px; }
-  .subject-row-main { width: 100%; }
-  .subject-row-count { margin-inline-start: 0; }
-  .subject-row-go { margin-inline-start: 0; width: 100%; }
+  .subject-row {
+    display: grid; grid-template-columns: 1fr auto; align-items: center;
+    gap: 3px 10px; padding: 13px 14px;
+  }
+  .subject-row-main { grid-column: 1 / -1; width: auto; }
+  .subject-row-count { grid-column: 1; margin-inline-start: 0; white-space: nowrap; }
+  .subject-row-go { grid-column: 2; margin-inline-start: 0; white-space: nowrap; }
   .qt-price { display: block; }
   .price-form input { width: 100%; }
   .steps-strip { gap: 6px; }
