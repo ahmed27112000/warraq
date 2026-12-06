@@ -704,7 +704,7 @@ app.post('/admin/requests/:id/reject', adminOnly, auth.requireCsrf, async (req, 
     }
     return true;
   });
-  res.redirect(`/admin/requests/${id}${changed ? '?flash=request_rejected' : ''}`);
+  res.redirect(`/admin/requests/${id}?flash=${changed ? 'request_rejected' : 'no_change'}`);
 });
 
 app.post('/admin/requests/:id/complete', adminOnly, auth.requireCsrf, async (req, res) => {
@@ -713,7 +713,7 @@ app.post('/admin/requests/:id/complete', adminOnly, auth.requireCsrf, async (req
     "update requests set status = 'completed', completed_at = now() where id = $1 and status = 'delivered' returning id",
     [id]
   );
-  res.redirect(`/admin/requests/${id}${out.length ? '?flash=request_completed' : ''}`);
+  res.redirect(`/admin/requests/${id}?flash=${out.length ? 'request_completed' : 'no_change'}`);
 });
 
 app.post('/admin/requests/:id/stop/reject', adminOnly, auth.requireCsrf, async (req, res) => {
@@ -722,7 +722,7 @@ app.post('/admin/requests/:id/stop/reject', adminOnly, auth.requireCsrf, async (
     "update requests set stop_requested_at = null where id = $1 and status in ('pending','in_progress') returning id",
     [id]
   );
-  res.redirect(`/admin/requests/${id}${out.length ? '?flash=stop_rejected' : ''}`);
+  res.redirect(`/admin/requests/${id}?flash=${out.length ? 'stop_rejected' : 'no_change'}`);
 });
 
 /* --------------------------- admin: teachers ------------------------------ */
