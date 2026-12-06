@@ -1693,7 +1693,10 @@ app.post('/teacher/brand/reference', teacherOnly, uploadReference.single('refere
   res.redirect('/teacher/brand?flash=reference_added');
 });
 
-app.post('/teacher/brand/reference/remove', teacherOnly, auth.requireCsrf, async (req, res) => {
+// الفورم اللي فيه زر «حذف المرجع» بيتبعت multipart (لأنه فيه input ملف)،
+// فلازم parser قبل فحص الـCSRF وإلا التوكن مش هيوصل.
+const parseMultipartFields = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 1 } }).any();
+app.post('/teacher/brand/reference/remove', teacherOnly, parseMultipartFields, auth.requireCsrf, async (req, res) => {
   const teacher = await userRow(req.user.id);
   if (teacher.reference_path) await storage.remove(teacher.reference_path).catch(() => {});
   await db.q('update users set reference_path = null, reference_mime = null where id = $1', [teacher.id]);
