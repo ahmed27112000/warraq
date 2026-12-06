@@ -956,14 +956,20 @@ app.get('/admin/settings', adminOnly, async (req, res) => {
 });
 
 app.post('/admin/settings/kill-switch', adminOnly, auth.requireCsrf, async (req, res) => {
-  const on = req.body.value === '1';
+  const value = String(req.body.value ?? '').trim();
+  if (value !== '0' && value !== '1') return res.redirect('/admin/settings?flash=invalid_input');
+  const on = value === '1';
   await db.setSetting('accepting_requests', on ? '1' : '0');
   res.redirect(`/admin/settings?flash=${on ? 'global_on' : 'global_off'}`);
 });
 
 app.post('/admin/settings/min-price', adminOnly, auth.requireCsrf, async (req, res) => {
-  const value = Math.max(0, Math.min(1000, Number(req.body.min_exam_price) || 0));
-  await db.setSetting('min_exam_price', String(value));
+  const raw = String(req.body.min_exam_price ?? '').trim();
+  const num = Number(raw);
+  if (!raw || !Number.isFinite(num) || num < 0 || num > 1000) {
+    return res.redirect('/admin/settings?flash=invalid_input');
+  }
+  await db.setSetting('min_exam_price', String(Math.round(num)));
   res.redirect('/admin/settings?flash=settings_saved');
 });
 
@@ -1002,8 +1008,14 @@ app.post('/admin/question-types/:id', adminOnly, auth.requireCsrf, async (req, r
   const current = await db.one('select * from question_types where id = $1', [id]);
   if (!current) return res.status(404).send(views.errorPage({ code: 404, message: 'نوع السؤال مش موجود.' }));
 
-  const name = String(req.body.name || current.name).trim();
-  const price = Math.max(0, Math.min(1000, Number(req.body.price) || 0));
+  const name = String(req.body.name ?? current.name).trim();
+  if (!name) return res.redirect(`/admin/settings?subject=${current.subject_id}&flash=invalid_input`);
+  const priceRaw = String(req.body.price ?? '').trim();
+  const priceNum = Number(priceRaw);
+  if (priceRaw && (!Number.isFinite(priceNum) || priceNum < 0 || priceNum > 1000)) {
+    return res.redirect(`/admin/settings?subject=${current.subject_id}&flash=invalid_input`);
+  }
+  const price = priceRaw ? Math.round(priceNum) : Number(current.price);
   const kind = ['options', 'truefalse', 'text'].includes(req.body.answer_kind) ? req.body.answer_kind : current.answer_kind;
   const note = req.body.note === undefined ? current.note : String(req.body.note || '').trim().slice(0, 120);
 

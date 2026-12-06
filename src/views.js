@@ -1159,7 +1159,7 @@ function adminSettings({ subjects, types, selectedSubject, minPrice, accepting, 
           <form method="post" action="/admin/settings/kill-switch">
             <input type="hidden" name="_csrf" value="${esc(csrf)}">
             <input type="hidden" name="value" value="${accepting ? '0' : '1'}">
-            <button class="btn ${accepting ? 'btn-danger' : 'btn-primary'}" type="submit">
+            <button class="btn ${accepting ? 'btn-danger' : 'btn-primary'}" type="submit" data-confirm="${accepting ? 'إيقاف استقبال الطلبات من كل المدرسين؟' : ''}">
               ${accepting ? 'إيقاف الكل' : 'تشغيل الاستقبال'}
             </button>
           </form>
