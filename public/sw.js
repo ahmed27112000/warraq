@@ -6,12 +6,14 @@
  * حد على الجهاز).
  */
 
-const CACHE = 'topmath-v1';
+const CACHE = 'warraq-v2';
 const ASSETS = [
   '/assets/app.css',
   '/assets/app.js',
   '/assets/fonts/Cairo.ttf',
   '/assets/icons/icon-192.png',
+  '/assets/icons/icon-48.png',
+  '/assets/img/hero-warraq.png',
 ];
 
 self.addEventListener('install', (event) => {

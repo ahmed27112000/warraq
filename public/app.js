@@ -4,6 +4,23 @@
 
   const fmt = (n) => new Intl.NumberFormat('en-US').format(n);
 
+  /* ------------------------------ شاشة الإقلاع ----------------------------- */
+  (function splash() {
+    const el = document.getElementById('splash');
+    if (!el) return;
+    let seen = false;
+    try { seen = sessionStorage.getItem('wrq_splash') === '1'; } catch (e) { seen = false; }
+    if (seen) { el.remove(); return; }
+    try { sessionStorage.setItem('wrq_splash', '1'); } catch (e) { /* مش مشكلة */ }
+    const hide = () => {
+      el.classList.add('is-hidden');
+      window.setTimeout(() => { if (el.parentNode) el.remove(); }, 500);
+    };
+    if (document.readyState === 'complete') window.setTimeout(hide, 320);
+    else window.addEventListener('load', () => window.setTimeout(hide, 320), { once: true });
+    window.setTimeout(hide, 2500);
+  })();
+
   /* ------------------------- تأكيد الإجراءات الحساسة ------------------------ */
   document.addEventListener('submit', (event) => {
     const btn = event.submitter;

@@ -226,21 +226,24 @@ function layout({ title, user, active = '', body, flash = '', csrf = '' }) {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0d9488">
+  <meta name="theme-color" content="#0e1f3a">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="${esc(BRAND)}">
   <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png">
   <title>${esc(title)} · ${esc(BRAND)}</title>
   <link rel="stylesheet" href="/assets/app.css">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%230d9488'/><text x='50' y='70' font-size='58' text-anchor='middle' fill='white' font-family='Arial'>∑</text></svg>">
+  <link rel="icon" href="/assets/icons/icon-16.png" sizes="16x16" type="image/png">
+  <link rel="icon" href="/assets/icons/icon-48.png" sizes="48x48" type="image/png">
+  <link rel="icon" href="/assets/icons/quill.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png">
 </head>
 <body>
+  ${splashBlock()}
   <header class="topbar">
     <div class="topbar-inner">
       <a class="brand" href="${user ? (user.role === 'admin' ? '/admin' : '/teacher') : '/login'}">
-        <span class="brand-mark">∑</span>
+        <span class="brand-mark brand-mark-img"><img src="/assets/icons/icon-48.png" alt="" width="42" height="42"></span>
         <span class="brand-text">
           <strong>${esc(BRAND)}</strong>
           <small>مكتب الامتحانات</small>
@@ -270,6 +273,18 @@ function layout({ title, user, active = '', body, flash = '', csrf = '' }) {
 </html>`;
 }
 
+/* ---------------------------------- splash -------------------------------- */
+
+/** شاشة إقلاع قصيرة بهوية ورّاق — بتظهر أول فتحة في الجلسة بس. */
+function splashBlock() {
+  return `<div class="splash" id="splash" aria-hidden="true">
+    <div class="splash-inner">
+      <img class="splash-art" src="/assets/img/hero-warraq.png" alt="" width="659" height="655" fetchpriority="high">
+      <div class="splash-bar"><span></span></div>
+    </div>
+  </div>`;
+}
+
 /* ---------------------------------- login --------------------------------- */
 
 function loginPage({ flash = '' } = {}) {
@@ -278,15 +293,24 @@ function loginPage({ flash = '' } = {}) {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0e1f3a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="${esc(BRAND)}">
   <title>تسجيل الدخول · ${esc(BRAND)}</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/assets/icons/icon-16.png" sizes="16x16" type="image/png">
+  <link rel="icon" href="/assets/icons/icon-48.png" sizes="48x48" type="image/png">
+  <link rel="icon" href="/assets/icons/quill.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/assets/app.css">
 </head>
 <body class="login-body">
+  ${splashBlock()}
   <div class="login-wrap">
     <section class="login-art">
-      <span class="brand-mark brand-mark-lg">∑</span>
+      <img class="login-hero" src="/assets/img/hero-warraq.png" alt="ورّاق — مكتب الامتحانات" width="659" height="655">
       <h1>${esc(BRAND)}</h1>
       <p>مكتب امتحانات رقمي: المدرس يطلب، والأدمن يجهّز ويسلّم، والكريديت بيتحسب بعدد الأسئلة.</p>
       <ul class="login-points">

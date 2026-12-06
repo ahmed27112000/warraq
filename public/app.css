@@ -107,6 +107,10 @@ p { margin: 0; }
 }
 .brand-mark-lg { width: 56px; height: 56px; border-radius: 17px; font-size: 30px; }
 
+/* أيقونة ورّاق بدل الحرف */
+.brand-mark-img { background: #0e1f3a; overflow: hidden; padding: 0; }
+.brand-mark-img img { width: 100%; height: 100%; display: block; object-fit: cover; border-radius: inherit; }
+
 .brand-text { display: flex; flex-direction: column; line-height: 1.25; }
 .brand-text strong { font-size: 16px; font-weight: 800; }
 .brand-text small { font-size: 11.5px; color: var(--muted); font-weight: 600; }
@@ -1160,3 +1164,46 @@ html, body { max-width: 100%; overflow-x: hidden; }
 .credit-card-side { flex-wrap: wrap; }
 .table-wrap { overflow-x: auto; }
 .stat, .mini-stat { min-width: 0; }
+
+
+/* =========================================================
+   هوية ورّاق: صورة الدخول + شاشة الإقلاع
+   ========================================================= */
+.login-hero {
+  width: 100%;
+  max-width: 300px;
+  height: auto;
+  display: block;
+  margin: 0 auto 18px;
+  border-radius: 26px;
+  box-shadow: 0 30px 70px -28px rgba(0, 0, 0, .75);
+}
+
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(120% 90% at 50% 30%, #16305a 0%, #0e1f3a 55%, #0a1730 100%);
+  transition: opacity .45s ease, visibility .45s ease;
+}
+.splash.is-hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+.splash-inner { display: flex; flex-direction: column; align-items: center; gap: 22px; padding: 24px; }
+.splash-art {
+  width: min(62vw, 260px);
+  height: auto;
+  display: block;
+  border-radius: 30px;
+  box-shadow: 0 34px 80px -30px rgba(0, 0, 0, .85);
+}
+.splash-bar { width: 132px; height: 4px; border-radius: 999px; background: rgba(255, 255, 255, .16); overflow: hidden; }
+.splash-bar span { display: block; width: 42%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #f4c74b, #ffe9a8); animation: splash-slide 1.1s ease-in-out infinite; }
+@keyframes splash-slide {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(260%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .splash { transition: none; }
+  .splash-bar span { animation: none; width: 100%; }
+}
