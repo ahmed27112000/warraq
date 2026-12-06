@@ -1212,3 +1212,46 @@ html, body { max-width: 100%; overflow-x: hidden; }
   .splash { transition: none; }
   .splash-bar span { animation: none; width: 100%; }
 }
+
+/* --------------------------- شريط تثبيت التطبيق --------------------------- */
+.install-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 7px 14px;
+  background: linear-gradient(90deg, #0e1f3a 0%, #1b3b6f 100%);
+  color: #eef4ff;
+  font-size: 13px;
+  line-height: 1.5;
+  border-bottom: 1px solid rgba(255, 255, 255, .14);
+}
+.install-bar-text { font-weight: 600; }
+.install-bar-actions { display: inline-flex; align-items: center; gap: 6px; }
+.install-bar-btn {
+  font: inherit;
+  font-weight: 700;
+  padding: 4px 14px;
+  border-radius: 999px;
+  border: 0;
+  background: #f5c451;
+  color: #17233b;
+  cursor: pointer;
+}
+.install-bar-btn:hover { background: #ffd66b; }
+.install-bar-close {
+  font: inherit;
+  font-size: 17px;
+  line-height: 1;
+  background: none;
+  border: 0;
+  color: #c9d8f5;
+  cursor: pointer;
+  padding: 2px 6px;
+}
+.install-bar-close:hover { color: #fff; }
+@media (max-width: 480px) {
+  .install-bar { font-size: 12px; padding: 6px 10px; gap: 8px; }
+  .install-bar-btn { padding: 4px 11px; }
+}
+@media print { .install-bar { display: none !important; } }

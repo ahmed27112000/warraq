@@ -196,4 +196,77 @@
       sync();
     }
   }
+  /* --------------------------- شريط تثبيت التطبيق --------------------------- */
+  (function installBar() {
+    const KEY_OFF = 'wrq_install_off_until';
+    const KEY_DONE = 'wrq_install_done';
+    const WEEK = 7 * 24 * 60 * 60 * 1000;
+    let deferred = null;
+    let bar = null;
+
+    const read = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+    const write = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* مش مشكلة */ } };
+
+    const installed = () => {
+      if (read(KEY_DONE) === '1') return true;
+      if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
+      return window.navigator.standalone === true;
+    };
+    const muted = () => {
+      const until = Number(read(KEY_OFF) || 0);
+      return until > Date.now();
+    };
+
+    function remove() {
+      if (bar && bar.parentNode) bar.parentNode.removeChild(bar);
+      bar = null;
+    }
+
+    function build() {
+      if (bar || installed()) return;
+      bar = document.createElement('div');
+      bar.className = 'install-bar';
+      bar.setAttribute('dir', 'rtl');
+      bar.innerHTML =
+        '<span class="install-bar-text">ثبّت ورّاق على جهازك</span>' +
+        '<span class="install-bar-actions">' +
+        '<button type="button" class="install-bar-btn">تثبيت</button>' +
+        '<button type="button" class="install-bar-close" aria-label="إغلاق">×</button>' +
+        '</span>';
+      const topbar = document.querySelector('.topbar');
+      if (topbar && topbar.parentNode) topbar.parentNode.insertBefore(bar, topbar.nextSibling);
+      else document.body.insertBefore(bar, document.body.firstChild);
+
+      bar.querySelector('.install-bar-btn').addEventListener('click', async () => {
+        if (!deferred) return;
+        const ev = deferred;
+        deferred = null;
+        try { ev.prompt(); } catch (e) { /* متجاهل */ }
+        let choice = null;
+        try { choice = await ev.userChoice; } catch (e) { choice = null; }
+        remove();
+        if (!choice || choice.outcome !== 'accepted') write(KEY_OFF, String(Date.now() + WEEK));
+      });
+
+      bar.querySelector('.install-bar-close').addEventListener('click', () => {
+        write(KEY_OFF, String(Date.now() + WEEK));
+        remove();
+      });
+    }
+
+    window.addEventListener('beforeinstallprompt', (event) => {
+      event.preventDefault();
+      deferred = event;
+      if (!installed() && !muted()) build();
+    });
+
+    window.addEventListener('appinstalled', () => {
+      write(KEY_DONE, '1');
+      deferred = null;
+      remove();
+    });
+
+    if (installed()) return;
+  })();
+
 })();
