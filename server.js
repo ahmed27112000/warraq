@@ -1289,6 +1289,7 @@ app.get('/healthz', async (req, res) => {
     await db.q('select 1');
     res.json({ ok: true, storage: storage.DRIVER });
   } catch (err) {
+    console.error('[healthz]', err.code || '', err.message);
     res.status(500).json({ ok: false, error: err.message });
   }
 });
@@ -1314,6 +1315,9 @@ app.use((err, req, res, next) => {
 if (require.main === module) {
   const server = app.listen(PORT, HOST, () => {
     console.log(`ورّاق — شغال على http://localhost:${PORT} (تخزين: ${storage.DRIVER})`);
+    db.q('select 1')
+      .then(() => console.log('[db] اتصال قاعدة البيانات تمام'))
+      .catch((e) => console.error('[db] فشل الاتصال:', e.code || '', e.message));
     auth.cleanupSessions().catch(() => {});
     setInterval(() => auth.cleanupSessions().catch(() => {}), 60 * 60 * 1000).unref();
   });
