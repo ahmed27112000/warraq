@@ -49,6 +49,13 @@ function postProcess(buffer, { mathSize = 28, embedFonts = true } = {}) {
         .replace(new RegExp(`<w:sz w:val="${mathSize}"/><w:szCs w:val="${mathSize}"/></w:rPr>`, 'g'),
           `<w:sz w:val="${limitSz}"/><w:szCs w:val="${limitSz}"/></w:rPr>`);
     });
+    // m:nary: ترتيب naryPr القياسي (chr, limLoc, grow, ctrlPr) + حجم display للعلامة والحدود
+    const narySz = Math.round(mathSize * 1.6);
+    const ctrl = `<m:ctrlPr><w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/><w:sz w:val="${narySz}"/><w:szCs w:val="${narySz}"/></w:rPr></m:ctrlPr>`;
+    patched = patched.replace(/<m:naryPr[\s\S]*?<\/m:naryPr>|<m:naryPr\/>/g, (blk) => {
+      const lim = /<m:limLoc[^>]*\/>/.exec(blk);
+      return `<m:naryPr><m:chr m:val="∫"/>${lim ? lim[0] : '<m:limLoc m:val="undOvr"/>'}<m:grow m:val="1"/>${ctrl}</m:naryPr>`;
+    });
     set(entries, 'word/document.xml', Buffer.from(patched, 'utf8'));
   }
 
