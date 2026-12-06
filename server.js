@@ -298,19 +298,50 @@ app.get('/admin', adminOnly, async (req, res) => {
 
 /* ------------------------- منطق مشترك (لوحة + API) ------------------------ */
 
+/** عدّاد التقدّم بيتحسب من الأسئلة المسجلة نفسها — مفيش عدّاد يدوي. */
+async function syncProgress(requestId) {
+  await db.q(
+    `update request_items ri
+        set generated = (
+          select count(*) from questions q
+           where q.request_id = ri.request_id
+             and (q.question_type_id = ri.question_type_id
+                  or (q.question_type_id is null and q.type_name = ri.type_name))
+        )
+      where ri.request_id = $1`,
+    [requestId]
+  );
+}
+
 /** إضافة سؤال لطلب — نفس المسار اللي لوحة الأدمن بتستخدمه. */
 async function addQuestionToRequest({ requestId, item, text, marks, options, correctIndex, modelAnswer }) {
   const next = await db.one('select coalesce(max(position), 0) + 1 as p from questions where request_id = $1', [requestId]);
-  return db.one(
+  const row = await db.one(
     `insert into questions (request_id, position, question_type_id, type_name, answer_kind, text, options, correct_index, model_answer, marks)
      values ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10) returning *`,
     [requestId, next.p, item.question_type_id, item.type_name, item.answer_kind, text, JSON.stringify(options || []), correctIndex, modelAnswer, marks]
   );
+  await syncProgress(requestId);
+  return row;
 }
 
 /** تسليم الطلب: يبني ملفات Word من الأسئلة، يسجّل التسليم، ويخصم الكريديت. */
 async function deliverRequestCore({ bundle, mode = 'full', note = null, files = [], adminUserId = null }) {
   const { request, items, questions, teacher } = bundle;
+  const registeredRows = await db.q(
+    'select question_type_id, type_name, count(*)::int as n from questions where request_id = $1 group by 1, 2',
+    [request.id]
+  );
+  const byType = {};
+  const byName = {};
+  registeredRows.forEach((row) => {
+    if (row.question_type_id != null) byType[row.question_type_id] = Number(row.n);
+    byName[row.type_name] = (byName[row.type_name] || 0) + Number(row.n);
+  });
+  const registeredFor = (item) => byType[item.question_type_id] != null
+    ? byType[item.question_type_id]
+    : (byName[item.type_name] || 0);
+
   // التسليم من الـAPI مالوش مستخدم أدمن — بننسبه لأول حساب أدمن عشان سجل الكريديت والملفات.
   let actorId = adminUserId;
   if (!actorId) {
@@ -319,9 +350,19 @@ async function deliverRequestCore({ bundle, mode = 'full', note = null, files = 
   }
   if (!actorId) throw Object.assign(new Error('no_admin_user'), { code: 'no_admin_user' });
   const counts = items.map((item) => ({
-    count: mode === 'partial' ? item.generated : item.requested,
+    count: Math.min(registeredFor(item), mode === 'partial' ? registeredFor(item) : item.requested),
     price: item.price,
   }));
+  const missing = items
+    .map((item) => ({ item, registered: registeredFor(item) }))
+    .filter((row) => row.registered < row.item.requested)
+    .map((row) => ({ item_id: row.item.id, type_name: row.item.type_name, requested: row.item.requested, registered: row.registered }));
+
+  // التسليم الكامل مستحيل وفيه أسئلة ناقصة
+  if (mode !== 'partial' && missing.length) {
+    throw Object.assign(new Error('incomplete_questions'), { code: 'incomplete_questions', missing });
+  }
+
   const deliveredQuestions = counts.reduce((sum, c) => sum + c.count, 0);
   const minPrice = await db.getMinPrice();
   const cost = db.calcCost(counts, minPrice, { partial: mode === 'partial' });
@@ -505,6 +546,7 @@ app.post('/admin/requests/:id/questions', adminOnly, auth.requireCsrf, async (re
 app.post('/admin/questions/:id/delete', adminOnly, auth.requireCsrf, async (req, res) => {
   const row = await db.one('delete from questions where id = $1 returning request_id', [Number(req.params.id)]);
   if (!row) return res.status(404).send(views.errorPage({ code: 404, message: 'السؤال مش موجود.' }));
+  await syncProgress(row.request_id);
   res.redirect(`/admin/requests/${row.request_id}?flash=question_deleted`);
 });
 
@@ -600,7 +642,9 @@ app.post('/admin/requests/:id/deliver', adminOnly,
         adminUserId: req.user.id,
       });
     } catch (err) {
-      const flash = err.code === 'insufficient_credits' ? 'delivery_no_credits' : 'invalid_input';
+      const flash = err.code === 'insufficient_credits'
+        ? 'delivery_no_credits'
+        : (err.code === 'incomplete_questions' ? 'delivery_incomplete' : 'invalid_input');
       return res.redirect(`/admin/requests/${id}?flash=${flash}`);
     }
 
@@ -1692,10 +1736,11 @@ app.post('/api/requests/:id/deliver', async (req, res) => {
       insufficient_credits: [409, 'insufficient_credits'],
       already_done: [409, 'already_done'],
       empty_delivery: [400, 'empty_delivery'],
+      incomplete_questions: [400, 'incomplete_questions'],
       no_files: [400, 'no_files'],
     };
     const [code, error] = map[err.code] || [500, 'delivery_failed'];
-    return res.status(code).json({ ok: false, error, message: err.message });
+    return res.status(code).json({ ok: false, error, message: err.message, missing: err.missing || undefined });
   }
 });
 

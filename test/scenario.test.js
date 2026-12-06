@@ -96,6 +96,40 @@ async function requestIds(client, base = '/admin') {
 (async () => {
   const harness = await startHarness({ demo: true });
   const admin = createClient(harness.base);
+
+  // نداء API بجلسة الأدمن (زي ما الوكيل هيعمل من المتصفح)
+  async function apiCall(client, path, { method = 'GET', body } = {}) {
+    const cookie = [...client.cookies.entries()].map(([k, v]) => `${k}=${v}`).join('; ');
+    const res = await fetch(`${harness.base}${path}`, {
+      method,
+      headers: { cookie, 'content-type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const text = await res.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch (e) { /* مش JSON */ }
+    return { status: res.status, json, text };
+  }
+
+  function questionBody(item, i) {
+    const base = { item_id: item.item_id, text: `سؤال ${item.type_name} رقم ${i + 1}`, marks: 1 };
+    if (item.answer_kind === 'options') return { ...base, options: ['أ', 'ب', 'ج', 'د'], correct_index: 0 };
+    if (item.answer_kind === 'truefalse') return { ...base, tf_answer: i % 2 ? 'false' : 'true' };
+    return { ...base, model_answer: 'الإجابة' };
+  }
+
+  async function seedQuestions(client, requestId, onlyFirstItem = 0) {
+    const detail = await apiCall(client, `/api/requests/${requestId}`);
+    const items = detail.json.request.items;
+    const list = onlyFirstItem ? [items[0]] : items;
+    for (const item of list) {
+      const count = onlyFirstItem ? onlyFirstItem : item.requested;
+      for (let i = 0; i < count; i += 1) {
+        await apiCall(client, `/api/requests/${requestId}/questions`, { method: 'POST', body: questionBody(item, i) });
+      }
+    }
+  }
+
   const teacher = createClient(harness.base);
 
   try {
@@ -189,6 +223,9 @@ async function requestIds(client, base = '/admin') {
     check('تصدير Word بدون حل 200', () => eq(res.status, 200));
 
     console.log('\n5) التسليم الكامل — الخصم 15 والرصيد يبقى 0');
+    await seedQuestions(admin, newId);
+    res = await admin.get(`/admin/requests/${newId}`);
+    check('عدّاد التقدّم اتملى من الأسئلة', () => includes(res.text, 'اتعمل'));
     res = await admin.post(`/admin/requests/${newId}/deliver`, { mode: 'full', note: 'نموذج + نسخة الطالب' });
     check('التسليم نجح', () => includes(res.location || '', 'flash=request_delivered'));
 
@@ -241,6 +278,8 @@ async function requestIds(client, base = '/admin') {
 
     res = await admin.get(`/admin/requests/${partialId}`);
     check('الأدمن شايف طلب الاكتفاء', () => includes(res.text, 'المدرس طلب الاكتفاء'));
+
+    await seedQuestions(admin, partialId, 3);
 
     const partialForm = new FormData();
     partialForm.append('mode', 'partial');
@@ -378,6 +417,25 @@ async function requestIds(client, base = '/admin') {
 
     apiRes = await api(`/api/requests/${apiReqId}`);
     check('الأسئلة اتحفظت في الطلب', () => eq(apiRes.json.request.questions_count, 2));
+
+    check('عدّاد التقدّم اتحدّث لوحده من الأسئلة', () => {
+      const item = apiRes.json.request.items[0];
+      if (Number(item.generated) !== 2) throw new Error(`العدّاد ${item.generated} بدل 2`);
+    });
+
+    const halfReq = await createRequest(teacher, { title: 'طلب ناقص', counts: [3, 0, 0, 0] });
+    const halfId = Number((halfReq.location || '').match(/requests\/(\d+)/)[1]);
+    const halfItem = (await api(`/api/requests/${halfId}`)).json.request.items[0];
+    await api(`/api/requests/${halfId}/questions`, {
+      method: 'POST',
+      body: { item_id: halfItem.item_id, text: 'سؤال واحد بس', options: ['أ', 'ب'], correct_index: 0 },
+    });
+    const halfRes = await api(`/api/requests/${halfId}/deliver`, { method: 'POST', body: { mode: 'full' } });
+    check('التسليم الكامل بيترفض لو الأسئلة ناقصة', () => {
+      eq(halfRes.status, 400);
+      eq(halfRes.json.error, 'incomplete_questions');
+      if (!halfRes.json.missing || !halfRes.json.missing.length) throw new Error('مفيش تفاصيل الناقص');
+    });
 
     apiRes = await api(`/api/requests/${apiReqId}/deliver`, { method: 'POST', body: { mode: 'full' } });
     check('POST التسليم خصم الكريديت وسلّم', () => {
