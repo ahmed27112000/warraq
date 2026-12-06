@@ -149,6 +149,8 @@ const FLASH = {
   request_started: ['ok', 'الطلب بقى «جاري التنفيذ».'],
   request_delivered: ['ok', 'تم التسليم وخصم الكريديت من رصيد المدرس.'],
   request_rejected: ['ok', 'تم رفض الطلب. مفيش أي خصم.'],
+  request_archived: ['ok', 'الطلب اتأرشف. الكريديت والملفات زي ما هما، وتقدر ترجّعه من الأرشيف.'],
+  request_restored: ['ok', 'الطلب رجع من الأرشيف.'],
   credit_added: ['ok', 'تم شحن رصيد المدرس.'],
   teacher_created: ['ok', 'تم إنشاء حساب المدرس.'],
   teacher_blocked: ['ok', 'تم إيقاف استقبال الطلبات من المدرس.'],
@@ -574,12 +576,13 @@ function timeline(req) {
 
 /* ------------------------------ admin: dashboard -------------------------- */
 
-function adminDashboard({ requests, itemsByRequest = {}, stats, teachers, user, csrf, flash, filter = 'all', accepting }) {
+function adminDashboard({ requests, itemsByRequest = {}, stats, teachers, user, csrf, flash, filter = 'all', show = 'active', archivedCount = 0, accepting }) {
   const tabs = [
     ['all', 'الكل'], ['pending', 'جديد'], ['in_progress', 'جاري التنفيذ'],
     ['delivered', 'جاهز للتحميل'], ['completed', 'مكتمل'], ['rejected', 'مرفوض'],
   ];
 
+  const tabHref = (key) => show === 'archived' ? `/admin?show=archived&status=${key}` : `/admin?status=${key}`;
   const rows = requests.length ? requests.map((r) => {
     const items = itemsByRequest[r.id] || [];
     return `
@@ -594,7 +597,7 @@ function adminDashboard({ requests, itemsByRequest = {}, stats, teachers, user, 
         <div class="cell-sub">${esc(itemsSummary(items))} · ${num(r.duration_min)} دقيقة · ${num(r.total_marks)} درجة</div>
       </td>
       <td class="cell-cost"><strong>${num(r.credits_quoted)}</strong><span>كريديت</span></td>
-      <td>${statusBadge(r.status)}${stopBadge(r)}</td>
+      <td>${statusBadge(r.status)}${stopBadge(r)}${r.archived_at ? ' <span class="badge badge-rejected"><i></i>مؤرشف</span>' : ''}</td>
       <td class="cell-date">${fmtDate(r.created_at)}</td>
       <td class="cell-actions">
         <a class="btn btn-ghost btn-sm" href="/admin/requests/${r.id}">فتح</a>
@@ -662,7 +665,8 @@ function adminDashboard({ requests, itemsByRequest = {}, stats, teachers, user, 
         <h2>الطلبات</h2>
         <div class="tabs">
           ${tabs.map(([key, label]) => `
-            <a class="tab ${filter === key ? 'is-active' : ''}" href="/admin?status=${key}">${label}</a>`).join('')}
+            <a class="tab ${filter === key ? 'is-active' : ''}" href="${tabHref(key)}">${label}</a>`).join('')}
+          <a class="tab ${show === 'archived' ? 'is-active' : ''}" href="/admin?show=archived">الأرشيف${archivedCount ? ` (${num(archivedCount)})` : ''}</a>
         </div>
       </div>
       <div class="table-wrap">
@@ -788,7 +792,7 @@ function adminTeacher({ teacher, requests, itemsByRequest = {}, ledger, user, cs
         <div class="cell-sub">${esc(itemsSummary(itemsByRequest[r.id] || []))}</div>
       </td>
       <td>${num(r.credits_quoted)} كريديت</td>
-      <td>${statusBadge(r.status)}${stopBadge(r)}</td>
+      <td>${statusBadge(r.status)}${stopBadge(r)}${r.archived_at ? ' <span class="badge badge-rejected"><i></i>مؤرشف</span>' : ''}</td>
       <td class="cell-date">${fmtDate(r.created_at)}</td>
     </tr>`).join('');
 
@@ -1309,6 +1313,12 @@ function requestPage({ req, items = [], lessonFiles, resultFiles, referenceFiles
           <input type="hidden" name="_csrf" value="${esc(csrf)}">
           <button class="btn btn-ghost btn-sm" type="submit">تأكيد إن المدرس استلم</button>
         </form>` : ''}
+      <form method="post" action="/admin/requests/${req.id}/${req.archived_at ? 'restore' : 'archive'}" class="inline-form">
+        <input type="hidden" name="_csrf" value="${esc(csrf)}">
+        <button class="btn btn-ghost btn-sm" type="submit" data-confirm="${req.archived_at ? 'استرجاع الطلب من الأرشيف؟' : 'أرشفة الطلب؟ الكريديت والملفات مش هيتلمسوا.'}">
+          ${req.archived_at ? 'استرجاع من الأرشيف' : 'أرشفة الطلب'}
+        </button>
+      </form>
     </section>` : '';
 
   const teacherActions = !isAdmin ? `
@@ -1418,7 +1428,7 @@ function requestPage({ req, items = [], lessonFiles, resultFiles, referenceFiles
         <h1>${esc(req.title)}</h1>
         <p class="muted">طلب #${req.id} · ${esc(req.teacher_name)} · ${fmtDate(req.created_at)}</p>
       </div>
-      <div class="head-actions">${statusBadge(req.status)}${stopBadge(req)}</div>
+      <div class="head-actions">${statusBadge(req.status)}${stopBadge(req)}${isAdmin && req.archived_at ? ' <span class="badge badge-rejected"><i></i>مؤرشف</span>' : ''}</div>
     </section>`;
 
   const body = `

@@ -267,16 +267,21 @@ async function adminCounts() {
 
 app.get('/admin', adminOnly, async (req, res) => {
   const filter = STATUS_FILTERS.has(String(req.query.status)) ? String(req.query.status) : 'all';
+  const show = req.query.show === 'archived' ? 'archived' : 'active';
+  const params = [];
+  const where = [show === 'archived' ? 'r.archived_at is not null' : 'r.archived_at is null'];
+  if (filter !== 'all') { params.push(filter); where.push(`r.status = $${params.length}`); }
   const requests = await db.q(
     `select r.*, u.name as teacher_name, s.name as subject_name
        from requests r
        join users u on u.id = r.teacher_id
        left join subjects s on s.id = r.subject_id
-      ${filter === 'all' ? '' : 'where r.status = $1'}
+      where ${where.join(' and ')}
       order by r.created_at desc
       limit 200`,
-    filter === 'all' ? [] : [filter]
+    params
   );
+  const archivedCount = (await db.one('select count(*)::int as c from requests where archived_at is not null')).c;
   const teachers = await db.q(
     `select u.*, s.name as subject_name,
             (select count(*)::int from requests r where r.teacher_id = u.id and r.status in ('pending','in_progress')) as active_requests
@@ -294,6 +299,8 @@ app.get('/admin', adminOnly, async (req, res) => {
     csrf: req.session.csrf,
     flash: flashFrom(req),
     filter,
+    show,
+    archivedCount,
     accepting: await acceptingRequests(),
   }));
 });
@@ -678,6 +685,20 @@ app.post('/admin/requests/:id/deliver', adminOnly,
 
     res.redirect(`/admin/requests/${id}?flash=request_delivered`);
   });
+
+app.post('/admin/requests/:id/archive', adminOnly, auth.requireCsrf, async (req, res) => {
+  const row = await db.one('select id, archived_at from requests where id = $1', [Number(req.params.id)]);
+  if (!row) return res.status(404).send(views.errorPage({ code: 404, message: 'الطلب مش موجود.' }));
+  if (!row.archived_at) await db.q('update requests set archived_at = now() where id = $1', [row.id]);
+  res.redirect(`/admin/requests/${row.id}?flash=request_archived`);
+});
+
+app.post('/admin/requests/:id/restore', adminOnly, auth.requireCsrf, async (req, res) => {
+  const row = await db.one('select id, archived_at from requests where id = $1', [Number(req.params.id)]);
+  if (!row) return res.status(404).send(views.errorPage({ code: 404, message: 'الطلب مش موجود.' }));
+  if (row.archived_at) await db.q('update requests set archived_at = null where id = $1', [row.id]);
+  res.redirect(`/admin/requests/${row.id}?flash=request_restored`);
+});
 
 app.post('/admin/requests/:id/reject', adminOnly, auth.requireCsrf, async (req, res) => {
   const id = Number(req.params.id);

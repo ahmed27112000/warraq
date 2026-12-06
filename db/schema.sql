@@ -189,6 +189,9 @@ alter table public.settings       enable row level security;
 -- في هيدر وفوتر ملفات Word اللي بتتصدّر.
 alter table public.users add column if not exists tagline        text;
 alter table public.users add column if not exists archived_at    timestamptz;
+
+-- أرشفة الطلبات: الطلب بيتشال من قوايم الأدمن ويرجع من الأرشيف، من غير حذف ولا لمس للكريديت
+alter table public.requests add column if not exists archived_at timestamptz;
 alter table public.users add column if not exists brand_color    text default '#1a73a7';
 alter table public.users add column if not exists logo_path      text;
 alter table public.users add column if not exists logo_mime      text;

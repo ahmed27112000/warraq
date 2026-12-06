@@ -1,0 +1,28 @@
+'use strict';
+const puppeteer = require('puppeteer-core');
+const fs = require('node:fs');
+const { startHarness, createClient } = require('./harness');
+const OUT = '/tmp/qa/archive-req';
+fs.mkdirSync(OUT, { recursive: true });
+(async () => {
+  const h = await startHarness({ demo: true });
+  const admin = await createClient(h.base);
+  await admin.get('/login'); await admin.post('/login', { username: 'admin', password: 'Admin@2026' });
+  const list = await admin.get('/admin?status=all');
+  const id = (list.text.match(/href="\/admin\/requests\/(\d+)"/) || [])[1];
+  await admin.post('/admin/requests/' + id + '/archive', {});
+  const b = await puppeteer.launch({ executablePath: '/usr/bin/google-chrome', headless: 'new', args: ['--no-sandbox', '--lang=ar-EG'], defaultViewport: { width: 1440, height: 900 } });
+  const p = await b.newPage();
+  await p.setCacheEnabled(false);
+  await p.goto(h.base + '/login', { waitUntil: 'domcontentloaded' });
+  await p.type('input[name=username]', 'admin'); await p.type('input[name=password]', 'Admin@2026');
+  await Promise.all([p.waitForNavigation({ waitUntil: 'domcontentloaded' }), p.$eval('form[method=post] button[type=submit]', (x) => x.click())]);
+  await p.goto(h.base + '/admin?show=archived', { waitUntil: 'domcontentloaded' });
+  await p.screenshot({ path: OUT + '/archive-tab-1440.png' });
+  await p.goto(h.base + '/admin/requests/' + id, { waitUntil: 'domcontentloaded' });
+  await p.evaluate(() => { const el = [...document.querySelectorAll('h2')].find((x) => x.innerText.includes('إجراءات')); if (el) el.scrollIntoView({ block: 'center' }); });
+  await new Promise((r) => setTimeout(r, 300));
+  await p.screenshot({ path: OUT + '/detail-archived-1440.png' });
+  console.log('done ' + id);
+  await b.close(); await h.stop();
+})();
