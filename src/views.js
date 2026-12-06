@@ -101,11 +101,12 @@ function fracHtml(tok) {
   return `<span class="frac"><span class="frac-num">${mathScripts(esc(m[1]))}</span><span class="frac-den">${mathScripts(esc(m[2]))}</span></span>`;
 }
 
-/** علامة رياضية بحدود فوق وتحت (تكامل أو قوس تقييم) */
+/** علامة رياضية بحدود فوق وتحت — MathML (كروم بيرسمها صح وبتتطبع vector) */
 function limitsHtml(symHtml, low, high) {
-  return `<span class="nary"><span class="nary-sup">${mathScripts(esc(high))}</span>`
-    + `<span class="nary-sym">${symHtml}</span>`
-    + `<span class="nary-sub">${mathScripts(esc(low))}</span></span>`;
+  const inner = String(symHtml).replace(/<[^>]+>/g, '');
+  return `<math class="nary-math" displaystyle="true" dir="ltr">`
+    + `<munderover><mo>${esc(inner)}</mo><mn>${esc(String(low))}</mn><mn>${esc(String(high))}</mn></munderover>`
+    + '</math>';
 }
 
 /**
@@ -124,7 +125,9 @@ function mathHtml(value) {
       const integrand = plainMathHtml(m[1]);
       out += limitsHtml('∫', m[2], m[3]) + `<span class="math" dir="ltr">${integrand}</span>`;
     } else {
-      out += limitsHtml(`[${plainMathHtml(m[4])}]`, m[5], m[6]);
+      out += `<math class="nary-math" dir="ltr"><msubsup>`
+        + `<mrow><mo>[</mo><mtext>${esc(String(m[4]).trim())}</mtext><mo>]</mo></mrow>`
+        + `<mn>${esc(String(m[5]))}</mn><mn>${esc(String(m[6]))}</mn></msubsup></math>`;
     }
     last = m.index + m[0].length;
   }
@@ -2164,7 +2167,7 @@ const PAPER_CSS = `
         margin: 0 0.18em; text-align: center;
       }
       .nary-sup, .nary-sub { font-size: 0.58em; line-height: 1.1; }
-      .nary-sym { font-family: 'Cambria Math', 'STIX Two Math', 'Latin Modern Math', 'IBM Plex Sans Arabic', serif; font-size: 1.45em; line-height: 0.95; }
+      .nary-math { font-family: 'Cambria Math', 'STIX Two Math', 'Latin Modern Math', serif; font-size: 1.02em; margin: 0 0.1em; vertical-align: -0.28em; }
       /* نفس شكل الوورد: خيار واحد في كل سطر */
       .pdf-opts { grid-template-columns: 1fr !important; }
       .frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: -0.42em; line-height: 1; margin: 0 0.12em; }
