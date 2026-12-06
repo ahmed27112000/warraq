@@ -13,34 +13,50 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Install PostgreSQL 18 client
+      - name: Install PostgreSQL 17 client
         run: |
           sudo install -d /usr/share/postgresql-common/pgdg
           sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
           echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
           sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-client-18
+          sudo apt-get install -y -qq postgresql-client-17
 
       - name: Dump database
         env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          PGHOST: aws-1-eu-west-1.pooler.supabase.com
+          PGPORT: '5432'
+          PGUSER: postgres.kupbjizowcbrqyygvwzb
+          PGDATABASE: postgres
+          PGSSLMODE: require
+          PGPASSWORD: ${{ secrets.PGPASSWORD }}
         run: |
           set -euo pipefail
           STAMP=$(date -u +%Y%m%d-%H%M%S)
-          /usr/lib/postgresql/18/bin/pg_dump --no-owner --no-privileges --format=plain "$DATABASE_URL" | gzip -9 > "warraq-$STAMP.sql.gz"
+          /usr/lib/postgresql/17/bin/pg_dump --schema=public --no-owner --no-privileges --format=plain | gzip -9 > "warraq-$STAMP.sql.gz"
           echo "FILE=warraq-$STAMP.sql.gz" >> "$GITHUB_ENV"
 
-      - name: Verify the dump is real SQL
+      - name: Verify the dump is real SQL and came from the production database
         run: |
           set -euo pipefail
           SIZE=$(stat -c %s "$FILE")
           echo "size bytes: $SIZE"
           test "$SIZE" -gt 2000
           gunzip -c "$FILE" > check.sql
-          echo "tables:  $(grep -c '^CREATE TABLE' check.sql)"
-          echo "copy blocks: $(grep -c '^COPY ' check.sql)"
+          echo "tables: $(grep -c '^CREATE TABLE' check.sql)"
           grep -q '^CREATE TABLE public.users' check.sql
           grep -q '^CREATE TABLE public.credit_ledger' check.sql
+          if ! grep -q 'Dumped from database version 17' check.sql; then
+            echo "::error::dump did not come from PostgreSQL 17 (Supabase)"
+            grep -m1 'Dumped from database version' check.sql || true
+            exit 1
+          fi
+          if ! grep -q 'source_lang' check.sql; then
+            echo "::error::dump is missing source_lang - wrong or stale database"
+            exit 1
+          fi
+          USERS=$(awk '/^COPY public.users /{f=1;next} f&&$0=="\\."{f=0;next} f{n++} END{print n+0}' check.sql)
+          echo "users rows: $USERS"
+          test "$USERS" -ge 1
           rm check.sql
 
       - name: Upload backup
