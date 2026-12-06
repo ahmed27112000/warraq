@@ -133,4 +133,41 @@ function subjectEn(name) {
   return SUBJECT_EN[key] || SUBJECT_EN[key.replace(/^ال/, '')] || src;
 }
 
-module.exports = { latinName, subjectEn, detectSheetLang, lettersFor, labelsFor, scriptCounts, langFromNotes, langOfSourceText: (t) => { const c = scriptCounts(t); if (!c.ar && !c.lat) return null; return c.ar >= c.lat ? 'ar' : 'en'; } };
+
+// عنوان الورقة بلغة الورقة: «الدرس الأول» في ورقة إنجليزي = "Lesson 1".
+// بنترجم الأنماط المعروفة بس (درس/وحدة/فصل/مراجعة/امتحان + الترتيب)، وأي عنوان
+// مش معروف بيفضل زي ما المدرس كتبه — مفيش تخمين.
+const AR_ORD = {
+  'الاول': 1, 'الأول': 1, 'الثاني': 2, 'الثالث': 3, 'الرابع': 4, 'الخامس': 5,
+  'السادس': 6, 'السابع': 7, 'الثامن': 8, 'التاسع': 9, 'العاشر': 10, 'الحادي عشر': 11,
+  'الثاني عشر': 12,
+  'الثانية': 2, 'الثالثة': 3, 'الرابعة': 4, 'الخامسة': 5, 'السادسة': 6,
+  'السابعة': 7, 'الثامنة': 8, 'التاسعة': 9, 'العاشرة': 10, 'الأولى': 1, 'الاولي': 1,
+};
+const AR_NUM = { '١': 1, '٢': 2, '٣': 3, '٤': 4, '٥': 5, '٦': 6, '٧': 7, '٨': 8, '٩': 9, '١٠': 10 };
+const TITLE_WORDS = {
+  'الدرس': 'Lesson', 'درس': 'Lesson', 'الوحدة': 'Unit', 'وحدة': 'Unit',
+  'الفصل': 'Chapter', 'فصل': 'Chapter', 'مراجعة': 'Review', 'المراجعة': 'Review',
+  'امتحان': 'Exam', 'الامتحان': 'Exam', 'تدريبات': 'Exercises', 'التدريبات': 'Exercises',
+  'اختبار': 'Test', 'الاختبار': 'Test', 'ملخص': 'Summary', 'الملخص': 'Summary',
+};
+function titleForLang(title, lang) {
+  const src = String(title || '').trim();
+  if (lang !== 'en' || !src) return src;
+  const words = src.split(/\s+/);
+  const out = [];
+  let matched = false;
+  words.forEach((w) => {
+    const key = w.replace(/[«»"]/g, '');
+    if (TITLE_WORDS[key]) { out.push(TITLE_WORDS[key]); matched = true; return; }
+    if (AR_ORD[key]) { out.push(String(AR_ORD[key])); matched = true; return; }
+    if (AR_NUM[key]) { out.push(String(AR_NUM[key])); matched = true; return; }
+    if (/^[0-9]+$/.test(key)) { out.push(key); return; }
+    out.push(w);
+  });
+  const res = out.join(' ').trim();
+  // لو فيه كلمات عربية لسه، منرجّعش نص مختلط — بنسيب العنوان الأصلي
+  return matched && !/[\u0600-\u06FF]/.test(res) ? res : src;
+}
+
+module.exports = { latinName, subjectEn, titleForLang, detectSheetLang, lettersFor, labelsFor, scriptCounts, langFromNotes, langOfSourceText: (t) => { const c = scriptCounts(t); if (!c.ar && !c.lat) return null; return c.ar >= c.lat ? 'ar' : 'en'; } };

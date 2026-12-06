@@ -8,7 +8,7 @@ const { toDigits } = require('./digits');
 const fs = require('node:fs');
 const path = require('node:path');
 const { calcCost } = require('./pricing');
-const { detectSheetLang, lettersFor, labelsFor, latinName, subjectEn } = require('./sheetlang');
+const { detectSheetLang, lettersFor, labelsFor, latinName, subjectEn, titleForLang } = require('./sheetlang');
 
 const BRAND = process.env.BRAND_NAME || 'ورّاق';
 
@@ -2731,7 +2731,7 @@ function printPage({ req, brand, questions, withAnswers, template, isAdmin, user
     options: Array.isArray(q.options) ? q.options.map(dg) : q.options,
     model_answer: dg(q.model_answer),
   }));
-  req = { ...req, title: dg(req.title) };
+  req = { ...req, title: dg(titleForLang(req.title, lang)) };
   const blocks = questions.map((q, i) => questionBlock(q, i + 1, withAnswers, L, T)).join('');
   const shell = pageShell({ brand, template, title: req.title, withAnswers, T, lang });
 
@@ -2790,22 +2790,58 @@ function printPage({ req, brand, questions, withAnswers, template, isAdmin, user
             return node;
           }
 
-          var pages = [];
-          var page = makePage(true);
-          var body = page.querySelector('.pdf-body');
-
-          blocks.forEach(function (block) {
+          // قياس ارتفاع كل سؤال مرة واحدة، وبعدين توزيع متوازن على الصفحات:
+          // التوزيع الجشع بيسيب آخر صفحة بسؤالين — فبنجرّب حد أقصى متساوي لكل صفحة
+          // (6/7/7 بدل 5/5/8/2) وبنسيبه لو مانفعش.
+          var probe = makePage(true);
+          var probeBody = probe.querySelector('.pdf-body');
+          var capacity = probeBody.clientHeight;
+          var gap = parseFloat(getComputedStyle(probeBody).rowGap) || 0;
+          var heights = blocks.map(function (block) {
             var node = block.cloneNode(true);
-            body.appendChild(node);
-            if (body.children.length > 1 && body.scrollHeight - body.clientHeight > 1) {
-              body.removeChild(node);
-              pages.push(page);
-              page = makePage(false);
-              body = page.querySelector('.pdf-body');
-              body.appendChild(node);
-            }
+            probeBody.appendChild(node);
+            var h = node.offsetHeight;
+            probeBody.removeChild(node);
+            return h;
           });
-          pages.push(page);
+          holder.removeChild(probe);
+
+          function pack(limit) {
+            var out = [];
+            var cur = [];
+            var curH = 0;
+            blocks.forEach(function (block, i) {
+              var h = heights[i] || 0;
+              var add = cur.length ? h + gap : h;
+              var full = cur.length && (curH + add > capacity - 2 || (limit && cur.length >= limit));
+              if (full) {
+                out.push(cur);
+                cur = [block];
+                curH = h;
+              } else {
+                cur.push(block);
+                curH += add;
+              }
+            });
+            if (cur.length) out.push(cur);
+            return out;
+          }
+
+          var packed = pack(0);
+          if (blocks.length && packed.length) {
+            var target = Math.ceil(blocks.length / packed.length);
+            var balanced = pack(target);
+            if (balanced.length <= packed.length) packed = balanced;
+          }
+
+          var pages = [];
+          var body = null;
+          packed.forEach(function (group, pi) {
+            var page = makePage(pi === 0);
+            body = page.querySelector('.pdf-body');
+            group.forEach(function (block) { body.appendChild(block.cloneNode(true)); });
+            pages.push(page);
+          });
 
           var endTpl = document.getElementById('pdf-end');
           if (endTpl && pages.length) {

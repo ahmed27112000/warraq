@@ -38,7 +38,7 @@ function setFont(name) { if (name) FONT = name; }
 
 const LAYOUTS = ['sheet', 'cards', 'classic', 'modern', 'minimal'];
 const { buildSheetDoc } = require('./sheet');
-const { latinName, subjectEn } = require('./sheetlang');
+const { latinName, subjectEn, titleForLang } = require('./sheetlang');
 const { mathParts, mathSegments, setDigits: setMathDigits } = require('./mathomml');
 
 function cleanColor(value) {
@@ -662,7 +662,7 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
       top: { style: BorderStyle.SINGLE, size: 12, color: '4A1E6E', space: 6 },
       bottom: { style: BorderStyle.SINGLE, size: 12, color: '4A1E6E', space: 6 },
     },
-    children: [rtl(request && request.title ? request.title : lb(brand).exam, { bold: true, size: 30, color: '4A1E6E' })],
+    children: [rtl(titleForLang(request && request.title ? request.title : lb(brand).exam, brand.lang), { bold: true, size: 30, color: '4A1E6E' })],
   }));
 
   body.push(new Paragraph({

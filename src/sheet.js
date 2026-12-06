@@ -218,7 +218,7 @@ function latinDominant(text) {
   return latin > arabic;
 }
 
-const { detectSheetLang, lettersFor: lettersForLang, latinName, subjectEn } = require('./sheetlang');
+const { detectSheetLang, lettersFor: lettersForLang, latinName, subjectEn, titleForLang } = require('./sheetlang');
 
 const LETTERS_AR = ['أ', 'ب', 'ج', 'د', 'هـ', 'و'];
 const LETTERS_EN = ['A', 'B', 'C', 'D', 'E', 'F'];
@@ -465,7 +465,7 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
       top: { style: BorderStyle.SINGLE, size: 12, color: TK_PURPLE, space: 6 },
       bottom: { style: BorderStyle.SINGLE, size: 12, color: TK_PURPLE, space: 6 },
     },
-    children: [...runs((request && request.title) || 'امتحان', { size: 30, bold: true, color: TK_PURPLE })],
+    children: [...runs(titleForLang((request && request.title) || 'امتحان', lang), { size: 30, bold: true, color: TK_PURPLE })],
   }));
 
   const metaBits = [
