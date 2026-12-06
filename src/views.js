@@ -1270,7 +1270,7 @@ function questionItem(question, index, { isAdmin, csrf }) {
     </li>`;
 }
 
-function requestPage({ req, items = [], lessonFiles, resultFiles, referenceFiles = [], questions = [], isAdmin, teacher, user, csrf, flash, minPrice }) {
+function requestPage({ req, items = [], lessonFiles, resultFiles, referenceFiles = [], pageFiles = [], questions = [], isAdmin, teacher, user, csrf, flash, minPrice }) {
   const active = ['pending', 'in_progress'].includes(req.status);
   const sourceMode = req.source_mode === 'ready' ? 'ready' : 'content';
   const fullCost = calcCost(items.map((i) => ({ count: i.requested, price: i.price })), minPrice);
@@ -1585,6 +1585,22 @@ function requestPage({ req, items = [], lessonFiles, resultFiles, referenceFiles
                 : 'لسه مش متحددة'
             }</span>
           </div>
+          ${(pageFiles && pageFiles.length)
+            ? `<div class="page-thumbs" style="display:flex;gap:8px;overflow-x:auto;margin:8px 0 0">
+                 ${pageFiles.map((f) => `<a href="/api/files/${f.id}" target="_blank" rel="noopener" title="${esc(f.original_name)}">
+                   <img src="/api/files/${f.id}" alt="${esc(f.original_name)}" style="height:180px;border:1px solid #ddd;border-radius:6px;display:block">
+                 </a>`).join('')}
+               </div>
+               <p class="muted small">${num(pageFiles.length)} صفحة مصوّرة — المولّد بيقراها بصريًا.</p>`
+            : ''
+          }
+          ${isAdmin && !(pageFiles && pageFiles.length) && [...(lessonFiles || []), ...(referenceFiles || [])].some((f) => String(f.mime || '').includes('pdf'))
+            ? `<form method="post" action="/admin/requests/${req.id}/pages" class="inline-form" style="margin:8px 0 0">
+                 <input type="hidden" name="_csrf" value="${esc(csrf)}">
+                 <button class="btn btn-ghost btn-sm" type="submit">صوّر صفحات الـPDF</button>
+               </form>`
+            : ''}
+            : ''}
           ${req.source_text
             ? `<details><summary class="small">عرض النص المستخرج (${num(String(req.source_text).length)} حرف)</summary>
                  <pre class="source-text" style="white-space:pre-wrap;word-break:break-word;font-size:12px;line-height:1.7;max-height:280px;overflow:auto;margin:8px 0 0">${esc(String(req.source_text).slice(0, 20000))}</pre></details>`

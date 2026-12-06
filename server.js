@@ -15,6 +15,7 @@ const db = require('./src/db');
 const auth = require('./src/auth');
 const storage = require('./src/storage');
 const srcextract = require('./src/srcextract');
+const { renderPdfPages } = require('./src/pdfpages');
 const sheetlang = require('./src/sheetlang');
 const views = require('./src/views');
 const { buildExamDocx } = require('./src/export');
@@ -99,6 +100,36 @@ async function insertFileRows(client, requestId, files) {
       [requestId, file.kind, file.originalName, file.key, file.mime, file.size, file.userId]
     );
   }
+}
+
+/** رندر صفحات أي PDF مرفوع وتخزينها كصور (kind='page') — بيقراها المولّد بصريًا. */
+async function storePdfPages(files, requestId, userId) {
+  const out = [];
+  for (const file of files) {
+    const isPdf = String(file.mime || '').includes('pdf');
+    if (!isPdf || !file.buffer) continue;
+    try {
+      const { pages, ms } = await renderPdfPages(file.buffer);
+      for (const p of pages) {
+        const key = storage.makeKey(`requests/${requestId}/pages`, `page-${p.page}.png`);
+        await storage.put(key, p.buffer, 'image/png');
+        out.push({
+          kind: 'page',
+          originalName: `صفحة ${p.page} — ${file.originalName}`,
+          key,
+          mime: 'image/png',
+          size: p.buffer.length,
+          userId,
+          page: p.page,
+          sourceName: file.originalName,
+        });
+      }
+      console.log('[pdf-pages] %s — %d صفحة في %d مللي', file.originalName, pages.length, ms);
+    } catch (err) {
+      console.warn('[pdf-pages] فشل رندر %s: %s', file.originalName, err.message);
+    }
+  }
+  return out;
 }
 
 async function removeObjects(files) {
@@ -500,6 +531,7 @@ async function loadRequestBundle(id) {
     lessonFiles: files.filter((f) => f.kind === 'lesson'),
     resultFiles: files.filter((f) => f.kind === 'result'),
     referenceFiles: files.filter((f) => f.kind === 'reference'),
+    pageFiles: files.filter((f) => f.kind === 'page'),
   };
 }
 
@@ -515,6 +547,7 @@ app.get('/admin/requests/:id', adminOnly, async (req, res) => {
     req: bundle.request,
     items: bundle.items,
     lessonFiles: bundle.lessonFiles,
+    pageFiles: bundle.pageFiles,
     resultFiles: bundle.resultFiles,
     referenceFiles: bundle.referenceFiles,
     questions: bundle.questions,
@@ -1396,12 +1429,46 @@ app.post('/teacher/requests', teacherOnly,
         return id;
       });
 
+      // رندر صفحات الـPDF لصور بعد ما الطلب اتحفظ (لو فشل مش بيوقف الطلب)
+      try {
+        const pageFiles = await storePdfPages(uploaded, requestId, teacher.id);
+        if (pageFiles.length) {
+          await db.tx((client) => insertFileRows(client, requestId, pageFiles));
+        }
+      } catch (err) {
+        console.warn('[pdf-pages] تخطي الرندر للطلب %d: %s', requestId, err.message);
+      }
+
       return res.redirect(`/teacher/requests/${requestId}?flash=request_created`);
     } catch (err) {
       await removeObjects(uploaded);
       return res.redirect('/teacher/new?flash=invalid_input');
     }
   });
+
+// رندر صفحات PDF موجود بالفعل (للطلبات القديمة أو لو الرندر فشل وقت الرفع)
+app.post('/admin/requests/:id/pages', adminOnly, auth.requireCsrf, async (req, res) => {
+  const id = Number(req.params.id);
+  const bundle = await loadRequestBundle(id);
+  if (!bundle) return res.status(404).send(views.errorPage({ code: 404, message: 'الطلب مش موجود.' }));
+  const existing = (bundle.pageFiles || []).length;
+  if (!existing) {
+    const pdfs = [...(bundle.lessonFiles || []), ...(bundle.referenceFiles || [])]
+      .filter((f) => String(f.mime || '').includes('pdf'));
+    const withBuffers = [];
+    for (const f of pdfs) {
+      const data = await storage.get(f.storage_path);
+      if (data) withBuffers.push({ ...f, buffer: data, originalName: f.original_name });
+    }
+    try {
+      const pageFiles = await storePdfPages(withBuffers, id, req.user.id);
+      if (pageFiles.length) await db.tx((client) => insertFileRows(client, id, pageFiles));
+    } catch (err) {
+      console.warn('[pdf-pages] فشل رندر الطلب %d: %s', id, err.message);
+    }
+  }
+  res.redirect(`/admin/requests/${id}?flash=pages_rendered`);
+});
 
 app.post('/teacher/requests/:id/reference', teacherOnly, uploadReference.single('reference'), auth.requireCsrf, async (req, res) => {
   const id = Number(req.params.id);
@@ -1443,6 +1510,7 @@ app.get('/teacher/requests/:id', teacherOnly, async (req, res) => {
     req: bundle.request,
     items: bundle.items,
     lessonFiles: bundle.lessonFiles,
+    pageFiles: bundle.pageFiles,
     resultFiles: bundle.resultFiles,
     referenceFiles: bundle.referenceFiles,
     questions: bundle.questions,
@@ -1731,6 +1799,14 @@ function apiRequestJson(bundle) {
       files: [...(bundle.lessonFiles || []), ...(bundle.referenceFiles || [])].map((f) => ({
         id: f.id, name: f.original_name, mime: f.mime, size: f.size,
       })),
+      // صور صفحات الـPDF المرندرة — المولّد بيقراها بصريًا بدل ما يقرا الـPDF بنفسه
+      pages: (bundle.pageFiles || []).map((f) => ({
+        page: Number((String(f.original_name || '').match(/^صفحة (\d+)/) || [])[1] || 0),
+        file_id: f.id,
+        name: f.original_name,
+        url: `/api/files/${f.id}`,
+        size: f.size,
+      })).sort((a, b) => a.page - b.page),
     },
     items: items.map((it) => ({
       item_id: it.id,

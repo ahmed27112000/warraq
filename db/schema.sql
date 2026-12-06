@@ -248,3 +248,7 @@ alter table public.requests add column if not exists source_lang text;
 alter table public.requests add column if not exists source_lang_src text;
 alter table public.requests add column if not exists source_lang_estimated boolean not null default false;
 alter table public.requests add column if not exists source_text text;
+
+-- صور صفحات PDF المرندرة (المولّد بيقراها بصريًا)
+alter table public.files drop constraint if exists files_kind_check;
+alter table public.files add constraint files_kind_check check (kind in ('lesson', 'result', 'reference', 'page'));

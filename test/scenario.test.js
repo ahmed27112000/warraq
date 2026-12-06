@@ -496,6 +496,14 @@ async function requestIds(client, base = '/admin') {
     check('source_lang بيغلب نص العنوان', () => eq(detectSheetLang({ request: { source_lang: 'en', title: 'ورقة رياضة' } }), 'en'));
     check('الملاحظات بتغلب source_lang', () => eq(detectSheetLang({ request: { source_lang: 'en', notes: 'عايزها بالعربي' } }), 'ar'));
     check('ملف مش مدعوم بيرجّع فشل', async () => eq((await extractText(Buffer.from('x'), 'image/png', 'scan.png')).ok, false));
+
+    console.log('\n16) رندر صفحات PDF لصور');
+    const { renderPdfPages } = require('../src/pdfpages');
+    const { makePdf } = require('../src/pdf');
+    const pdfBuf = makePdf(['Math sheet', '1) Solve x + 3 = 7', 'A) 4  B) 5'], { title: 'Sheet' });
+    const rp = await renderPdfPages(pdfBuf, { scale: 1 });
+    check('صفحة واحدة اترندرت', () => eq(rp.pages.length >= 1, true));
+    check('الصورة PNG مش فاضية', () => eq(rp.pages[0].buffer.slice(1, 4).toString(), 'PNG'));
   } catch (err) {
     failed += 1;
     failures.push({ name: 'خطأ غير متوقع', message: err.stack || err.message });
