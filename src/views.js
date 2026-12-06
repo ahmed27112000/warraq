@@ -215,14 +215,14 @@ function pdfLabels(isLatin) {
     return {
       answer: 'الإجابة', model: 'نموذج الإجابة', student: 'نسخة الطالب', end: 'انتهت الأسئلة',
       score: 'الدرجة النهائية', sign: 'توقيع المصحح', page: 'صفحة', of: 'من', preparing: 'جاري تجهيز صفحة',
-      time: 'الزمن', marks: 'الدرجة',
+      subject: 'المادة', time: 'الزمن', marks: 'الدرجة',
       marksOf: (n) => `(${num(n)} درجة)`,
     };
   }
   return {
     answer: 'Answer', model: 'Answer key', student: 'Student copy', end: 'End of questions',
     score: 'Total score', sign: 'Examiner signature', page: 'Page', of: 'of', preparing: 'Preparing page',
-    time: 'Time', marks: 'Marks',
+    subject: 'Subject', time: 'Time', marks: 'Marks',
     marksOf: (n) => `(${num(n)} mark${Number(n) === 1 ? '' : 's'})`,
   };
 }
@@ -2191,25 +2191,74 @@ const PAPER_CSS = `
       }
       /* الورقة اللاتينية: السؤال بلوك LTR — الرقم والدرجة على الشمال ورا بعض */
       .pdf-ltr .pdf-q-line, .pdf-ltr .pdf-opts, .pdf-ltr .pdf-answer { direction: ltr; text-align: left; }
-      /* ── هيدر مضغوط (طلب أحمد): سطر واحد صغير + شريط رفيع، وأول سؤال يبدأ بدري ── */
-      .pdf-page { padding: 11mm 12mm 12mm; }
-      .pdf-head { padding-bottom: 2.5mm; gap: 5px; }
-      .pdf-logo { width: 10mm; height: 10mm; border-radius: 2.5mm; font-size: 11pt; }
-      .pdf-id { line-height: 1.15; }
-      .pdf-id strong { font-size: 11.5pt; }
-      .pdf-id span { font-size: 8pt; }
-      .pdf-meta { font-size: 8pt; max-width: 78mm; line-height: 1.25; }
-      .pdf-head-classic { padding-bottom: 2.5mm; }
-      .pdf-head-modern { padding-inline-start: 4mm; border-inline-start-width: 2mm; }
-      .pdf-title { flex-direction: row; align-items: baseline; justify-content: center; gap: 2mm; padding: 1.5mm 0 3mm; }
-      .pdf-title strong { font-size: 12.5pt; }
-      .pdf-title span { font-size: 9pt; }
-      .pdf-body { row-gap: 8mm; }
-      .pdf-q-line { line-height: 1.6; }
-      .pdf-opts { line-height: 1.5; }
-      .pdf-answer { margin-top: 1mm; }
-      .pdf-end { padding-top: 2mm; }
-      .pdf-end-boxes { margin-top: 4mm; }
+      /* ══ تصميم «الطارق»: شريط بنفسجي بخط ذهبي، عنوان بشريط، دوائر أرقام، فوتر ملوّن ══ */
+      .pdf-page {
+        padding: 0 0 15mm; overflow: hidden;
+        border: none; box-shadow: 0 10px 30px rgba(40,20,70,.16);
+      }
+      .pdf-head, .pdf-head-classic, .pdf-head-modern, .pdf-head-minimal {
+        margin: 0; padding: 6mm 12mm 5mm; gap: 3mm;
+        background: linear-gradient(100deg, #4a1e6e 0%, #6b2e9b 55%, #4a1e6e 100%);
+        color: #fff; border: none; position: relative;
+      }
+      .pdf-head:after {
+        content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1.4mm;
+        background: linear-gradient(90deg, #d4a32c 0%, #f2ce6b 50%, #d4a32c 100%);
+      }
+      .pdf-logo {
+        width: 11mm; height: 11mm; border-radius: 50%; flex: 0 0 auto;
+        background: radial-gradient(circle at 35% 30%, #f2ce6b, #d4a32c); color: #3a2a05;
+        box-shadow: 0 0 0 .7mm rgba(255,255,255,.22);
+      }
+      .pdf-id strong { color: #fff; font-size: 13.5pt; }
+      .pdf-id span { color: rgba(255,255,255,.82); font-size: 8.5pt; }
+      .pdf-chips { margin-inline-start: auto; display: flex; gap: 2.5mm; align-items: center; }
+      .pdf-chip {
+        border: .35mm solid rgba(212,163,44,.7); background: rgba(255,255,255,.12);
+        border-radius: 2mm; padding: 1.2mm 2.6mm; font-size: 8.5pt; color: #fff; white-space: nowrap;
+      }
+      .pdf-chip b { color: #f2ce6b; font-weight: 700; }
+      .pdf-title {
+        flex-direction: row; align-items: baseline; justify-content: center; gap: 2mm;
+        margin: 6mm 12mm 1mm; padding: 2.4mm 0 2mm; position: relative;
+        border-top: .9mm solid #4a1e6e; border-bottom: .9mm solid #4a1e6e;
+      }
+      .pdf-title strong { font-size: 14pt; color: #4a1e6e; }
+      .pdf-title span { font-size: 9pt; color: #5b5566; }
+      .pdf-body { padding: 0 12mm; row-gap: 7mm; }
+      .pdf-q-line { line-height: 1.65; gap: 2.6mm; }
+      .pdf-q-num {
+        display: inline-flex; align-items: center; justify-content: center;
+        width: 6.4mm; height: 6.4mm; border-radius: 50%; flex: 0 0 auto;
+        background: #4a1e6e; color: #fff; font-size: 8.5pt; font-weight: 700;
+        line-height: 1; vertical-align: middle; margin-top: .6mm;
+      }
+      .pdf-opts {
+        display: flex; flex-wrap: wrap; gap: 1.5mm 5mm; justify-content: space-between;
+        padding: 1.6mm 0 0 9mm; font-size: 10pt; line-height: 1.5;
+      }
+      .pdf-opt { white-space: nowrap; }
+      .pdf-opt.is-correct { color: #4a1e6e; font-weight: 700; }
+      .pdf-answer { padding-inline-start: 9mm; font-size: 9.5pt; }
+      .pdf-answer b { color: #4a1e6e; }
+      .pdf-lines { padding: 2.5mm 0 0 9mm; }
+      .pdf-lines i { display: block; border-bottom: .35mm dotted #9a93a8; height: 8mm; }
+      .pdf-foot {
+        position: absolute; left: 0; right: 0; bottom: 0; height: 11mm;
+        padding: 0 12mm; border: none; color: #fff; font-size: 9pt;
+        background: linear-gradient(100deg, #4a1e6e 0%, #6b2e9b 100%);
+        display: flex; align-items: center; justify-content: space-between;
+      }
+      .pdf-foot:before {
+        content: ''; position: absolute; left: 0; right: 0; top: 0; height: .8mm;
+        background: linear-gradient(90deg, #d4a32c 0%, #f2ce6b 50%, #d4a32c 100%);
+      }
+      .pdf-foot-num {
+        background: #d4a32c; color: #3a2a05; font-weight: 700;
+        border-radius: 1.2mm; padding: .7mm 3mm;
+      }
+      .pdf-end-rule { background: #d4a32c; opacity: .55; }
+      .pdf-end-text { color: #4a1e6e; }
     </style>`;
 
 function withPaperCss(html) {
@@ -2567,6 +2616,12 @@ function pdfHeader({ brand, template, T = pdfLabels(false), lang = 'ar' }) {
   const meta = [brand.subject, brand.duration ? `${T.time}: ${num(brand.duration)}` : '',
     brand.marks ? `${T.marks}: ${num(brand.marks)}` : ''].filter(Boolean).join(' · ');
 
+  const chips = [
+    brand.subject ? `<span class="pdf-chip">${T.subject} <b>${esc(toDigits(brand.subject, lang))}</b></span>` : '',
+    brand.duration ? `<span class="pdf-chip">${T.time} <b>${num(toDigits(brand.duration, lang))}</b></span>` : '',
+    brand.marks ? `<span class="pdf-chip">${T.marks} <b>${num(toDigits(brand.marks, lang))}</b></span>` : '',
+  ].filter(Boolean).join('');
+
   return `
     <header class="pdf-head pdf-head-${template}">
       <div class="pdf-logo">${logo}</div>
@@ -2574,7 +2629,7 @@ function pdfHeader({ brand, template, T = pdfLabels(false), lang = 'ar' }) {
         <strong>${esc(brand.name || 'اسم المدرس')}</strong>
         ${brand.tagline ? `<span>${esc(brand.tagline)}</span>` : ''}
       </div>
-      <div class="pdf-meta">${esc(toDigits(meta, lang))}</div>
+      <div class="pdf-chips">${chips}</div>
     </header>`;
 }
 
@@ -2605,15 +2660,22 @@ function questionBlock(question, counter, withAnswers, L = LETTERS_AR, T = pdfLa
     }
   }
 
+  // سؤال مقالي (مفيش اختيارات): سطرين منقّطين مكان الإجابة
+  const isEssay = !options.length && (question.answer_kind === 'text' || question.answer_kind === 'long' || question.type === 'essay');
+  const essayLines = isEssay && !withAnswers
+    ? '<div class="pdf-lines"><i></i><i></i></div>'
+    : '';
+
   return `
       <div class="pdf-q">
         <div class="pdf-q-line">
           <span class="pdf-q-head">
-            <span class="pdf-q-num">${toDigits(counter, L === LETTERS_AR ? 'ar' : 'en')})</span>
+            <span class="pdf-q-num">${toDigits(counter, L === LETTERS_AR ? 'ar' : 'en')}</span>
           </span>
           <span class="pdf-q-text">${mathSafe(question.text)}</span>
         </div>
         ${optionsHtml}
+        ${essayLines}
         ${withAnswers && answer ? `<div class="pdf-answer"><b>${T.answer}:</b> ${answer}</div>` : ''}
       </div>`;
 }
@@ -2643,7 +2705,7 @@ function pageShell({ brand, template, title, withAnswers, T = labelsFor('ar'), l
       </div>
       <div class="pdf-body"></div>
       <footer class="pdf-foot">
-        <span>${esc(brand.name || '')}${brand.subject ? ' — ' + esc(brand.subject) : ''}</span>
+        <span>${esc(brand.name || '')}</span>
         <span class="pdf-foot-num">${T.page} 1 ${T.of} 1</span>
       </footer>
     </section>`;
