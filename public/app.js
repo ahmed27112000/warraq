@@ -120,21 +120,43 @@
             : '';
       }
 
+      // الناقص من الحقول: مصدر واحد لقرار الزرار والتلميح
+      const missing = [];
+      const titleEl = form.querySelector('input[name="title"]');
+      if (!titleEl || !titleEl.value.trim()) missing.push('اسم الدرس');
+      const pickedMode = (form.querySelector('input[name="source_mode"]:checked') || {}).value || 'content';
+      const readyText = form.querySelector('textarea[name="ready_text"]');
+      const lessonText = form.querySelector('textarea[name="lesson_text"]');
+      const lessonsInput = form.querySelector('input[name="lessons"]');
+      const hasFile = !!(lessonsInput && lessonsInput.files && lessonsInput.files.length);
+      if (pickedMode === 'ready') {
+        if (!(readyText && readyText.value.trim()) && !hasFile) missing.push('نص الأسئلة الجاهزة أو ملفها');
+      } else if (!(lessonText && lessonText.value.trim()) && !hasFile) {
+        missing.push('ملف الدرس أو نص المحتوى');
+      }
+
+      const serverBlocked = !!(submitBtn && submitBtn.dataset.serverDisabled === '1');
       if (submitBtn) {
-        const serverBlocked = submitBtn.dataset.serverDisabled === '1';
-        submitBtn.disabled = serverBlocked || nothing || short;
+        submitBtn.disabled = serverBlocked || nothing || short || missing.length > 0;
       }
       if (submitHint) {
-        submitHint.textContent = nothing
-          ? 'اختار نوع سؤال واحد على الأقل وحدد العدد.'
-          : short
+        submitHint.classList.toggle('hint-warn', !serverBlocked && (nothing || short || missing.length > 0));
+        if (!serverBlocked) {
+          submitHint.textContent = short
             ? 'الرصيد مش كافي — الزرار مقفول لحد ما تشحن.'
-            : 'الطلب هيتبعت للأدمن، والكريديت هيتخصم وقت التسليم بس.';
+            : nothing
+              ? 'اختار نوع سؤال واحد على الأقل وحدد العدد.'
+              : missing.length
+                ? 'ناقص: ' + missing.join(' · ')
+                : 'جاهز للإرسال — الطلب هيتبعت للأدمن، والكريديت هيتخصم وقت التسليم بس.';
+        }
       }
     }
 
     if (submitBtn && submitBtn.disabled) submitBtn.dataset.serverDisabled = '1';
 
+    form.addEventListener('input', update);
+    form.addEventListener('change', update);
     rows.forEach((item) => {
       if (item.count) item.count.addEventListener('input', update);
       if (item.check) {
@@ -413,47 +435,6 @@
     radios.forEach((r) => r.addEventListener('change', sync));
     form.addEventListener('input', sync);
     form.addEventListener('change', sync);
-    sync();
-  })();
-
-  /* --------------------------- الناقص قبل الإرسال --------------------------- */
-  (function submitHint() {
-    const form = document.getElementById('request-form');
-    const btn = document.getElementById('submit-btn');
-    const hint = document.getElementById('submit-hint');
-    if (!form || !btn || !hint) return;
-    const hardBlock = /مش هتقدر تبعت/.test(hint.textContent);
-    const sync = () => {
-      if (hardBlock) return;
-      const missing = [];
-      const title = form.querySelector('input[name="title"]');
-      if (title && !title.value.trim()) missing.push('اسم الدرس');
-      const picked = (form.querySelector('input[name="source_mode"]:checked') || {}).value || 'content';
-      const readyText = form.querySelector('textarea[name="ready_text"]');
-      const lessonText = form.querySelector('textarea[name="lesson_text"]');
-      const files = form.querySelector('input[name="lessons"]');
-      const hasFile = files && files.files && files.files.length > 0;
-      if (picked === 'ready') {
-        if (!(readyText && readyText.value.trim()) && !hasFile) missing.push('نص الأسئلة الجاهزة أو ملفها');
-      } else if (!(lessonText && lessonText.value.trim()) && !hasFile) {
-        missing.push('ملف الدرس أو نص المحتوى');
-      }
-      const types = Array.prototype.slice.call(form.querySelectorAll('[data-cost-input]'));
-      const picked2 = types.some((input) => {
-        const box = input.closest('.type-row') ? input.closest('.type-row').querySelector('[data-type-toggle]') : null;
-        const on = box ? box.checked : true;
-        return on && parseInt(input.value, 10) > 0;
-      });
-      if (!picked2) missing.push('نوع سؤال وعدد');
-      if (!missing.length) {
-        hint.textContent = 'الطلب هيتبعت للأدمن، والكريديت هيتخصم وقت التسليم بس.';
-        hint.classList.remove('hint-warn');
-      } else {
-        hint.textContent = 'ناقص: ' + missing.join(' · ');
-        hint.classList.add('hint-warn');
-      }
-    };
-    ['input', 'change'].forEach((ev) => form.addEventListener(ev, sync));
     sync();
   })();
 
