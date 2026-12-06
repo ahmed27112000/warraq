@@ -757,9 +757,12 @@ function adminSettings({ subjects, types, selectedSubject, minPrice, accepting, 
     const isActive = selectedSubject && Number(s.id) === Number(selectedSubject.id);
     return `
       <a class="subject-row ${isActive ? 'is-active' : ''}" href="/admin/settings?subject=${s.id}">
-        <span class="subject-row-name">${esc(s.name)}</span>
+        <span class="subject-row-main">
+          <span class="subject-row-name">${esc(s.name)}</span>
+          ${isActive ? '<span class="subject-badge">معروضة دلوقتي</span>' : ''}
+        </span>
         <span class="subject-row-count">${typesCountLabel(s.types_count)}</span>
-        <span class="subject-row-go">${isActive ? 'معروضة دلوقتي' : 'إدارة الأنواع ←'}</span>
+        <span class="subject-row-go">إدارة الأنواع ←</span>
       </a>`;
   }).join('');
 

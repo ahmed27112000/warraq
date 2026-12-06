@@ -1282,7 +1282,12 @@ html, body { max-width: 100%; overflow-x: hidden; }
 }
 .subject-row:hover { border-color: var(--teal); box-shadow: var(--shadow-sm); }
 .subject-row.is-active { border-color: #0e1f3a; background: #f4f7fc; }
+.subject-row-main { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .subject-row-name { font-weight: 700; }
+.subject-badge {
+  font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+  background: #e7f4f1; color: #0f766e; border: 1px solid #bfe3db; white-space: nowrap;
+}
 .subject-row-count { font-size: 12.5px; color: var(--muted); }
 .subject-row-go { margin-inline-start: auto; font-size: 12.5px; color: var(--teal-dark); font-weight: 600; }
 .subject-row.is-active .subject-row-go { color: #0e1f3a; }
@@ -1322,8 +1327,10 @@ html, body { max-width: 100%; overflow-x: hidden; }
   .add-type-form { grid-template-columns: 1fr; }
   .add-form { flex-direction: column; align-items: stretch; }
   .add-form .btn { min-height: 48px; }
-  .subject-row { padding: 14px; }
-  .subject-row-go { margin-inline-start: 0; width: 100%; }
+  .subject-row { padding: 14px; row-gap: 6px; }
+  .subject-row-main { width: 100%; }
+  .subject-row-count { order: 3; }
+  .subject-row-go { margin-inline-start: auto; }
   .qt-price { display: block; }
   .price-form input { width: 100%; }
   .steps-strip { gap: 6px; }
