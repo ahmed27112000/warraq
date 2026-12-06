@@ -1229,6 +1229,8 @@ html, body { max-width: 100%; overflow-x: hidden; }
   border-bottom: 1px solid rgba(255, 255, 255, .14);
 }
 .install-bar-text { font-weight: 600; }
+.install-bar.is-hint { background: #1f3350; }
+.install-bar.is-hint .install-bar-text { font-weight: 500; }
 .install-bar-actions { display: inline-flex; align-items: center; gap: 6px; }
 .install-bar-btn {
   font: inherit;

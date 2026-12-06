@@ -203,27 +203,37 @@
     const WEEK = 7 * 24 * 60 * 60 * 1000;
     let deferred = null;
     let bar = null;
+    let mode = null; // 'prompt' أو 'hint'
 
     const read = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
     const write = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* مش مشكلة */ } };
 
-    const installed = () => {
-      if (read(KEY_DONE) === '1') return true;
+    const isStandalone = () => {
       if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
+      if (window.matchMedia && window.matchMedia('(display-mode: fullscreen)').matches) return true;
       return window.navigator.standalone === true;
     };
-    const muted = () => {
-      const until = Number(read(KEY_OFF) || 0);
-      return until > Date.now();
-    };
+    const installed = () => read(KEY_DONE) === '1' || isStandalone();
+    const muted = () => Number(read(KEY_OFF) || 0) > Date.now();
+    const isAndroid = () => /Android/i.test(navigator.userAgent);
+    const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
 
     function remove() {
       if (bar && bar.parentNode) bar.parentNode.removeChild(bar);
       bar = null;
+      mode = null;
     }
 
-    function build() {
-      if (bar || installed()) return;
+    function mount(node) {
+      const topbar = document.querySelector('.topbar');
+      if (topbar && topbar.parentNode) topbar.parentNode.insertBefore(node, topbar.nextSibling);
+      else document.body.insertBefore(node, document.body.firstChild);
+    }
+
+    function buildPromptBar() {
+      if (bar || mode === 'prompt' || installed() || muted()) return;
+      remove();
+      mode = 'prompt';
       bar = document.createElement('div');
       bar.className = 'install-bar';
       bar.setAttribute('dir', 'rtl');
@@ -233,21 +243,51 @@
         '<button type="button" class="install-bar-btn">تثبيت</button>' +
         '<button type="button" class="install-bar-close" aria-label="إغلاق">×</button>' +
         '</span>';
-      const topbar = document.querySelector('.topbar');
-      if (topbar && topbar.parentNode) topbar.parentNode.insertBefore(bar, topbar.nextSibling);
-      else document.body.insertBefore(bar, document.body.firstChild);
+      mount(bar);
 
-      bar.querySelector('.install-bar-btn').addEventListener('click', async () => {
-        if (!deferred) return;
+      const btn = bar.querySelector('.install-bar-btn');
+      btn.addEventListener('click', async () => {
         const ev = deferred;
+        if (!ev) { showHintBar(); return; }
         deferred = null;
-        try { ev.prompt(); } catch (e) { /* متجاهل */ }
+        btn.disabled = true;
+        try {
+          ev.prompt();
+        } catch (e) {
+          btn.disabled = false;
+          showHintBar();
+          return;
+        }
         let choice = null;
         try { choice = await ev.userChoice; } catch (e) { choice = null; }
-        remove();
-        if (!choice || choice.outcome !== 'accepted') write(KEY_OFF, String(Date.now() + WEEK));
+        if (choice && choice.outcome === 'accepted') {
+          write(KEY_DONE, '1');
+          remove();
+        } else {
+          write(KEY_OFF, String(Date.now() + WEEK));
+          remove();
+        }
       });
 
+      bar.querySelector('.install-bar-close').addEventListener('click', () => {
+        write(KEY_OFF, String(Date.now() + WEEK));
+        remove();
+      });
+    }
+
+    function showHintBar() {
+      if (installed() || muted()) { remove(); return; }
+      remove();
+      mode = 'hint';
+      bar = document.createElement('div');
+      bar.className = 'install-bar is-hint';
+      bar.setAttribute('dir', 'rtl');
+      bar.innerHTML =
+        '<span class="install-bar-text">ثبّت ورّاق على جهازك: من ⋮ ← «إضافة إلى الشاشة الرئيسية»</span>' +
+        '<span class="install-bar-actions">' +
+        '<button type="button" class="install-bar-close" aria-label="إغلاق">×</button>' +
+        '</span>';
+      mount(bar);
       bar.querySelector('.install-bar-close').addEventListener('click', () => {
         write(KEY_OFF, String(Date.now() + WEEK));
         remove();
@@ -257,7 +297,8 @@
     window.addEventListener('beforeinstallprompt', (event) => {
       event.preventDefault();
       deferred = event;
-      if (!installed() && !muted()) build();
+      if (installed()) return;
+      buildPromptBar();
     });
 
     window.addEventListener('appinstalled', () => {
@@ -266,7 +307,12 @@
       remove();
     });
 
-    if (installed()) return;
+    // fallback: أندرويد من غير beforeinstallprompt → نص إرشادي بس، من غير زرار
+    if (!installed() && isAndroid() && !isIOS()) {
+      window.setTimeout(() => {
+        if (!deferred && !installed() && !muted() && !bar) showHintBar();
+      }, 2500);
+    }
   })();
 
 })();
