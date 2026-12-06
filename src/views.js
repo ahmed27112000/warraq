@@ -268,11 +268,11 @@ function layout({ title, user, active = '', body, flash = '', csrf = '', theme =
   if (theme) {
     const tabs = user && user.role === 'admin'
       ? [
-        { href: '/admin', label: 'الطلبات', key: 'requests' },
-        { href: '/admin/teachers', label: 'المدرسون', key: 'teachers' },
-        { href: '/admin/ledger', label: 'الكريديت', key: 'ledger' },
-        { href: '/admin/settings', label: 'الإعدادات', key: 'settings' },
-        { href: '/account', label: 'الحساب', key: 'account' },
+        { href: '/admin', label: 'الطلبات', key: 'requests', icon: 'M4 2.6h7l3.2 3.2v12H4zM11 2.6v3.2h3.2' },
+        { href: '/admin/teachers', label: 'المدرسون', key: 'teachers', icon: 'M9 6.4a2.9 2.9 0 1 0 0-5.8 2.9 2.9 0 0 0 0 5.8zM3.4 16c.7-3 2.9-4.6 5.6-4.6s4.9 1.6 5.6 4.6' },
+        { href: '/admin/ledger', label: 'الكريديت', key: 'ledger', icon: 'M3 4.6h12M3 9h12M3 13.4h8' },
+        { href: '/admin/settings', label: 'الإعدادات', key: 'settings', icon: 'M9 11.4a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8zM9 2.6v1.8M9 13.6v1.8M2.6 9h1.8M13.6 9h1.8' },
+        { href: '/account', label: 'الحساب', key: 'account', icon: 'M9 6.4a2.9 2.9 0 1 0 0-5.8 2.9 2.9 0 0 0 0 5.8zM3.4 16c.7-3 2.9-4.6 5.6-4.6s4.9 1.6 5.6 4.6' },
       ]
       : [
         { href: '/teacher', label: 'طلباتي', key: 'home', icon: 'M4 2.6h7l3.2 3.2v12H4zM11 2.6v3.2h3.2' },
@@ -286,6 +286,12 @@ function layout({ title, user, active = '', body, flash = '', csrf = '', theme =
         <svg viewBox="0 0 18 18"><path d="${t.icon}"/></svg>
         <span>${esc(t.label)}</span>
         <span class="u"></span>
+      </a>`).join('');
+
+    const sideNav = tabs.map((t) => `
+      <a class="${active === t.key ? 'on' : ''}" href="${t.href}">
+        <svg viewBox="0 0 18 18"><path d="${t.icon || 'M3 4.6h12M3 9h12M3 13.4h8'}"/></svg>
+        <span>${esc(t.label)}</span>
       </a>`).join('');
 
     return `<!doctype html>
@@ -306,11 +312,15 @@ function layout({ title, user, active = '', body, flash = '', csrf = '', theme =
   <link rel="icon" href="/assets/icons/icon-16.png" sizes="16x16" type="image/png">
   <link rel="icon" href="/assets/icons/icon-48.png" sizes="48x48" type="image/png">
   <link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png">
+  <script>try{if(localStorage.getItem('wrq_side')==='0')document.documentElement.classList.add('side-off');}catch(e){}</script>
 </head>
 <body>
   <div class="wq d ${theme.cls}" id="wq">
     <header class="top">
       <div class="brand">${esc(BRAND)}<span>مكتب الامتحانات</span></div>
+      <button class="side-toggle" id="wq-side-toggle" type="button" aria-label="القائمة الجانبية" aria-expanded="true">
+        <svg viewBox="0 0 18 18"><path d="M3 4.6h12M3 9h12M3 13.4h12"/></svg>
+      </button>
       <div class="sp"></div>
       <div class="tgl" id="wq-theme" role="group" aria-label="الوضع الليلي">
         <i class="on" data-theme="light" title="نهاري"><svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="3.1"/><path d="M9 1.6v1.8M9 14.6v1.8M1.6 9h1.8M14.6 9h1.8M3.8 3.8l1.3 1.3M12.9 12.9l1.3 1.3M14.2 3.8l-1.3 1.3M5.1 12.9l-1.3 1.3"/></svg></i>
@@ -326,6 +336,20 @@ function layout({ title, user, active = '', body, flash = '', csrf = '', theme =
     <main class="wq-main">
       ${body}
     </main>
+    <aside class="wq-side" id="wq-side" aria-label="القائمة الجانبية">
+      ${watermark(theme.wm)}
+      <div class="side-in">
+        <div class="side-brand">${esc(BRAND)}<span>مكتب الامتحانات</span></div>
+        <nav class="side-links">${sideNav}</nav>
+        <div class="side-user">
+          <span class="av">${esc((user && user.name ? user.name.trim().charAt(0) : '?'))}</span>
+          <span>
+            <strong>${esc(user ? user.name : '')}</strong>
+            <small>${user && user.role === 'admin' ? 'أدمن' : 'مدرس'}</small>
+          </span>
+        </div>
+      </div>
+    </aside>
     <nav class="nav">${bottomNav}</nav>
   </div>
   <script src="/assets/app.js?v=${ASSET_V}" defer></script>

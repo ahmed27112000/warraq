@@ -369,4 +369,17 @@
     }
   })();
 
+  /* --------------------------- القائمة الجانبية (ديسكتوب) --------------------------- */
+  (function sideToggle() {
+    const btn = document.getElementById('wq-side-toggle');
+    if (!btn) return;
+    const root = document.documentElement;
+    const sync = () => btn.setAttribute('aria-expanded', root.classList.contains('side-off') ? 'false' : 'true');
+    sync();
+    btn.addEventListener('click', () => {
+      root.classList.toggle('side-off');
+      try { localStorage.setItem('wrq_side', root.classList.contains('side-off') ? '0' : '1'); } catch (e) { /* مش مشكلة */ }
+      sync();
+    });
+  })();
 })();

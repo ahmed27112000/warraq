@@ -310,3 +310,76 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
 /* نص عربي دقيق: خط Cairo للأسماء عشان الحروف الصغيرة تترندر صح */
 .wq .subject-row-name, .wq .subject-row-count, .wq .subject-row-go, .wq .subject-badge { font-family: 'Cairo', 'IBM Plex Sans Arabic', sans-serif; }
 .wq .subject-row-name { font-size: 12.5px; font-weight: 700; }
+
+/* ---------- desktop (≥900px): collapsible sidebar on the right (RTL) ---------- */
+.wq .wq-side {
+  display: none;
+  position: fixed;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 252px;
+  z-index: 30;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--card);
+  border-inline-end: 1px solid var(--bord);
+}
+.wq .wq-side .wm {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--acc);
+  opacity: .10;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.d.dark .wq-side .wm { opacity: .14; }
+.wq .side-in { position: relative; z-index: 2; display: flex; flex-direction: column; height: 100%; padding: 18px 14px 14px; }
+.wq .side-brand { font: 700 19px/1 'Reem Kufi', serif; color: var(--ink); letter-spacing: .2px; }
+.wq .side-brand span { display: block; font: 500 7.5px/1 'IBM Plex Sans Arabic', sans-serif; letter-spacing: 2.2px; color: var(--mut); margin-top: 6px; }
+.wq .side-links { display: flex; flex-direction: column; gap: 2px; margin-top: 20px; flex: 1 1 auto; }
+.wq .side-links a {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px;
+  font: 600 12px/1 'IBM Plex Sans Arabic', sans-serif; color: var(--ink2); text-decoration: none;
+}
+.wq .side-links a svg { width: 16px; height: 16px; stroke: var(--mut); fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.wq .side-links a:hover { background: var(--chip); }
+.wq .side-links a.on { background: var(--acc-soft); color: var(--acc); font-weight: 700; }
+.wq .side-links a.on svg { stroke: var(--acc); }
+.wq .side-user { display: flex; align-items: center; gap: 9px; padding: 12px 6px 2px; border-top: 1px solid var(--bord); }
+.wq .side-user strong { display: block; font: 700 11px/1.35 'IBM Plex Sans Arabic', sans-serif; color: var(--ink); }
+.wq .side-user small { font: 500 9px/1.3 'IBM Plex Sans Arabic', sans-serif; color: var(--mut); }
+.wq .side-toggle {
+  display: none; place-items: center; width: 30px; height: 30px; border-radius: 9px;
+  border: 1px solid var(--bord); background: var(--card); cursor: pointer; padding: 0;
+}
+.wq .side-toggle svg { width: 15px; height: 15px; stroke: var(--ink2); fill: none; stroke-width: 1.7; stroke-linecap: round; }
+
+@media (min-width: 900px) {
+  #wq.d, #wq.wq {
+    max-width: none; width: 100%; margin: 0; border-radius: 0;
+    padding-inline-start: 252px;
+    transition: padding-inline-start .18s ease;
+  }
+  html.side-off #wq.d, html.side-off #wq.wq { padding-inline-start: 0; }
+  #wq .wq-side { display: flex; }
+  html.side-off #wq .wq-side { display: none; }
+  #wq .side-toggle { display: grid; }
+  #wq .nav { display: none; }
+  #wq .top { padding: 10px 24px 12px; }
+  #wq .wq-main { padding: 0 24px 28px; }
+  #wq .card, #wq .kpis, #wq .trio, #wq .acts, #wq .wq-alert, #wq .banner, #wq .flash { margin-inline: 0; }
+  #wq .card { margin-bottom: 14px; }
+  #wq .stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-inline: 0; }
+  #wq .stats-grid-3 > :last-child:nth-child(odd) { grid-column: auto; }
+  #wq .request-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr); gap: 16px; align-items: start; padding: 0; }
+  #wq .request-main, #wq .request-side { min-width: 0; }
+  #wq .cost-card { position: sticky; top: 14px; }
+  #wq .page-head { margin-bottom: 16px; }
+  #wq .grid-2 { grid-template-columns: 1fr 1fr; }
+}
