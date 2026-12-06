@@ -225,7 +225,7 @@ function progressPct(items) {
 
 /* ---------------------------------- layout -------------------------------- */
 
-function layout({ title, user, active = '', body, flash = '', csrf = '' }) {
+function layout({ title, user, active = '', body, flash = '', csrf = '', theme = null }) {
   const nav = user && user.role === 'admin'
     ? [
       { href: '/admin', label: 'الطلبات', key: 'requests' },
@@ -260,6 +260,81 @@ function layout({ title, user, active = '', body, flash = '', csrf = '' }) {
         <button class="btn btn-ghost btn-sm" type="submit">خروج</button>
       </form>
     </div>` : '';
+
+  if (theme) {
+    const tabs = user && user.role === 'admin'
+      ? [
+        { href: '/admin', label: 'الطلبات', key: 'requests' },
+        { href: '/admin/teachers', label: 'المدرسون', key: 'teachers' },
+        { href: '/admin/ledger', label: 'الكريديت', key: 'ledger' },
+        { href: '/admin/settings', label: 'الإعدادات', key: 'settings' },
+        { href: '/account', label: 'الحساب', key: 'account' },
+      ]
+      : [
+        { href: '/teacher', label: 'طلباتي', key: 'home', icon: 'M4 2.6h7l3.2 3.2v12H4zM11 2.6v3.2h3.2' },
+        { href: '/teacher/new', label: 'طلب جديد', key: 'new', icon: 'M9 5.9v6.2M5.9 9h6.2M9 2.6a6.4 6.4 0 1 0 0 12.8A6.4 6.4 0 0 0 9 2.6z' },
+        { href: '/teacher/subject', label: 'مادتي', key: 'subject', icon: 'M3 4.6h5v10.8H3zM10 4.6h5v10.8h-5z' },
+        { href: '/teacher/brand', label: 'هويتي', key: 'brand', icon: 'M9 2.6a6.4 6.4 0 0 0 0 12.8c1.2 0 1.6-.9 1.3-1.8-.4-1.1.4-1.9 1.5-1.9h1.3c1.2 0 2-.9 1.9-2.1A6.4 6.4 0 0 0 9 2.6z' },
+        { href: '/account', label: 'الحساب', key: 'account', icon: 'M9 6.4a2.9 2.9 0 1 0 0-5.8 2.9 2.9 0 0 0 0 5.8zM3.4 16c.7-3 2.9-4.6 5.6-4.6s4.9 1.6 5.6 4.6' },
+      ];
+    const bottomNav = tabs.map((t) => `
+      <a class="${active === t.key ? 'on' : ''}" href="${t.href}">
+        <svg viewBox="0 0 18 18"><path d="${t.icon}"/></svg>
+        <span>${esc(t.label)}</span>
+        <span class="u"></span>
+      </a>`).join('');
+
+    return `<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0e1f3a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="${esc(BRAND)}">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <title>${esc(title)} · ${esc(BRAND)}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Reem+Kufi:wght@500;700&family=Inter:wght@500;600;700&family=Amiri:wght@400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/assets/app.css">
+  <link rel="stylesheet" href="/assets/dash.css">
+  <link rel="icon" href="/assets/icons/icon-16.png" sizes="16x16" type="image/png">
+  <link rel="icon" href="/assets/icons/icon-48.png" sizes="48x48" type="image/png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/icons/apple-touch-icon.png">
+</head>
+<body>
+  <div class="wq d ${theme.cls}" id="wq">
+    <header class="top">
+      <div class="brand">${esc(BRAND)}<span>مكتب الامتحانات</span></div>
+      <div class="sp"></div>
+      <div class="tgl" id="wq-theme" role="group" aria-label="الوضع الليلي">
+        <i class="on" data-theme="light" title="نهاري"><svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="3.1"/><path d="M9 1.6v1.8M9 14.6v1.8M1.6 9h1.8M14.6 9h1.8M3.8 3.8l1.3 1.3M12.9 12.9l1.3 1.3M14.2 3.8l-1.3 1.3M5.1 12.9l-1.3 1.3"/></svg></i>
+        <i data-theme="dark" title="ليلي"><svg viewBox="0 0 18 18"><path d="M14.6 11.2A6.6 6.6 0 0 1 6.8 3.4a6.6 6.6 0 1 0 7.8 7.8z"/></svg></i>
+      </div>
+      <div class="av">${esc((user && user.name ? user.name.trim().charAt(0) : '?'))}</div>
+      <form method="post" action="/logout">
+        <input type="hidden" name="_csrf" value="${esc(csrf)}">
+        <button class="lang" type="submit">خروج</button>
+      </form>
+    </header>
+    ${flashBlock(flash)}
+    <main class="wq-main">
+      ${body}
+    </main>
+    <nav class="nav">${bottomNav}</nav>
+  </div>
+  <script src="/assets/app.js" defer></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('/sw.js').catch(function () {});
+      });
+    }
+  </script>
+</body>
+</html>`;
+  }
 
   return `<!doctype html>
 <html lang="ar" dir="rtl">
@@ -1511,7 +1586,6 @@ function teacherDashboard({ teacher, requests, itemsByRequest = {}, stats, user,
     : 'لسه ما ظبطتش الشعار والألوان';
 
   const body = `
-  <div class="wq d ${theme.cls}" id="wq">
     <div class="heroband">
       ${watermark(theme.wm)}
       <div class="thero">
@@ -1559,10 +1633,9 @@ function teacherDashboard({ teacher, requests, itemsByRequest = {}, stats, user,
         <a class="idl" href="/teacher/brand">تعديل</a>
       </div>
     </section>
-    <p class="note">الهوية بتتطبع على كل ورقة بتسلّمها — الترويسة والخط والفاصل.</p>
-  </div>`;
+    <p class="note">الهوية بتتطبع على كل ورقة بتسلّمها — الترويسة والخط والفاصل.</p>`;
 
-  return layout({ title: 'طلباتي', user, csrf, active: 'home', flash, body });
+  return layout({ title: 'طلباتي', user, csrf, active: 'home', flash, body, theme });
 }
 
 function newRequestPage({ teacher, types, user, csrf, flash, minPrice, accepting, blocked }) {
@@ -1579,15 +1652,17 @@ function newRequestPage({ teacher, types, user, csrf, flash, minPrice, accepting
       <span class="type-price" data-price="${type.price}">× ${num(type.price)} كريديت</span>
     </div>`;
 
+  const theme = subjectTheme(teacher.subject_name);
   const body = `
-    <section class="page-head">
-      <div>
+    <div class="heroband">
+      ${watermark(theme.wm)}
+      <div class="thero">
         <a class="back" href="/teacher">→ رجوع</a>
+        <span class="chip2">رصيدك ${num(teacher.credits)} كريديت</span>
         <h1>طلب امتحان جديد</h1>
-        <p class="muted">ارفع ملف الدرس، اختار أنواع الأسئلة وأعدادها، وشوف التكلفة قبل الإرسال.</p>
+        <div class="sub">ارفع ملف الدرس، اختار أنواع الأسئلة وأعدادها، وشوف التكلفة قبل الإرسال.</div>
       </div>
-      <div class="head-actions"><span class="pill">رصيدك: <strong>${num(teacher.credits)}</strong> كريديت</span></div>
-    </section>
+    </div>
 
     ${blocked || !accepting ? `<div class="banner banner-warn"><strong>${blocked ? 'حسابك موقوف' : 'الاستقبال متوقف'}</strong><span>مش هتقدر تبعت طلب جديد دلوقتي.</span></div>` : ''}
 
@@ -1670,7 +1745,7 @@ function newRequestPage({ teacher, types, user, csrf, flash, minPrice, accepting
       </aside>
     </div>`;
 
-  return layout({ title: 'طلب جديد', user, csrf, active: 'new', flash, body });
+  return layout({ title: 'طلب جديد', user, csrf, active: 'new', flash, body, theme });
 }
 
 /* --------------------------------- account -------------------------------- */

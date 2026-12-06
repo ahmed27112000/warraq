@@ -211,6 +211,27 @@
       sync();
     }
   }
+  /* ------------------------------ الوضع الليلي ------------------------------ */
+  (function themeToggle() {
+    const KEY = 'wrq_theme';
+    const root = document.getElementById('wq');
+    const box = document.getElementById('wq-theme');
+    if (!root || !box) return;
+    const apply = (mode) => {
+      root.classList.toggle('dark', mode === 'dark');
+      box.querySelectorAll('i').forEach((i) => i.classList.toggle('on', i.dataset.theme === mode));
+      try { localStorage.setItem(KEY, mode); } catch (e) {}
+    };
+    let saved = null;
+    try { saved = localStorage.getItem(KEY); } catch (e) {}
+    apply(saved === 'dark' ? 'dark' : 'light');
+    box.addEventListener('click', (e) => {
+      const i = e.target.closest('i[data-theme]');
+      if (!i) return;
+      apply(i.dataset.theme);
+    });
+  })();
+
   /* --------------------------- شريط تثبيت التطبيق --------------------------- */
   (function installBar() {
     const KEY_OFF = 'wrq_install_off_until';
@@ -240,7 +261,7 @@
     }
 
     function mount(node) {
-      const topbar = document.querySelector('.topbar');
+      const topbar = document.querySelector('.topbar') || document.querySelector('#wq .top');
       if (topbar && topbar.parentNode) topbar.parentNode.insertBefore(node, topbar.nextSibling);
       else document.body.insertBefore(node, document.body.firstChild);
     }
