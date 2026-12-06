@@ -22,7 +22,14 @@ async function ensureAdmin() {
   const username = (process.env.ADMIN_USERNAME || 'admin').trim();
   const name = (process.env.ADMIN_NAME || 'أحمد').trim();
   const existing = await db.one("select id from users where role = 'admin' limit 1");
-  if (existing) return { created: false, id: existing.id };
+  if (existing) {
+    // إعادة تعيين كلمة سر الأدمن من متغيرات البيئة (للطوارئ فقط)
+    if (process.env.ADMIN_FORCE_PASSWORD_HASH === 'true') {
+      await db.q('update users set password_hash = $1, is_active = true where id = $2', [hash, existing.id]);
+      return { created: false, reset: true, id: existing.id };
+    }
+    return { created: false, id: existing.id };
+  }
   const row = await db.one(
     "insert into users (role, name, username, password_hash) values ('admin', $1, $2, $3) returning id",
     [name, username, hash]
