@@ -7,7 +7,7 @@ const path = require('path');
 const {
   Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell,
   WidthType, AlignmentType, BorderStyle, ShadingType, VerticalAlign,
-  Header, Footer, PageNumber, TabStopType, TabStopPosition, ImageRun,
+  Header, Footer, PageNumber, TabStopType, TabStopPosition, ImageRun, UnderlineType,
 } = require('docx');
 
 // الخطوط بتتحدد لكل بناء؛ الافتراضي خط متاح على ويندوز وأوفيس عشان ما يتستبدلش
@@ -403,15 +403,22 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
     bidirectional: isRtl,
     alignment: AlignmentType.CENTER,
     spacing: { before: 0, after: 120 },
-    children: [...runs(metaBits.join('   ·   '), { size: 22, color: MUTED })],
+    children: [...runs(metaBits.join('   •   '), { size: 22, color: MUTED })],
   }));
 
-  const nameBits = [`${T.name}: ..............`, `${T.klass}: ..............`, `${T.seat}: ..............`];
+  const blank = (label) => [
+    ...runs(`${label}: `, { size: 22, color: MUTED }),
+    new TextRun({
+      text: '\u00a0'.repeat(14), size: 22, color: MUTED, font: AR_FONT, rightToLeft: true,
+      underline: { type: UnderlineType.SINGLE, color: 'A9B6C2' },
+    }),
+    new TextRun({ text: '    ', size: 22 }),
+  ];
   body.push(new Paragraph({
     bidirectional: isRtl,
     alignment: AlignmentType.CENTER,
     spacing: { before: 0, after: 260 },
-    children: [...runs(nameBits.join('     '), { size: 22, color: MUTED })],
+    children: [...blank(T.name), ...blank(T.klass), ...blank(T.seat)],
   }));
 
   // ── الأسئلة ─────────────────────────────────────────────────────────
@@ -429,8 +436,7 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
               spacing: { before: 10, after: 60 },
               keepNext: true,
               children: [new TextRun({
-                text: ` ${toDigits(index + 1, lang)} `, bold: true, size: 22, color: 'FFFFFF', font: LAT_FONT, rightToLeft: false,
-                shading: { type: ShadingType.CLEAR, fill: NAVY, color: 'auto' },
+                text: `${toDigits(index + 1, lang)})`, bold: true, size: 24, color: NAVY, font: LAT_FONT, rightToLeft: false,
               })],
             })],
           });
