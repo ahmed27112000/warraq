@@ -553,6 +553,9 @@ app.post('/admin/requests/:id/questions', adminOnly, auth.requireCsrf, async (re
   if (!request) return res.status(404).send(views.errorPage({ code: 404, message: 'الطلب مش موجود.' }));
 
   const itemId = Number(req.body.item_id);
+  if (!Number.isInteger(itemId) || itemId <= 0) {
+    return res.redirect(`/admin/requests/${id}?flash=invalid_input`);
+  }
   const item = await db.one('select * from request_items where id = $1 and request_id = $2', [itemId, id]);
   if (!item) return res.redirect(`/admin/requests/${id}?flash=invalid_input`);
 
