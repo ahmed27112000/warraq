@@ -392,6 +392,21 @@ async function requestIds(client, base = '/admin') {
     apiRes = await api(`/api/requests/${apiReqId}/deliver`, { method: 'POST', body: { mode: 'full' } });
     check('التسليم التاني بيترفض 409', () => eq(apiRes.status, 409));
 
+    const sessRes = await admin.get('/api/requests?status=new');
+    check('جلسة الأدمن بتشتغل على الـAPI من غير توكن', () => {
+      eq(sessRes.status, 200);
+      const body = JSON.parse(sessRes.text);
+      if (!body.ok) throw new Error(sessRes.text.slice(0, 200));
+    });
+
+    const sessDeliver = await admin.get(`/api/requests/${apiReqId}`);
+    const sessFileUrl = JSON.parse(sessDeliver.text).request.files[0].url;
+    const sessFile = await admin.get(sessFileUrl);
+    check('تحميل الملف بجلسة الأدمن شغال', () => eq(sessFile.status, 200));
+
+    const anon = await fetch(`${harness.base}/api/requests`);
+    check('من غير توكن ولا جلسة بيترفض 401', () => eq(anon.status, 401));
+
     const apiFileUrl = `${harness.base}${(await api(`/api/requests/${apiReqId}`)).json.request.files[0].url}`;
     const apiFile = await fetch(apiFileUrl, { headers: { authorization: 'Bearer test-api-token' } });
     check('تحميل الملف بالتوكن شغال', () => eq(apiFile.status, 200));

@@ -1467,6 +1467,9 @@ function apiTokenOk(req) {
 app.use('/api', express.json({ limit: '2mb' }));
 
 app.use('/api', (req, res, next) => {
+  // مسموح بالتوكن، أو بجلسة أدمن مسجّل دخول من نفس المتصفح (من غير أي سر محفوظ).
+  const sessionAdmin = req.user && req.user.role === 'admin';
+  if (sessionAdmin) return next();
   if (!API_TOKEN) {
     return res.status(503).json({ ok: false, error: 'api_disabled', message: 'API_TOKEN مش متظبط على السيرفر.' });
   }
@@ -1672,7 +1675,7 @@ app.post('/api/requests/:id/deliver', async (req, res) => {
       mode: req.body.mode === 'partial' ? 'partial' : 'full',
       note: req.body.note ? String(req.body.note).trim() : null,
       files: [],
-      adminUserId: null,
+      adminUserId: req.user ? req.user.id : null,
     });
     const after = await apiBundle(id);
     return res.json({
