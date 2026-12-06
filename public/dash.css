@@ -401,3 +401,15 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
 .wq .qt-field > span { color: var(--acc); }
 .wq .inline-form-row .file-drop { flex: 1 1 auto; position: relative; min-width: 0; }
 .wq .inline-form-row { display: flex; gap: 8px; align-items: stretch; }
+
+/* ---- تباين الدارك مود: عناصر كانت بألوان فاتحة ثابتة ---- */
+.d.dark .wq .kpi .delta { color: #84c3a2; }
+.d.dark .wq .kpi .delta.warn { color: #d9b26d; }
+.d.dark .wq .chip.chip-w { color: #f2d493; background: #332b18; border-color: #4a3f22; }
+.d.dark .wq .chip.chip-n { color: #95d5b2; background: #1c2b23; border-color: #2c4438; }
+.d.dark .wq .chip.chip-d { color: #dcd4c1; background: #2a2620; border-color: #3a352c; }
+.d.dark .wq .timeline, .d.dark .wq .timeline li, .d.dark .wq .timeline time,
+.d.dark .wq .timeline .tl-when { color: var(--ink2); }
+.d.dark .wq input::placeholder, .d.dark .wq textarea::placeholder { color: #a9a396; }
+.d.dark .wq .btn[disabled], .d.dark .wq button[disabled] { color: #cfc9bd; }
+.d.dark .wq .hint, .d.dark .wq .muted, .d.dark .wq .sub { color: var(--mut); }
