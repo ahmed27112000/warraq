@@ -31,7 +31,8 @@ function optionLetters(text) {
   const arabic = (t.match(/[\u0600-\u06FF]/g) || []).length;
   return latin > arabic ? LATIN_LETTERS : OPTION_LETTERS;
 }
-const FONT = 'Arial';
+let FONT = 'IBM Plex Sans Arabic';
+function setFont(name) { if (name) FONT = name; }
 
 const LAYOUTS = ['sheet', 'cards', 'classic', 'modern', 'minimal'];
 const { buildSheetDoc } = require('./sheet');
