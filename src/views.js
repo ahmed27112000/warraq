@@ -741,6 +741,15 @@ function adminLedger({ rows, totals, user, csrf, flash }) {
 
 /* ------------------------------ admin: settings --------------------------- */
 
+function typesCountLabel(n) {
+  const c = Number(n) || 0;
+  if (c === 0) return 'مفيش أنواع أسئلة';
+  if (c === 1) return 'نوع سؤال واحد';
+  if (c === 2) return 'نوعان';
+  if (c <= 10) return `${c} أنواع أسئلة`;
+  return `${c} نوع سؤال`;
+}
+
 function adminSettings({ subjects, types, selectedSubject, minPrice, accepting, allTypes, user, csrf, flash }) {
   const kindLabel = (k) => ANSWER_KINDS[k] || ANSWER_KINDS.text;
 
@@ -749,7 +758,7 @@ function adminSettings({ subjects, types, selectedSubject, minPrice, accepting, 
     return `
       <a class="subject-row ${isActive ? 'is-active' : ''}" href="/admin/settings?subject=${s.id}">
         <span class="subject-row-name">${esc(s.name)}</span>
-        <span class="subject-row-count">${num(s.types_count)} نوع سؤال</span>
+        <span class="subject-row-count">${typesCountLabel(s.types_count)}</span>
         <span class="subject-row-go">${isActive ? 'معروضة دلوقتي' : 'إدارة الأنواع ←'}</span>
       </a>`;
   }).join('');
