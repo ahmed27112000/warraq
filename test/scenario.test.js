@@ -145,7 +145,7 @@ async function requestIds(client, base = '/admin') {
 
     res = await admin.post('/login', { username: 'admin', password: 'Admin@2026' });
     check('دخول الأدمن', () => eq(res.location, '/admin'));
-    res = await teacher.post('/login', { username: 'rabeeh', password: 'Teacher@2026' });
+    res = await teacher.post('/login', { username: 'qa_demo', password: 'Teacher@2026' });
     check('دخول المدرس', () => eq(res.location, '/teacher'));
 
     console.log('\n2) لوحة الأدمن');
@@ -153,7 +153,7 @@ async function requestIds(client, base = '/admin') {
     check('لوحة التحكم 200', () => eq(res.status, 200));
     check('فيها الطلبات والمدرسين', () => {
       includes(res.text, 'الطلبات');
-      includes(res.text, 'مستر عبد الرحيم طه');
+      includes(res.text, 'مستر تجريبي (QA)');
     });
     check('فيها الأرصدة', () => includes(res.text, 'رصيد المدرسين'));
 
@@ -320,7 +320,7 @@ async function requestIds(client, base = '/admin') {
     });
 
     const brandForm = new FormData();
-    brandForm.append('name', 'مستر عبد الرحيم طه');
+    brandForm.append('name', 'مستر تجريبي (QA)');
     brandForm.append('tagline', 'الرياضيات ببساطة');
     brandForm.append('brand_color', '#0d9488');
     brandForm.append('template_key', 'modern');
