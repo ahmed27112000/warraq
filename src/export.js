@@ -179,54 +179,32 @@ function logoRun(logo) {
 }
 
 function buildHeader({ brand, template }) {
+  // هيدر نضيف واحد لكل القوالب: سطر واحد (اسم + سلوجان + بيانات) وخط فاصل رفيع.
+  // من غير جداول ولا إطارات ولا صناديق ولا رسمة.
   const color = cleanColor(brand.color);
-  const name = brand.name || lb(brand).name;
+  const L = lb(brand);
+  const name = brand.name || L.name;
   const tagline = brand.tagline || '';
   const subject = brand.subject || '';
-  const logo = logoRun(brand.logo);
+  const logo = logoRun(brand);
+  const align = brand.lang === 'en' ? AlignmentType.LEFT : AlignmentType.RIGHT;
 
-  const nameRuns = [];
-  if (logo) nameRuns.push(logo, rtl('  ', { size: 20 }));
-  nameRuns.push(...mathRuns(name, { bold: true, size: template === 'minimal' ? 26 : 34, color }));
+  const meta = [
+    subject,
+    brand.duration ? `${L.time}: ${brand.duration}` : '',
+    brand.marks ? `${L.marks}: ${brand.marks}` : '',
+  ].filter(Boolean).join('  •  ');
 
-  const meta = [subject, brand.duration ? `${lb(brand).time}: ${brand.duration}` : '', brand.marks ? `${lb(brand).marks}: ${brand.marks}` : '']
-    .filter(Boolean).join('  ·  ');
+  const runs = [];
+  if (logo) runs.push(logo, rtl('  ', { size: 18 }));
+  runs.push(...mathRuns(name, { bold: true, size: 24, color }));
+  if (tagline) runs.push(...mathRuns('   ' + tagline, { size: 15, color: '5A6B7A' }));
+  if (meta) runs.push(...mathRuns('   •   ' + meta, { size: 15, color: '5A6B7A' }));
 
-  if (template === 'modern') {
-    return new Header({
-      children: [
-        borderParagraph(nameRuns, { color, size: 36, side: 'left', spacing: 40, align: AlignmentType.RIGHT }),
-        tagline ? line([...mathRuns(tagline, { size: 18, color: '5A6B7A' })], { spacing: 40 }) : line([rtl(' ', { size: 8 })], { spacing: 0 }),
-        meta ? line([...mathRuns(meta, { size: 18, color: '5A6B7A' })], { spacing: 120 }) : line([rtl(' ', { size: 8 })], { spacing: 0 }),
-      ],
-    });
-  }
-
-  if (template === 'minimal') {
-    return new Header({
-      children: [
-        line([...nameRuns, ...mathRuns(meta ? '   ' + meta : ' ', { size: 16, color: '7A8794' })], { spacing: 60 }),
-        borderParagraph([rtl(' ', { size: 2 })], { color: 'D9E2EA', size: 4, spacing: 60 }),
-      ],
-    });
-  }
-
-  // classic
   return new Header({
     children: [
-      new Paragraph({
-        bidirectional: true,
-        alignment: AlignmentType.CENTER,
-        spacing: { after: 40 },
-        children: nameRuns,
-      }),
-      tagline
-        ? line([...mathRuns(tagline, { size: 18, color: '5A6B7A' })], { align: AlignmentType.CENTER, spacing: 40 })
-        : line([rtl(' ', { size: 8 })], { align: AlignmentType.CENTER, spacing: 0 }),
-      borderParagraph(
-        [rtl(meta || ' ', { size: 18, color })],
-        { color, size: 10, align: AlignmentType.CENTER, spacing: 160 }
-      ),
+      line(runs, { align, spacing: 40 }),
+      borderParagraph([rtl(' ', { size: 2 })], { color, size: 6, align, spacing: 0 }),
     ],
   });
 }
