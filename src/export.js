@@ -233,18 +233,28 @@ function buildFooter({ brand }) {
   });
 }
 
+// حدود التكامل في الإجابة بتتكتب زي السؤال بالظبط: «from x = 1 to x = 3» مش «from 1 to 3».
+// بيتم وقت التصدير بس — بيانات الطلب نفسه ما بتتغيرش.
+const LIMITS_RE = /\bfrom\s+(−?-?\d+(?:\s*\/\s*\d+)?)\s+to\s+(−?-?\d+(?:\s*\/\s*\d+)?)/g;
+function matchLimits(answer, questionText) {
+  const q = String(questionText || '');
+  if (!/from\s+x\s*=/.test(q)) return answer;
+  return String(answer).replace(LIMITS_RE, (m, a, b) => `from x = ${a} to x = ${b}`);
+}
+
 function answerText(question, letters) {
+  const qText = question.text || '';
   if (question.answer_kind === 'truefalse') {
     return question.model_answer === 'false' ? 'خطأ' : 'صح';
   }
   if (question.answer_kind === 'text') {
-    return question.model_answer || '';
+    return matchLimits(question.model_answer || '', qText);
   }
   const options = Array.isArray(question.options) ? question.options : [];
   const idx = Number(question.correct_index);
   if (Number.isFinite(idx) && options[idx]) {
     const L = letters || OPTION_LETTERS;
-    return `${L[idx] || idx + 1}) ${options[idx]}`;
+    return matchLimits(`${L[idx] || idx + 1}) ${options[idx]}`, qText);
   }
   return '';
 }
@@ -548,7 +558,7 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
       body.push(new Paragraph({
         bidirectional: true,
         alignment: AlignmentType.RIGHT,
-        spacing: { after: 60, line: 340 },
+        spacing: { after: 40, line: 340 },
         keepNext: true,
         children: [
           rtl(`${counter}) `, { bold: true, size: 24, color }),
@@ -562,8 +572,9 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
         body.push(new Paragraph({
           bidirectional: true,
           alignment: AlignmentType.RIGHT,
-          spacing: { after: 40 },
+          spacing: { after: 20 },
           indent: { right: 360 },
+          keepNext: true,
           children: [
             rtl(`${(brand.letters || OPTION_LETTERS)[i] || i + 1}) `, {
               size: 22, bold: isCorrect, color: isCorrect ? color : '0C2230',
@@ -581,7 +592,7 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
           body.push(new Paragraph({
             bidirectional: true,
             alignment: AlignmentType.RIGHT,
-            spacing: { after: 120 },
+            spacing: { after: 100 },
             indent: { right: 360 },
             children: [
               rtl(lb(brand).answer + ': ', { size: 20, bold: true, color }),
