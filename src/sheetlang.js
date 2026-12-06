@@ -78,4 +78,39 @@ const LABELS = {
 };
 function labelsFor(lang) { return LABELS[lang] || LABELS.ar; }
 
-module.exports = { detectSheetLang, lettersFor, labelsFor, scriptCounts, langFromNotes, langOfSourceText: (t) => { const c = scriptCounts(t); if (!c.ar && !c.lat) return null; return c.ar >= c.lat ? 'ar' : 'en'; } };
+
+// اسم المدرس في ورقة إنجليزي: بنستخدم «الاسم بالإنجليزي» من الإعدادات لو موجود،
+// وإلا نقل حرفي تلقائي من العربي (مش ترجمة — مجرد كتابة الاسم بحروف لاتينية).
+const AR2LAT = {
+  'ا': 'a', 'أ': 'a', 'إ': 'e', 'آ': 'a', 'ب': 'b', 'ت': 't', 'ث': 'th', 'ج': 'g',
+  'ح': 'h', 'خ': 'kh', 'د': 'd', 'ذ': 'z', 'ر': 'r', 'ز': 'z', 'س': 's', 'ش': 'sh',
+  'ص': 's', 'ض': 'd', 'ط': 't', 'ظ': 'z', 'ع': 'a', 'غ': 'gh', 'ف': 'f', 'ق': 'q',
+  'ك': 'k', 'ل': 'l', 'م': 'm', 'ن': 'n', 'ه': 'h', 'و': 'w', 'ي': 'y', 'ى': 'a',
+  'ة': 'a', 'ء': '', 'ئ': 'e', 'ؤ': 'o', 'ـ': '',
+};
+function latinName(name) {
+  const src = String(name || '').trim();
+  if (!src) return '';
+  // «مستر» لقب مصري — بيطلع Mr. في الإنجليزي
+  const stripped = src.replace(/^\s*(?:ال)?مستر\s+/, '');
+  // أسماء شائعة بنكتبها بالطريقة المتعارف عليها بدل النقل الحرفي
+  const DICT = {
+    'عبد': 'Abdel', 'الرحيم': 'Rahim', 'رحيم': 'Rahim', 'طه': 'Taha', 'أحمد': 'Ahmed',
+    'محمد': 'Mohamed', 'محمود': 'Mahmoud', 'مصطفى': 'Mostafa', 'علي': 'Ali',
+    'حسن': 'Hassan', 'حسين': 'Hussein', 'إبراهيم': 'Ibrahim', 'يوسف': 'Youssef',
+    'خالد': 'Khaled', 'عمر': 'Omar', 'سيد': 'Sayed', 'رمضان': 'Ramadan',
+    'عبدالرحيم': 'Abdelrahim', 'عبدالرحمن': 'Abdelrahman', 'عبدالله': 'Abdullah',
+    'فتحي': 'Fathy', 'سامي': 'Samy', 'هاني': 'Hany', 'وليد': 'Walid', 'ياسر': 'Yasser',
+  };
+  const mapped = stripped.split(/\s+/).filter(Boolean).map((w) => DICT[w] || w).join(' ');
+  const latinOnly = /^[A-Za-z .'-]+$/.test(mapped);
+  const words = mapped.split(/\s+/).filter(Boolean).map((w) => {
+    if (latinOnly) return w;
+    const letters = w.split('').map((ch) => (AR2LAT[ch] !== undefined ? AR2LAT[ch] : ch)).join('');
+    return letters ? letters.charAt(0).toUpperCase() + letters.slice(1) : '';
+  }).filter(Boolean);
+  const out = words.join(' ');
+  return /^\s*(?:ال)?مستر/.test(src) ? `Mr. ${out}` : out;
+}
+
+module.exports = { latinName, detectSheetLang, lettersFor, labelsFor, scriptCounts, langFromNotes, langOfSourceText: (t) => { const c = scriptCounts(t); if (!c.ar && !c.lat) return null; return c.ar >= c.lat ? 'ar' : 'en'; } };

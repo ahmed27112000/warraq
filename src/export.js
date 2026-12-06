@@ -38,6 +38,7 @@ function setFont(name) { if (name) FONT = name; }
 
 const LAYOUTS = ['sheet', 'cards', 'classic', 'modern', 'minimal'];
 const { buildSheetDoc } = require('./sheet');
+const { latinName } = require('./sheetlang');
 const { mathParts, mathSegments, setDigits: setMathDigits } = require('./mathomml');
 
 function cleanColor(value) {
@@ -254,7 +255,9 @@ function buildHeader({ brand, template }) {
   const TK_PURPLE = '4A1E6E';
   const TK_GOLD = 'D4A32C';
   const L = lb(brand);
-  const name = brand.name || L.name;
+  const name = brand.lang === 'en'
+    ? (brand.teacher_name_en || latinName(brand.name || '') || brand.name || L.name)
+    : (brand.name || L.name);
   const tagline = brand.tagline || '';
   const subject = brand.subject || '';
   const logo = logoRun(brand);
@@ -317,7 +320,9 @@ function buildFooter({ brand }) {
   const TK_PURPLE = '4A1E6E';
   const TK_GOLD = 'D4A32C';
   const L = lb(brand);
-  const name = brand.name || L.name;
+  const name = brand.lang === 'en'
+    ? (brand.teacher_name_en || latinName(brand.name || '') || brand.name || L.name)
+    : (brand.name || L.name);
   const isRtl = brand.lang !== 'en';
   const align = isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT;
 

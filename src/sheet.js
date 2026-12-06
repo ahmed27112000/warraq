@@ -218,7 +218,7 @@ function latinDominant(text) {
   return latin > arabic;
 }
 
-const { detectSheetLang, lettersFor: lettersForLang } = require('./sheetlang');
+const { detectSheetLang, lettersFor: lettersForLang, latinName } = require('./sheetlang');
 
 const LETTERS_AR = ['أ', 'ب', 'ج', 'د', 'هـ', 'و'];
 const LETTERS_EN = ['A', 'B', 'C', 'D', 'E', 'F'];
@@ -320,7 +320,10 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
   const duration = (request && request.duration_min) || brand.duration || '';
   const grade = (request && (request.grade || request.class_name || request.stage)) || brand.grade || '';
   // اسم المدرس هو العنوان الأساسي في الهيدر؛ السلوجان/التاجلاين تحته بس لو مختلف
-  const teacherName = brand.name || brand.slogan || 'اسم المدرس';
+  const rawName = brand.name || brand.slogan || 'اسم المدرس';
+  const teacherName = detectSheetLang({ request, brand, questions }) === 'en'
+    ? (brand.teacher_name_en || latinName(rawName) || rawName)
+    : rawName;
   const tagline = brand.tagline && brand.tagline !== teacherName ? brand.tagline : '';
   // رسمة المادة اتشالت من الهيدر المضغوط (بقت خربشة) — سايبين خط فاصل رفيع
   const qCount = questions.length;

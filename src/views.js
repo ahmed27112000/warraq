@@ -8,7 +8,7 @@ const { toDigits } = require('./digits');
 const fs = require('node:fs');
 const path = require('node:path');
 const { calcCost } = require('./pricing');
-const { detectSheetLang, lettersFor, labelsFor } = require('./sheetlang');
+const { detectSheetLang, lettersFor, labelsFor, latinName } = require('./sheetlang');
 
 const BRAND = process.env.BRAND_NAME || 'ورّاق';
 
@@ -2611,9 +2611,13 @@ Object.assign(module.exports, { brandPage, adminTemplates, templatePreviewPage, 
  */
 
 function pdfHeader({ brand, template, T = pdfLabels(false), lang = 'ar' }) {
+  // ورقة إنجليزي: اسم المدرس لاتيني (من الإعدادات أو نقل حرفي)، والعربي زي ما هو
+  const shownName = lang === 'en'
+    ? (brand.teacher_name_en || latinName(brand.name || '') || brand.name || '')
+    : (brand.name || '');
   const logo = brand.logo_url
     ? `<img src="${esc(brand.logo_url)}" alt="">`
-    : `<span>${esc((brand.name || 'م').trim().charAt(0))}</span>`;
+    : `<span>${esc((shownName || 'م').trim().charAt(0))}</span>`;
   const meta = [brand.subject, brand.duration ? `${T.time}: ${num(brand.duration)}` : '',
     brand.marks ? `${T.marks}: ${num(brand.marks)}` : ''].filter(Boolean).join(' · ');
 
@@ -2627,7 +2631,7 @@ function pdfHeader({ brand, template, T = pdfLabels(false), lang = 'ar' }) {
     <header class="pdf-head pdf-head-${template}">
       <div class="pdf-logo">${logo}</div>
       <div class="pdf-id">
-        <strong>${esc(brand.name || 'اسم المدرس')}</strong>
+        <strong>${esc(shownName || 'اسم المدرس')}</strong>
         ${brand.tagline ? `<span>${esc(brand.tagline)}</span>` : ''}
       </div>
       <div class="pdf-chips">${chips}</div>
@@ -2706,7 +2710,7 @@ function pageShell({ brand, template, title, withAnswers, T = labelsFor('ar'), l
       </div>
       <div class="pdf-body"></div>
       <footer class="pdf-foot">
-        <span>${esc(brand.name || '')}</span>
+        <span>${esc(lang === 'en' ? (brand.teacher_name_en || latinName(brand.name || '') || brand.name || '') : (brand.name || ''))}</span>
         <span class="pdf-foot-num">${T.page} 1 ${T.of} 1</span>
       </footer>
     </section>`;
