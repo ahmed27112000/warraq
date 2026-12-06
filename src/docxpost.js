@@ -52,6 +52,12 @@ function postProcess(buffer, { mathSize = 24, embedFonts = true } = {}) {
     // m:nary: ترتيب naryPr القياسي (chr, limLoc, grow, ctrlPr) + حجم display للعلامة والحدود
     const narySz = Math.round(mathSize * 2.6);
     const ctrl = `<m:ctrlPr><w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/><w:sz w:val="${narySz}"/><w:szCs w:val="${narySz}"/></w:rPr></m:ctrlPr>`;
+    // معادلة لوحدها في فقرة = display (m:oMathPara) عشان الحدود تاخد مساحتها
+    patched = patched.replace(/(<w:p\b[^>]*>(?:<w:pPr>[\s\S]*?<\/w:pPr>)?)(<m:oMath>[\s\S]*?<\/m:oMath>)(<\/w:p>)/g,
+      '$1<m:oMathPara><m:oMathParaPr><m:jc m:val="center"/></m:oMathParaPr>$2</m:oMathPara>$3');
+    // مسافة رقيقة جوه الحدود عشان تزحزح الأرقام عن جسم العلامة (WPS مش بيحسب ctrlPr)
+    patched = patched.replace(/<m:sub>(?!<m:r><w:rPr>[\s\S]{0,120}?<m:t>\u2009)/g, '<m:sub><m:r><m:t>\u2009</m:t></m:r>');
+    patched = patched.replace(/<m:sup>(?!<m:r><w:rPr>[\s\S]{0,120}?<m:t>\u2009)/g, '<m:sup><m:r><m:t>\u2009</m:t></m:r>');
     patched = patched.replace(/<m:naryPr[\s\S]*?<\/m:naryPr>|<m:naryPr\/>/g, (blk) => {
       const lim = /<m:limLoc[^>]*\/>/.exec(blk);
       return `<m:naryPr><m:chr m:val="∫"/>${lim ? lim[0] : '<m:limLoc m:val="undOvr"/>'}<m:grow m:val="1"/>${ctrl}</m:naryPr>`;
