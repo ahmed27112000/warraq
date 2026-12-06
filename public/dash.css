@@ -236,3 +236,38 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
 .wq .page-head .muted { font: 400 10.5px/1.6 'IBM Plex Sans Arabic', sans-serif; color: var(--mut); margin-top: 4px; }
 .wq .page-head .head-actions { margin-top: 8px; display: flex; gap: 8px; flex-wrap: wrap; }
 .wq .card { margin: 0 12px 12px; }
+
+/* ---------- admin tables inside the design shell ---------- */
+.wq .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.wq .table { width: 100%; border-collapse: collapse; font: 500 10.5px/1.5 'IBM Plex Sans Arabic', sans-serif; }
+.wq .table thead th { font: 700 9px/1 'IBM Plex Sans Arabic', sans-serif; color: var(--mut); text-align: start; padding: 8px 6px; border-bottom: 1px solid var(--bord); white-space: nowrap; }
+.wq .table td { padding: 9px 6px; border-bottom: 1px solid var(--bord); color: var(--ink2); vertical-align: top; }
+.wq .table tbody tr:last-child td { border-bottom: 0; }
+.wq .cell-strong { font: 700 10.5px/1.4 'IBM Plex Sans Arabic', sans-serif; color: var(--ink); }
+.wq .cell-sub { font: 400 9px/1.5 'IBM Plex Sans Arabic', sans-serif; color: var(--mut); }
+.wq .cell-link { color: var(--acc); font-weight: 700; text-decoration: none; }
+.wq .cell-id { font: 600 9.5px 'Inter', sans-serif; color: var(--mut); }
+.wq .cell-cost strong { font: 700 12px 'Inter', sans-serif; color: var(--ink); }
+.wq .cell-cost span { font: 500 8.5px 'IBM Plex Sans Arabic', sans-serif; color: var(--mut); margin-inline-start: 2px; }
+.wq .badge { display: inline-flex; align-items: center; gap: 4px; font: 700 8px/1 'IBM Plex Sans Arabic', sans-serif; padding: 4px 7px; border-radius: 5px; background: var(--chip); color: var(--ink2); border: 1px solid var(--bord); white-space: nowrap; }
+.wq .badge i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; display: inline-block; }
+.wq .badge-pending { color: #8a6218; background: #fbf1d6; border-color: #eeddb0; }
+.wq .badge-in_progress { color: #3d6791; background: #e9f1f9; border-color: #dbe5f0; }
+.wq .badge-delivered { color: #2f6b52; background: #eaf3ec; border-color: #cbe0d2; }
+.wq .badge-completed { color: #2f6b52; background: #eaf3ec; border-color: #cbe0d2; }
+.wq .badge-rejected { color: #8a3b3b; background: #fbeaea; border-color: #eed0d0; }
+.wq .tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+.wq .tab { font: 700 9px/1 'IBM Plex Sans Arabic', sans-serif; color: var(--mut); text-decoration: none; padding: 6px 9px; border-radius: 999px; border: 1px solid var(--bord); background: var(--card); white-space: nowrap; }
+.wq .tab.is-active { color: var(--acc); border-color: var(--acc); background: var(--acc-soft); }
+.wq .card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.wq .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 12px 12px; }
+.wq .stat-card { background: var(--card); border: 1px solid var(--bord); border-radius: 14px; box-shadow: var(--shadow); padding: 12px; }
+.wq .stat-card strong { font: 600 20px/1.1 'Inter', sans-serif; color: var(--ink); display: block; font-variant-numeric: tabular-nums; }
+.wq .stat-card span { font: 500 9.5px/1.4 'IBM Plex Sans Arabic', sans-serif; color: var(--mut); display: block; margin-top: 5px; }
+.wq .switch-card { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.wq .switch-card p { font: 400 9.5px/1.6 'IBM Plex Sans Arabic', sans-serif; color: var(--mut); margin-top: 3px; }
+.wq .switch-info { display: flex; align-items: flex-start; gap: 8px; }
+.wq .pulse { width: 8px; height: 8px; border-radius: 50%; background: #2f6b52; margin-top: 5px; flex: 0 0 8px; }
+.wq .pulse.off { background: #b91c1c; }
+.wq .btn-sm { min-height: 32px; height: 32px; font-size: 10px; padding: 0 10px; }
+.wq .btn-danger { background: #b91c1c; color: #fff; border: 0; border-radius: 12px; min-height: 44px; font: 700 11px 'IBM Plex Sans Arabic', sans-serif; }

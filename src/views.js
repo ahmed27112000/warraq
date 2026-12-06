@@ -229,6 +229,7 @@ function progressPct(items) {
 /* ---------------------------------- layout -------------------------------- */
 
 function layout({ title, user, active = '', body, flash = '', csrf = '', theme = null }) {
+  if (!theme && user && user.role === 'admin') theme = subjectTheme(null);
   const nav = user && user.role === 'admin'
     ? [
       { href: '/admin', label: 'الطلبات', key: 'requests' },
