@@ -1285,13 +1285,17 @@ app.get('/sw.js', (req, res) => {
 /* -------------------------------- health ---------------------------------- */
 
 app.get('/healthz', async (req, res) => {
+  // فحص الحياة لازم يرد 200 طول ما السيرفر شغال، وحالة قاعدة البيانات تيجي كحقل
+  let dbState = 'ok';
+  let dbError = null;
   try {
     await db.q('select 1');
-    res.json({ ok: true, storage: storage.DRIVER });
   } catch (err) {
-    console.error('[healthz]', err.code || '', err.message);
-    res.status(500).json({ ok: false, error: err.message });
+    dbState = 'down';
+    dbError = `${err.code || ''} ${err.message}`.trim();
+    console.error('[healthz]', dbError);
   }
+  res.json({ ok: true, db: dbState, db_error: dbError, storage: storage.DRIVER });
 });
 
 /* -------------------------------- errors ---------------------------------- */
