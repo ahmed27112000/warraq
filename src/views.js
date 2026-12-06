@@ -2080,6 +2080,25 @@ const PAPER_CSS = `
       .pdf-q-marks, .pdf-meta, .pdf-foot, .pdf-end-box span { font-size: 9pt; }
       /* الورقة اللاتينية: السؤال بلوك LTR — الرقم والدرجة على الشمال ورا بعض */
       .pdf-ltr .pdf-q-line, .pdf-ltr .pdf-opts, .pdf-ltr .pdf-answer { direction: ltr; text-align: left; }
+      /* ── هيدر مضغوط (طلب أحمد): سطر واحد صغير + شريط رفيع، وأول سؤال يبدأ بدري ── */
+      .pdf-page { padding: 11mm 12mm 12mm; }
+      .pdf-head { padding-bottom: 2.5mm; gap: 5px; }
+      .pdf-logo { width: 10mm; height: 10mm; border-radius: 2.5mm; font-size: 11pt; }
+      .pdf-id { line-height: 1.15; }
+      .pdf-id strong { font-size: 11.5pt; }
+      .pdf-id span { font-size: 8pt; }
+      .pdf-meta { font-size: 8pt; max-width: 78mm; line-height: 1.25; }
+      .pdf-head-classic { padding-bottom: 2.5mm; }
+      .pdf-head-modern { padding-inline-start: 4mm; border-inline-start-width: 2mm; }
+      .pdf-title { flex-direction: row; align-items: baseline; justify-content: center; gap: 2mm; padding: 1.5mm 0 3mm; }
+      .pdf-title strong { font-size: 12.5pt; }
+      .pdf-title span { font-size: 9pt; }
+      .pdf-body { row-gap: 8mm; }
+      .pdf-q-line { line-height: 1.6; }
+      .pdf-opts { line-height: 1.5; }
+      .pdf-answer { margin-top: 1mm; }
+      .pdf-end { padding-top: 2mm; }
+      .pdf-end-boxes { margin-top: 4mm; }
     </style>`;
 
 function withPaperCss(html) {
@@ -2618,7 +2637,14 @@ function printPage({ req, brand, questions, withAnswers, template, isAdmin, user
             if (lastBody.scrollHeight - lastBody.clientHeight > 1) {
               lastBody.removeChild(endNode);
               var extra = makePage(false);
-              extra.querySelector('.pdf-body').appendChild(endNode);
+              var extraBody = extra.querySelector('.pdf-body');
+              // صفحة فيها «انتهت الأسئلة» بس ممنوعة: بننقل معاها آخر سؤال
+              var lastQ = lastBody.lastElementChild;
+              if (lastQ && lastQ.classList.contains('pdf-q') && lastBody.children.length > 1) {
+                lastBody.removeChild(lastQ);
+                extraBody.appendChild(lastQ);
+              }
+              extraBody.appendChild(endNode);
               pages.push(extra);
             }
             endTpl.parentNode.removeChild(endTpl);

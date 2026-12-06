@@ -246,22 +246,22 @@ function metaCell(caption, value, { first = false, field = null } = {}) {
     borders: hairBorders,
     width: { size: 16, type: WidthType.PERCENTAGE },
     shading: { type: ShadingType.CLEAR, fill: first ? 'EEF2F6' : 'F7F9FB', color: 'auto' },
-    margins: { top: 60, bottom: 60, left: 55, right: 55 },
+    margins: { top: 18, bottom: 18, left: 40, right: 40 },
     verticalAlign: VerticalAlign.CENTER,
     children: [
       new Paragraph({
         bidirectional: true,
         alignment: AlignmentType.RIGHT,
         spacing: { after: 20 },
-        children: [new TextRun({ text: caption, size: 14, color: MUTED, font: AR_FONT, rightToLeft: true })],
+        children: [new TextRun({ text: caption, size: 12, color: MUTED, font: AR_FONT, rightToLeft: true })],
       }),
       new Paragraph({
         bidirectional: true,
         alignment: AlignmentType.RIGHT,
         spacing: { after: 0 },
         children: field
-          ? [new TextRun({ children: [field], size: 18, bold: true, color: NAVY, font: LAT_FONT, rightToLeft: false })]
-          : [...runs(value, { size: 18, bold: true, color: NAVY })],
+          ? [new TextRun({ children: [field], size: 16, bold: true, color: NAVY, font: LAT_FONT, rightToLeft: false })]
+          : [...runs(value, { size: 16, bold: true, color: NAVY })],
       }),
     ],
   });
@@ -272,7 +272,9 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
   const totalMarks = (request && request.total_marks) || brand.marks || '';
   const duration = (request && request.duration_min) || brand.duration || '';
   const grade = (request && (request.grade || request.class_name || request.stage)) || brand.grade || '';
-  const slogan = brand.slogan || brand.tagline || brand.name || 'اسم المدرس';
+  // اسم المدرس هو العنوان الأساسي في الهيدر؛ السلوجان/التاجلاين تحته بس لو مختلف
+  const teacherName = brand.name || brand.slogan || 'اسم المدرس';
+  const tagline = brand.tagline && brand.tagline !== teacherName ? brand.tagline : '';
   const art = artworkFor(subject);
   const qCount = questions.length;
   // لغة الورقة من محتوى الطلب نفسه (الملف المرفوع/الملاحظات/الأسئلة) مش من اسم المادة
@@ -306,53 +308,49 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
           children: [
             new TableCell({
               borders: noBorders,
-              width: { size: 68, type: WidthType.PERCENTAGE },
-              verticalAlign: VerticalAlign.TOP,
+              width: { size: 74, type: WidthType.PERCENTAGE },
+              verticalAlign: VerticalAlign.CENTER,
               margins: { top: 0, bottom: 0, left: 0, right: 0 },
-              children: [
-                new Paragraph({
-                  bidirectional: isRtl,
-                  alignment: AL,
-                  spacing: { after: 30 },
-                  children: [...runs(slogan, { size: 34, bold: true, color: NAVY })],
-                }),
-                new Paragraph({
-                  bidirectional: isRtl,
-                  alignment: AL,
-                  spacing: { after: 0 },
-                  border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: NAVY, space: 3 } },
-                  children: [...runs([subject, grade].filter(Boolean).join('  ·  ') || ' ', { size: 18, color: MUTED })],
-                }),
-              ],
+              children: [new Paragraph({
+                bidirectional: isRtl,
+                alignment: AL,
+                spacing: { before: 0, after: 0 },
+                children: [
+                  ...runs(teacherName, { size: 22, bold: true, color: NAVY }),
+                  ...(tagline ? [...runs(`   ${tagline}`, { size: 13, color: MUTED })] : []),
+                  ...(subject || grade
+                    ? [...runs(`   ${[subject, grade].filter(Boolean).join('  ·  ')}`, { size: 13, color: MUTED })]
+                    : []),
+                ],
+              })],
             }),
             new TableCell({
               borders: noBorders,
-              width: { size: 32, type: WidthType.PERCENTAGE },
-              verticalAlign: VerticalAlign.TOP,
+              width: { size: 26, type: WidthType.PERCENTAGE },
+              verticalAlign: VerticalAlign.CENTER,
               margins: { top: 0, bottom: 0, left: 0, right: 0 },
               children: [new Paragraph({
                 bidirectional: isRtl,
                 alignment: AlignmentType.LEFT,
-                spacing: { after: 0 },
+                spacing: { before: 0, after: 0 },
                 children: [new TextRun({
                   text: withAnswers ? T.model : T.student,
-                  size: 20, color: GREEN, bold: true, font: AR_FONT, rightToLeft: true,
+                  size: 14, color: GREEN, bold: true, font: AR_FONT, rightToLeft: true,
                 })],
               })],
             }),
           ],
         })],
       }),
-      // رسمة المادة — صورة جاهزة حسب المادة؛ لو الملف مش موجود البوكس بيختفي خالص
+      // رسمة المادة — شريط رفيع بس (9:1)؛ لو الملف مش موجود البوكس بيختفي خالص
       ...(art
         ? [new Paragraph({
             bidirectional: false,
             alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
-            spacing: { before: 20, after: 20 },
-            children: [new ImageRun({ type: 'png', data: art, transformation: { width: 680, height: 76 } })],
+            spacing: { before: 10, after: 10 },
+            children: [new ImageRun({ type: 'png', data: art, transformation: { width: 270, height: 30 } })],
           })]
         : []),
-      new Paragraph({ spacing: { after: 60 }, children: [] }),
     ],
   });
 
@@ -386,8 +384,8 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
   body.push(new Paragraph({
     bidirectional: isRtl,
     alignment: AL,
-    spacing: { before: 60, after: 140 },
-    children: [...runs((request && request.title) || 'امتحان', { size: 32, bold: true, color: NAVY })],
+    spacing: { before: 0, after: 70 },
+    children: [...runs((request && request.title) || 'امتحان', { size: 28, bold: true, color: NAVY })],
   }));
 
   body.push(new Table({
@@ -411,12 +409,12 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
   const nameCell = (label) => new TableCell({
     borders: { bottom: { style: BorderStyle.SINGLE, size: 6, color: '8FA0B0' }, top: NO_BORDER, left: NO_BORDER, right: NO_BORDER },
     width: { size: 33, type: WidthType.PERCENTAGE },
-    margins: { top: 40, bottom: 40, left: 60, right: 60 },
+    margins: { top: 16, bottom: 16, left: 60, right: 60 },
     children: [new Paragraph({
       bidirectional: isRtl,
       alignment: AL,
-      spacing: { before: 120, after: 20 },
-      children: [...runs(label, { size: 18, color: MUTED })],
+      spacing: { before: 30, after: 0 },
+      children: [...runs(label, { size: 16, color: MUTED })],
     })],
   });
 
@@ -429,7 +427,7 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
     })],
   }));
 
-  body.push(new Paragraph({ spacing: { after: 120 }, children: [] }));
+  body.push(new Paragraph({ spacing: { after: 40 }, children: [] }));
 
   body.push(new Table({
     width: { size: 40, type: WidthType.PERCENTAGE },
@@ -438,11 +436,11 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
     rows: [new TableRow({
       children: [new TableCell({
         borders: hairBorders,
-        margins: { top: 80, bottom: 80, left: 100, right: 100 },
+        margins: { top: 25, bottom: 25, left: 100, right: 100 },
         children: [new Paragraph({
           bidirectional: true,
           alignment: AlignmentType.CENTER,
-          children: [...runs(`${T.score}:  ______  /  ${dg(totalMarks) || '—'}`, { size: 22, bold: true, color: NAVY })],
+          children: [...runs(`${T.score}:  ______  /  ${dg(totalMarks) || '—'}`, { size: 18, bold: true, color: NAVY })],
         })],
       })],
     })],
@@ -504,7 +502,7 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
       children.push(new Paragraph({
         bidirectional: isRtl,
         alignment: AL,
-        spacing: { after: 50, line: 360 },
+        spacing: { after: 40, line: 320 },
         indent: IND,
         keepNext: true,
         children: [
@@ -540,7 +538,7 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
     }
 
     body.push(keepBlock(children));
-    body.push(new Paragraph({ spacing: { line: 60, lineRule: 'exact', after: 260 }, children: [] }));
+    body.push(new Paragraph({ spacing: { line: 40, lineRule: 'exact', after: 170 }, children: [] }));
   });
 
   body.push(new Paragraph({
