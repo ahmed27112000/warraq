@@ -531,3 +531,25 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
   .wq .back, .wq .cell-link, .wq .hd a, .wq .row a { display: inline-flex; align-items: center; min-height: 44px; }
 }
 .wq .cell-strong { overflow-wrap: normal; word-break: keep-all; }
+
+/* ---------- كثافة الديسكتوب (≥900px): مش موبايل متمدّد ---------- */
+@media (min-width: 900px) {
+  .wq .heroband { margin-bottom: 10px; }
+  .wq .thero { padding: 10px 24px 12px; }
+  .wq .thero h1 { font-size: 21px; margin-top: 6px; }
+  .wq .thero .sub { max-width: 70ch; }
+  .wq .page-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 24px 10px; margin-bottom: 10px; }
+  .wq .page-head .head-actions { margin-top: 0; }
+  .wq .page-head .muted { margin-top: 2px; max-width: 70ch; }
+  .wq .stat { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto;
+    align-items: center; column-gap: 12px; row-gap: 1px; padding: 12px 14px; }
+  .wq .stat .stat-value { grid-row: 1 / span 2; font-size: 24px; line-height: 1; }
+  .wq .stat .stat-label { font-size: 13px; }
+  .wq .stat .stat-hint { margin-top: 0; }
+  .wq .stats-grid { gap: 10px; }
+  .wq .page-head h1 { font-size: 19px; }
+  .wq .page-head .quick-nav { padding: 4px 0; }
+  .wq .card { margin-bottom: 10px; }
+  .table th, .table td { padding: 9px 12px; }
+  .wq .card-head h2, .wq .card h2 { font-size: 13px; }
+}

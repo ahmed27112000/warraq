@@ -21,8 +21,8 @@ const TYPES = [
 ];
 
 const TEACHER = {
-  name: 'مستر عبد الرحيم طه',
-  username: 'rabeeh',
+  name: 'مستر تجريبي (QA)',
+  username: 'qa_demo',
   password: 'Teacher@2026',
   phone: '01001234567',
   tagline: 'الرياضيات ببساطة · شرح وأسئلة على كل درس',
