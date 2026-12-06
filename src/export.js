@@ -211,7 +211,7 @@ function answerText(question) {
   const options = Array.isArray(question.options) ? question.options : [];
   const idx = Number(question.correct_index);
   if (Number.isFinite(idx) && options[idx]) {
-    return `${OPTION_LETTERS[idx] || idx + 1}. ${options[idx]}`;
+    return `${OPTION_LETTERS[idx] || idx + 1}) ${options[idx]}`;
   }
   return '';
 }
@@ -252,7 +252,7 @@ function cardTable(children, { shading = 'FFFFFF', border = CARD_BORDER } = {}) 
 function dashedRule() {
   return new Paragraph({
     bidirectional: true,
-    spacing: { before: 60, after: 100 },
+    spacing: { before: 40, after: 60 },
     border: { bottom: { style: BorderStyle.DASHED, size: 6, color: 'C7D2DC', space: 1 } },
     children: [rtl(' ', { size: 2 })],
   });
@@ -368,7 +368,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
             spacing: { after: 40, line: 320 },
             indent: { right: 240 },
             children: [
-              ...mathRuns(`${OPTION_LETTERS[i] || i + 1}) ${isCorrect ? '✓ ' : ''}${opt}`, {
+              ...mathRuns(`${OPTION_LETTERS[i] || i + 1}) ${isCorrect ? '✓ ' : ''}${opt}`.replace(`${OPTION_LETTERS[i] || i + 1})`, `\u2066${OPTION_LETTERS[i] || i + 1})\u2069`), {
                 size: 22, bold: isCorrect, color: isCorrect ? GREEN : '243447',
               }),
             ],
@@ -391,7 +391,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
           alignment: AlignmentType.RIGHT,
           spacing: { after: 40, line: 320 },
           indent: { right: 240 },
-          children: [...mathRuns(`${OPTION_LETTERS[i] || i + 1}. ${opt}`, { size: 22, color: '243447' })],
+          children: [...mathRuns(`${OPTION_LETTERS[i] || i + 1}) ${opt}`.replace(`${OPTION_LETTERS[i] || i + 1})`, `\u2066${OPTION_LETTERS[i] || i + 1})\u2069`), { size: 22, color: '243447' })],
         }));
       });
     } else if (question.answer_kind === 'truefalse') {
@@ -424,7 +424,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
       footers: {
         default: new Footer({
           children: [new Paragraph({
-            bidirectional: true,
+            bidirectional: false,
             alignment: AlignmentType.CENTER,
             children: [
               new TextRun({ children: [PageNumber.CURRENT], size: 18, color: MUTED, font: FONT, rightToLeft: false }),
