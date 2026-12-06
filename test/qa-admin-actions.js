@@ -154,6 +154,16 @@ async function click(page, sel, wait = 4000) {
       /اتسلّم|تم التسليم|delivered|سلّم/.test(t) ? ok('تسليم كامل: ' + t) : bad('تسليم كامل: ' + (t || page.url()));
       const dl = await page.$$eval('a[href*="/files/"], a[href*="download"]', (as) => as.map((a) => a.getAttribute('href')));
       dl.length ? ok('روابط تنزيل بعد التسليم: ' + dl.length) : bad('مفيش روابط تنزيل بعد التسليم');
+      for (const href of dl.slice(0, 4)) {
+        const r = await page.evaluate(async (url) => {
+          const res = await fetch(url, { credentials: 'same-origin' });
+          const buf = await res.arrayBuffer();
+          return { status: res.status, len: buf.byteLength, type: res.headers.get('content-type') };
+        }, href).catch((e) => ({ status: 0, err: e.message }));
+        r.status === 200 && r.len > 100
+          ? ok('تنزيل ' + String(href).slice(0, 34) + ' → ' + r.len + ' بايت (' + r.type + ')')
+          : bad('تنزيل ' + href + ' → ' + JSON.stringify(r));
+      }
       await page.screenshot({ path: path.join(SHOTS, 'delivered-' + W + '.png') });
     }
 
