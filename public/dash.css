@@ -216,3 +216,16 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
 .wq .request-side { margin-top: 0; }
 .wq .cost-card { margin: 0 0 12px; }
 .wq .cost-total strong { color: var(--acc); }
+
+/* ---------- request detail inside the design shell ---------- */
+.wq .spec-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.wq .spec-grid > div { background: var(--chip); border: 1px solid var(--bord); border-radius: 12px; padding: 10px 12px; }
+.wq .spec-grid dt { font: 500 9.5px/1.4 'IBM Plex Sans Arabic', sans-serif; color: var(--mut); }
+.wq .spec-grid dd { font: 600 15px/1.2 'Inter', 'IBM Plex Sans Arabic', sans-serif; color: var(--ink); margin-top: 4px; font-variant-numeric: tabular-nums; }
+.wq .spec-grid .spec-cost { grid-column: 1 / -1; }
+.wq .spec-grid .spec-cost dd { color: var(--acc); }
+.wq .note-box { margin-top: 10px; background: var(--chip); border-radius: 12px; padding: 10px 12px; font: 400 10px/1.6 'IBM Plex Sans Arabic', sans-serif; color: var(--ink2); }
+.wq .note-box strong { display: block; font: 700 9.5px 'IBM Plex Sans Arabic', sans-serif; color: var(--acc); margin-bottom: 4px; }
+.wq .pdf-links { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+.wq .inline-form { margin-top: 10px; }
+.wq .progress-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

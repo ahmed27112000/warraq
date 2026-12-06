@@ -1341,15 +1341,28 @@ function requestPage({ req, items = [], lessonFiles, resultFiles, referenceFiles
       </details>
     </section>` : '';
 
-  const body = `
-    <section class="page-head">
+  const theme = !isAdmin ? subjectTheme(teacher && teacher.subject_name) : null;
+  const headBlock = theme
+    ? `<div class="heroband">
+        ${watermark(theme.wm)}
+        <div class="thero">
+          <a class="back" href="/teacher">→ رجوع</a>
+          <span class="chip2">طلب #${num(req.id)} · ${esc((STATUS[req.status] || {}).label || req.status)}</span>
+          <h1>${esc(req.title)}</h1>
+          <div class="sub">${esc(req.teacher_name)} · ${fmtDate(req.created_at)}</div>
+        </div>
+      </div>`
+    : `<section class="page-head">
       <div>
-        <a class="back" href="${isAdmin ? '/admin' : '/teacher'}">→ رجوع</a>
+        <a class="back" href="/admin">→ رجوع</a>
         <h1>${esc(req.title)}</h1>
         <p class="muted">طلب #${req.id} · ${esc(req.teacher_name)} · ${fmtDate(req.created_at)}</p>
       </div>
       <div class="head-actions">${statusBadge(req.status)}${stopBadge(req)}</div>
-    </section>
+    </section>`;
+
+  const body = `
+    ${headBlock}
 
     <div class="request-grid">
       <div class="request-main">
@@ -1456,7 +1469,7 @@ function requestPage({ req, items = [], lessonFiles, resultFiles, referenceFiles
       </aside>
     </div>`;
 
-  return layout({ title: `طلب #${req.id}`, user, csrf, active: isAdmin ? 'requests' : 'home', flash, body });
+  return layout({ title: `طلب #${req.id}`, user, csrf, active: isAdmin ? 'requests' : 'home', flash, body, theme });
 }
 
 /* ------------------------------ teacher pages ----------------------------- */
