@@ -1455,7 +1455,11 @@ function requestPage({ req, items = [], lessonFiles, resultFiles, referenceFiles
           ${!isAdmin && active ? `
             <form method="post" action="/teacher/requests/${req.id}/reference" enctype="multipart/form-data" class="inline-form-row" style="margin-top:12px">
               <input type="hidden" name="_csrf" value="${esc(csrf)}">
-              <input type="file" name="reference" accept=".png,.jpg,.jpeg,.webp,.pdf" required>
+              <span class="file-drop">
+                <span class="file-cta">اختار صورة</span>
+                <span class="file-name">مفيش ملف مختار</span>
+                <input type="file" name="reference" accept=".png,.jpg,.jpeg,.webp,.pdf" required class="file-native">
+              </span>
               <button class="btn btn-ghost btn-sm" type="submit">رفع الصورة المرجعية</button>
             </form>` : ''}
         </section>
@@ -2001,7 +2005,11 @@ function brandPage({ teacher, templates, user, csrf, flash, canEdit, subjectName
               </a>
             </div>` : '<small class="hint">ارفع صورة امتحان عاجبك تصميمه، وهنراعيها في التسليم.</small>'}
           <div class="inline-form-row">
-            <input type="file" name="reference" accept=".png,.jpg,.jpeg,.webp,.pdf" ${canEdit ? '' : 'disabled'} form="brand-reference-form">
+            <span class="file-drop">
+              <span class="file-cta">اختار صورة</span>
+              <span class="file-name">مفيش ملف مختار</span>
+              <input type="file" name="reference" accept=".png,.jpg,.jpeg,.webp,.pdf" ${canEdit ? '' : 'disabled'} form="brand-reference-form" class="file-native">
+            </span>
             <button class="btn btn-ghost btn-sm" type="submit" form="brand-reference-form" ${canEdit ? '' : 'disabled'}>رفع المرجع</button>
           </div>
           ${teacher.reference_url && canEdit ? `

@@ -388,3 +388,13 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
   #wq .page-head { margin-bottom: 16px; }
   #wq .grid-2 { grid-template-columns: 1fr 1fr; }
 }
+
+/* ---------- uniform field heights + Arabic file pickers ---------- */
+.wq .qt-field input, .wq .qt-field select {
+  width: 100%; min-height: 42px; box-sizing: border-box; padding: 10px 12px;
+  border: 1px solid var(--bord); border-radius: 12px; background: var(--card); color: var(--ink);
+  font: 500 12px/1.4 'IBM Plex Sans Arabic', sans-serif;
+}
+.wq .qt-field > span { color: var(--acc); }
+.wq .inline-form-row .file-drop { flex: 1 1 auto; position: relative; min-width: 0; }
+.wq .inline-form-row { display: flex; gap: 8px; align-items: stretch; }
