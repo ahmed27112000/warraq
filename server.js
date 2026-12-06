@@ -1316,7 +1316,19 @@ app.use((err, req, res, next) => {
 
 /* --------------------------------- start ---------------------------------- */
 
-if (require.main === module) {
+async function boot() {
+  if (process.env.RUN_MIGRATIONS === 'true') {
+    try {
+      const migrate = require('./scripts/migrate');
+      await migrate.run();
+      console.log('[migrate] schema تمام');
+      const admin = await migrate.ensureAdmin();
+      if (admin) console.log('[migrate] الأدمن:', admin.created ? `اتعمل (${admin.username})` : 'موجود بالفعل');
+    } catch (err) {
+      console.error('[migrate] فشل:', err.code || '', err.message);
+    }
+  }
+
   const server = app.listen(PORT, HOST, () => {
     console.log(`ورّاق — شغال على http://localhost:${PORT} (تخزين: ${storage.DRIVER})`);
     db.q('select 1')
@@ -1334,5 +1346,7 @@ if (require.main === module) {
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
 }
+
+if (require.main === module) boot();
 
 module.exports = app;

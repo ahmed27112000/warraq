@@ -13,7 +13,8 @@
     "create-admin": "node --env-file-if-exists=.env scripts/create-admin.js",
     "seed-demo": "node --env-file-if-exists=.env scripts/seed-demo.js",
     "test": "node test/scenario.test.js",
-    "screenshots": "node test/screenshots.js"
+    "screenshots": "node test/screenshots.js",
+    "migrate": "node --env-file-if-exists=.env scripts/migrate.js"
   },
   "dependencies": {
     "docx": "^9.16.2",
