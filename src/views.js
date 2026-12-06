@@ -723,7 +723,7 @@ function adminLedger({ rows, totals, user, csrf, flash }) {
 
 function adminSettings({ subjects, types, selectedSubject, minPrice, accepting, user, csrf, flash }) {
   const subjectChips = subjects.map((s) => `
-    <a class="subject-chip ${selectedSubject && s.id === selectedSubject.id ? 'is-active' : ''}"
+    <a class="subject-chip ${selectedSubject && Number(s.id) === Number(selectedSubject.id) ? 'is-active' : ''}"
        href="/admin/settings?subject=${s.id}">
       ${esc(s.name)}<span>${num(s.types_count)} نوع</span>
     </a>`).join('');

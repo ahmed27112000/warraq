@@ -5,8 +5,12 @@
  * مفيش أي سر مكتوب في الكود — كل حاجة من متغيرات البيئة.
  */
 
-const { Pool } = require('pg');
+const { Pool, types } = require('pg');
 const { calcCost } = require('./pricing');
+
+// Postgres بيرجّع bigint كنص، وده بيكسر أي مقارنة بالأرقام (ids).
+// بنحوّله لرقم هنا مرة واحدة لكل الاستعلامات.
+types.setTypeParser(20, (v) => (v === null ? null : Number(v)));
 
 // ممكن الاتصال ييجي كنص واحد DATABASE_URL، أو من أجزاء PG* (Render بيسمح
 // بإدخال كلمة السر لوحدها من غير ما تتحط في نص URL).
