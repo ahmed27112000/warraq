@@ -18,6 +18,7 @@ const srcextract = require('./src/srcextract');
 const { renderPdfPages } = require('./src/pdfpages');
 const renderqueue = require('./src/renderqueue');
 const sheetlang = require('./src/sheetlang');
+const { notifyNewRequest } = require('./src/notify');
 const views = require('./src/views');
 const { buildExamDocx } = require('./src/export');
 
@@ -1516,6 +1517,19 @@ app.post('/teacher/requests', teacherOnly,
       } catch (err) {
         console.warn('[pdf-pages] تخطي الرندر للطلب %d: %s', requestId, err.message);
       }
+
+      // إشعار حدثي: الوكيل المسؤول عن التوليد يقوم على الطلب فورًا.
+      // فشل الإشعار بيتسجل وبس — الطلب نفسه اتحفظ خلاص.
+      notifyNewRequest({
+        requestId,
+        title,
+        teacherName: teacher.name,
+        subject: teacher.subject_name || '',
+        duration,
+        marks,
+        items: chosen.map((c) => ({ type_name: c.type.name, requested: c.count })),
+        baseUrl: process.env.PUBLIC_BASE_URL || '',
+      });
 
       return res.redirect(`/teacher/requests/${requestId}?flash=request_created`);
     } catch (err) {
