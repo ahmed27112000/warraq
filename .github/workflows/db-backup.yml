@@ -2,7 +2,7 @@ name: db-backup
 
 on:
   schedule:
-    - cron: '0 1 * * *'   # 01:00 UTC = 03:00 Cairo (winter); 04:00 in summer time
+    - cron: '37 1 * * *'   # 01:37 UTC = 03:37 Cairo (winter); off-peak minute to avoid GitHub scheduler delay
   workflow_dispatch: {}
 
 permissions:
