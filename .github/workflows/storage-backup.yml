@@ -2,7 +2,7 @@ name: storage-backup
 
 on:
   schedule:
-    - cron: '30 1 * * *'   # 01:30 UTC = 03:30 Cairo (winter)
+    - cron: '52 1 * * *'   # 01:52 UTC = 03:52 Cairo (winter); off-peak minute to avoid GitHub scheduler delay
   workflow_dispatch: {}
 
 permissions:
