@@ -266,7 +266,6 @@ function buildHeader({ brand, template }) {
 
   const chips = [
     subject ? `${L.subject}: ${brand.lang === 'en' ? subjectEn(subject) : subject}` : '',
-    brand.duration ? `${L.time}: ${brand.duration}` : '',
     brand.marks ? `${L.marks}: ${brand.marks}` : '',
   ].filter(Boolean).join('   •   ');
 
@@ -529,7 +528,6 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
   // كارت العنوان
   const metaParts = [];
   if (brand.subject) metaParts.push(brand.subject);
-  if (brand.duration) metaParts.push(`${lb(brand).time}: ${brand.duration}`);
   if (brand.marks) metaParts.push(`${lb(brand).marks}: ${brand.marks}`);
   metaParts.push(`${lb(brand).count}: ${questions.length}`);
 

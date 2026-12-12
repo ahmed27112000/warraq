@@ -205,7 +205,7 @@ async function brandFor(teacherRow, { subjectNameOverride } = {}) {
     tagline: teacherRow.tagline || '',
     color: teacherRow.brand_color || '#1a73a7',
     subject,
-    template: teacherRow.template_key || 'classic',
+    template: (!teacherRow.template_key || teacherRow.template_key === 'classic') ? 'cards' : teacherRow.template_key,
     logo,
   };
 }

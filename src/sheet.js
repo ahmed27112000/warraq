@@ -356,7 +356,6 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
   const TK_GOLD = 'D4A32C';
   const chipBits = [
     subject ? `${T.subject}: ${isRtl ? subject : subjectEn(subject)}` : '',
-    duration ? `${T.time}: ${dg(String(duration))}` : '',
     totalMarks ? `${T.total}: ${dg(String(totalMarks))}` : '',
   ].filter(Boolean).join('   •   ');
 
@@ -471,7 +470,6 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
   const metaBits = [
     subject ? `${T.subject}: ${subject}` : '',
     grade ? `${T.grade}: ${grade}` : '',
-    duration ? `${T.time}: ${dg(String(duration))}` : '',
     totalMarks ? `${T.total}: ${dg(String(totalMarks))}` : '',
     `${T.count}: ${dg(String(qCount))}`,
   ].filter(Boolean);

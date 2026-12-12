@@ -2618,12 +2618,11 @@ function pdfHeader({ brand, template, T = pdfLabels(false), lang = 'ar' }) {
   const logo = brand.logo_url
     ? `<img src="${esc(brand.logo_url)}" alt="">`
     : `<span>${esc((shownName || 'م').trim().charAt(0))}</span>`;
-  const meta = [brand.subject, brand.duration ? `${T.time}: ${num(brand.duration)}` : '',
+  const meta = [brand.subject,
     brand.marks ? `${T.marks}: ${num(brand.marks)}` : ''].filter(Boolean).join(' · ');
 
   const chips = [
     brand.subject ? `<span class="pdf-chip">${T.subject} <b>${esc(toDigits(lang === 'en' ? subjectEn(brand.subject) : brand.subject, lang))}</b></span>` : '',
-    brand.duration ? `<span class="pdf-chip">${T.time} <b>${num(toDigits(brand.duration, lang))}</b></span>` : '',
     brand.marks ? `<span class="pdf-chip">${T.marks} <b>${num(toDigits(brand.marks, lang))}</b></span>` : '',
   ].filter(Boolean).join('');
 
