@@ -404,6 +404,7 @@ const GREEN = '0E7A4A';
 const MUTED = '5A6B7A';
 
 function cardTable(children, { shading = 'FFFFFF', border = CARD_BORDER } = {}) {
+  children = [...children, new Paragraph({ bidirectional: true, spacing: { before: 0, after: 0, line: 20, lineRule: 'exact' }, children: [rtl(' ', { size: 2 })] })];
   return new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
     borders: {
@@ -420,7 +421,7 @@ function cardTable(children, { shading = 'FFFFFF', border = CARD_BORDER } = {}) 
         children: [
           new TableCell({
             shading: { type: ShadingType.CLEAR, fill: shading, color: 'auto' },
-            margins: { top: 16, bottom: 16, left: 110, right: 110 },
+            margins: { top: 6, bottom: 60, left: 110, right: 110 },
             children,
           }),
         ],
@@ -595,7 +596,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
     }
 
     body.push(cardTable(children));
-    if (index < questions.length - 1) body.push(spacer(18));
+    if (index < questions.length - 1) body.push(spacer(4));
   });
 
   if (!questions.length) {
