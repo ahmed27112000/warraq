@@ -1,0 +1,338 @@
+'use strict';
+
+/**
+ * مولّد PDF أصلي للقالب المعتمد — من غير LibreOffice.
+ * بيرسم نفس التصميم (هيدر بنفسجي + شريط أصفر + بانر أحمر + بوكس البيانات + أقسام + كروت + فوتر)
+ * بنفس بيانات التخطيط اللي الـ Word بيستخدمها.
+ */
+
+const fs = require('fs');
+const path = require('path');
+const PDFDocument = require('pdfkit');
+
+
+const FONT_DIR = path.join(__dirname, '..', 'public', 'assets', 'fonts');
+const GLOBE = path.join(__dirname, '..', 'public', 'assets', 'globe.png');
+
+const COLORS = {
+  purple: '#6B2D8E',
+  yellow: '#F2B233',
+  red: '#C8102E',
+  blue: '#1F6FB2',
+  green: '#1E8449',
+  ink: '#111111',
+  option: '#1F4E79',
+  card: '#FBEDE8',
+  cardAlt: '#EFF2F7',
+  info: '#F4EFF8',
+  muted: '#9A93A8',
+};
+
+const AR_ORD = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن'];
+const MM = 72 / 25.4;
+
+/**
+ * pdfkit/fontkit بيشكّل العربي ويرتّب RTL بنفسه. بيعكس كل النص في سياق RTL،
+ * فبنعكس مقاطع الأرقام/اللاتيني الأول عشان تطلع زي ما هي (60 تفضل 60).
+ */
+function shape(text, rtl = true) {
+  const src = String(text == null ? '' : text);
+  if (!rtl) return src;
+  if (!/[\u0600-\u06FF]/.test(src)) return src; // نص لاتيني/أرقام بحت: سياقه LTR
+  return src.replace(/[0-9\u0660-\u0669A-Za-z][0-9\u0660-\u0669A-Za-z.%+\-]*/g, (m) => m.split('').reverse().join(''));
+}
+
+function kindOf(q) {
+  if (Array.isArray(q.options) && q.options.length) return 'options';
+  if (q.answer_kind === 'truefalse') return 'truefalse';
+  return 'text';
+}
+
+function sectionTitle(kind, index, isRtl) {
+  const n = index + 1;
+  if (isRtl) {
+    const ord = AR_ORD[index] || String(n);
+    if (kind === 'options') return `السؤال ${ord}: اختر الإجابة الصحيحة فيما يأتي:`;
+    if (kind === 'truefalse') return `السؤال ${ord}: ضع علامة (✓) أو (✗):`;
+    return `السؤال ${ord}: أجب عن الأسئلة الآتية:`;
+  }
+  if (kind === 'options') return `Question ${n}: Choose the correct answer:`;
+  if (kind === 'truefalse') return `Question ${n}: Put a tick (✓) or a cross (✗):`;
+  return `Question ${n}: Answer the following:`;
+}
+
+class Renderer {
+  constructor(doc, { isRtl, brand }) {
+    this.doc = doc;
+    this.isRtl = isRtl;
+    this.brand = brand || {};
+    this.page = { w: doc.page.width, h: doc.page.height };
+    this.margin = 12 * MM;
+    this.footerH = 11 * MM;
+    this.y = 0;
+  }
+
+  font(bold, arabic = true) {
+    const name = arabic ? (bold ? 'arB' : 'ar') : (bold ? 'latB' : 'lat');
+    this.doc.font(name);
+  }
+
+  /** نص عربي/إنجليزي مع محاذاة الجهة الصحيحة. */
+  text(str, x, y, { size = 10, bold = false, color = COLORS.ink, width = 0, align = 'right' } = {}) {
+    this.font(bold);
+    this.doc.fontSize(size).fillColor(color);
+    this.doc.text(shape(str, this.isRtl), x, y, { width, align, lineGap: 0, features: [] });
+    return this.doc.heightOfString(shape(str, this.isRtl), { width, lineGap: 0 });
+  }
+
+  textHeight(str, width, size) {
+    this.font(false);
+    this.doc.fontSize(size);
+    return this.doc.heightOfString(shape(str, this.isRtl), { width, lineGap: 0 });
+  }
+
+
+  /** نص عادي بمحاذاة الجهة الصحيحة (المحرك بيتولى تشكيل العربي وترتيبه). */
+  richText(str, x, y, { size = 10, bold = false, color = COLORS.ink, width = 0, align = 'right' } = {}) {
+    const { doc } = this;
+    doc.font(bold ? 'arB' : 'ar').fontSize(size).fillColor(color);
+    doc.text(shape(str, this.isRtl), x, y, { width, align, lineGap: 0, features: [] });
+    return doc.widthOfString(shape(str, this.isRtl));
+  }
+
+  richHeight(str, width, size) {
+    const { doc } = this;
+    doc.font('ar').fontSize(size);
+    return doc.heightOfString(shape(str, this.isRtl), { width, lineGap: 0 });
+  }
+
+  /** شريط الهيدر: بنفسجي + الجلوب + اسم المدرس | المادة — السلوجان */
+  header() {
+    const { doc } = this;
+    const h = 14 * MM;
+    doc.rect(0, 0, this.page.w, h).fill(COLORS.purple);
+    doc.rect(0, h, this.page.w, 2.2 * MM).fill(COLORS.yellow);
+
+    const globe = 9 * MM;
+    const gx = this.isRtl ? this.page.w - this.margin - globe : this.margin;
+    try {
+      doc.image(GLOBE, gx, (h - globe) / 2, { width: globe, height: globe });
+    } catch (e) { /* الجلوب مش موجود — نكمل */ }
+
+    const name = this.brand.name || '';
+    const subject = this.brand.subject || '';
+    const tag = this.brand.tagline || '';
+    const line = [name, [subject, tag].filter(Boolean).join(' — ')].filter(Boolean).join('  |  ');
+    const textW = this.page.w - this.margin * 2 - globe - 4 * MM;
+    const tx = this.isRtl ? this.margin : this.margin + globe + 4 * MM;
+    this.richText(line, tx, (h - 12) / 2 + 1, { size: 13, bold: true, color: '#FFFFFF', width: textW, align: this.isRtl ? 'right' : 'left' });
+    this.y = h + 2.2 * MM;
+  }
+
+  /** بانر العنوان: أحمر بعلمين على الجانبين */
+  title(title) {
+    const { doc } = this;
+    const h = 13 * MM;
+    const flag = 24 * MM;
+    const y = this.y;
+    doc.rect(0, y, flag, h).fill(COLORS.red);
+    doc.rect(this.page.w - flag, y, flag, h).fill(COLORS.red);
+    doc.rect(flag, y, this.page.w - flag * 2, h).lineWidth(0.7 * MM).strokeColor(COLORS.red).stroke();
+    const textW = this.page.w - flag * 2 - 8 * MM;
+    this.richText(title, flag + 4 * MM, y + (h - 13) / 2 + 1, { size: 16, bold: true, color: COLORS.red, width: textW, align: 'center' });
+    this.y = y + h;
+  }
+
+  /** بوكس الاسم/الفصل/الزمن/الدرجة */
+  infoRow(request) {
+    const { doc } = this;
+    const h = 9 * MM;
+    const y = this.y + 4 * MM;
+    const x = this.margin;
+    const w = this.page.w - this.margin * 2;
+    doc.rect(x, y, w, h).fill(COLORS.info);
+    const cells = this.isRtl
+      ? [['الاسم:', null], ['الفصل:', null], ['الزمن:', `${request.duration_min || ''} دقيقة`], ['الدرجة:', String(request.total_marks || '')]]
+      : [['Name:', null], ['Class:', null], ['Time:', `${request.duration_min || ''} min`], ['Marks:', String(request.total_marks || '')]];
+    const cw = w / cells.length;
+    cells.forEach((c, i) => {
+      const cx = this.isRtl ? x + w - cw * (i + 1) : x + cw * i;
+      this.text(c[0], cx + 2 * MM, y + (h - 10) / 2, { size: 9.5, bold: true, width: cw - 4 * MM, align: this.isRtl ? 'right' : 'left' });
+      if (c[1]) {
+        this.text(c[1], cx + 2 * MM, y + (h - 10) / 2, { size: 9.5, width: cw - 4 * MM, align: this.isRtl ? 'left' : 'right' });
+      } else {
+        const lx = this.isRtl ? cx + 2 * MM : cx + 14 * MM;
+        doc.moveTo(lx, y + h - 3 * MM).lineTo(lx + cw - 16 * MM, y + h - 3 * MM)
+          .lineWidth(0.3).dash(1, { space: 2 }).strokeColor(COLORS.muted).stroke().undash();
+      }
+    });
+    this.y = y + h + 4 * MM;
+  }
+
+  /** شريط قسم: مربع رقم بحدود سودا + بار ملوّن */
+  sectionHead(index, kind, color) {
+    const { doc } = this;
+    const h = 10 * MM;
+    const numW = 10 * MM;
+    const y = this.y;
+    const x = this.margin;
+    const w = this.page.w - this.margin * 2;
+    const numX = this.isRtl ? x + w - numW : x;
+    const barX = this.isRtl ? x : x + numW;
+    const barW = w - numW;
+    doc.rect(barX, y, barW, h).fill(color);
+    doc.rect(numX, y, numW, h).lineWidth(0.5 * MM).strokeColor('#111111').stroke();
+    this.text(String(index + 1), numX, y + (h - 12) / 2, { size: 11, bold: true, width: numW, align: 'center' });
+    this.richText(sectionTitle(kind, index, this.isRtl), barX + 3 * MM, y + (h - 11) / 2 + 1, {
+      size: 10.5, bold: true, color: '#FFFFFF', width: barW - 6 * MM, align: this.isRtl ? 'right' : 'left',
+    });
+    this.y = y + h + 2.5 * MM;
+  }
+
+  /** كارت سؤال: خلية رقم ملوّنة + نص + اختيارات + قوس صح/خطأ */
+  question(q, number, color, withAnswers) {
+    const { doc } = this;
+    const x = this.margin;
+    const w = this.page.w - this.margin * 2;
+    const numW = 10 * MM;
+    const pad = 4 * MM;
+    const textW = w - numW - pad * 2;
+    const kind = kindOf(q);
+
+    const body = [];
+    body.push({ t: 'q', s: q.text || '' });
+    if (kind === 'options') body.push({ t: 'opts', s: q.options || [] });
+    if (kind === 'text' && !withAnswers) body.push({ t: 'lines' });
+    if (withAnswers && kind === 'text') body.push({ t: 'ans', s: q.model_answer || '' });
+
+    // حساب الارتفاع
+    let h = pad;
+    const qStr = q.text || '';
+    const qLines = this.richHeight(qStr, textW, 10.5);
+    h += qLines + 2 * MM;
+    if (kind === 'options') h += 7 * MM;
+    if (kind === 'text' && !withAnswers) h += 12 * MM;
+    if (withAnswers && kind === 'text') h += 6 * MM;
+    h += pad;
+
+    if (this.y + h > this.page.h - this.margin - this.footerH) {
+      doc.addPage();
+      this.y = this.margin;
+    }
+
+    const y = this.y;
+    const cellX = this.isRtl ? x + w - numW : x;
+    doc.rect(cellX, y, numW, h).fill(color);
+    const cardX = this.isRtl ? x : x + numW;
+    doc.rect(cardX, y, w - numW, h).fill(COLORS.card);
+    this.text(String(number), cellX, y + pad, { size: 10.5, bold: true, color: '#FFFFFF', width: numW, align: 'center' });
+
+    const tx = this.isRtl ? x + pad : x + numW + pad;
+    let ty = y + pad;
+    const used = this.richText(qStr, tx, ty, { size: 10.5, bold: true, width: textW, align: this.isRtl ? 'right' : 'left' });
+    if (kind === 'truefalse') {
+      const mark = withAnswers ? (String(q.tf_answer || q.model_answer || '').toLowerCase() === 'false' ? '✗' : '✓') : '     ';
+      const bw = 16 * MM;
+      const bx = this.isRtl ? tx + textW - used - bw : tx + used + 1 * MM;
+      doc.font('lat').fontSize(10.5).fillColor(COLORS.ink);
+      doc.text(`( ${mark} )`, bx, ty, { lineBreak: false, width: bw, features: [] });
+    }
+    ty += qLines + 2 * MM;
+
+    if (kind === 'options') {
+      const opts = q.options || [];
+      const colW = textW / Math.max(opts.length, 1);
+      const letters = this.brand.letters || (this.isRtl ? ['أ', 'ب', 'ج', 'د'] : ['A', 'B', 'C', 'D']);
+      opts.forEach((opt, i) => {
+        const cx = this.isRtl ? tx + textW - colW * (i + 1) : tx + colW * i;
+        const cy = ty;
+        const r = 2.3 * MM;
+        const circleX = this.isRtl ? cx + colW - r : cx + r;
+        doc.circle(circleX, cy + r, r).lineWidth(0.3).strokeColor(COLORS.option).stroke();
+        this.text(letters[i] || String(i + 1), circleX - r, cy + r - 4, { size: 8, bold: true, color: COLORS.option, width: r * 2, align: 'center' });
+        const label = String(opt);
+        const lx = this.isRtl ? cx : cx + r * 2 + 2 * MM;
+        const lw = colW - r * 2 - 3 * MM;
+        this.richText(label, lx, cy + 1, { size: 10, color: withAnswers && Number(q.correct_index) === i ? COLORS.option : COLORS.ink, width: lw, align: this.isRtl ? 'right' : 'left' });
+      });
+    }
+
+    if (kind === 'text' && !withAnswers) {
+      for (let i = 0; i < 2; i += 1) {
+        const ly = ty + 4 * MM + i * 5 * MM;
+        doc.moveTo(tx, ly).lineTo(tx + textW, ly).lineWidth(0.3).dash(1, { space: 2 }).strokeColor(COLORS.muted).stroke().undash();
+      }
+    }
+
+    if (withAnswers && kind === 'text') {
+      this.text(`✓ ${q.model_answer || ''}`, tx, ty, { size: 10, color });
+    }
+
+    this.y = y + h + 3.5 * MM;
+  }
+
+  /** فوتر: اسم المدرس | رقم الصفحة | التليفون */
+  footer() {
+    const { doc } = this;
+    const h = this.footerH;
+    const y = this.page.h - h;
+    const nameW = this.page.w * 0.34;
+    const phoneW = this.page.w * 0.26;
+    const nameX = this.isRtl ? this.page.w - nameW : 0;
+    doc.rect(nameX, y, nameW, h).fill(COLORS.purple);
+    const phoneX = this.isRtl ? 0 : this.page.w - phoneW;
+    doc.rect(phoneX, y, phoneW, h).fill(COLORS.purple);
+    const pageW = this.page.w - nameW - phoneW;
+    const pageX = this.isRtl ? phoneW : nameW;
+    doc.rect(pageX, y, pageW, h).fill(COLORS.yellow);
+
+    this.text(this.brand.name || '', nameX + 6 * MM, y + (h - 10) / 2, { size: 9, bold: true, color: '#FFFFFF', width: nameW - 12 * MM, align: this.isRtl ? 'right' : 'left' });
+    this.text(this.brand.phone || '—', phoneX + 6 * MM, y + (h - 10) / 2, { size: 9, bold: true, color: '#FFFFFF', width: phoneW - 12 * MM, align: this.isRtl ? 'left' : 'right' });
+    this.text(String(doc.bufferedPageRange ? 1 : 1), pageX, y + (h - 10) / 2, { size: 9, bold: true, color: '#1F1F1F', width: pageW, align: 'center' });
+  }
+}
+
+async function renderBrandedPdf({ request = {}, brand = {}, questions = [], withAnswers = false } = {}) {
+  const isRtl = String(brand.lang || '').toLowerCase() !== 'en';
+  const doc = new PDFDocument({ size: 'A4', margin: 0, autoFirstPage: true, bufferPages: true });
+  doc.registerFont('ar', path.join(FONT_DIR, 'DejaVuSans.ttf'));
+  doc.registerFont('arB', path.join(FONT_DIR, 'DejaVuSans-Bold.ttf'));
+  doc.registerFont('lat', path.join(FONT_DIR, 'Cairo-Regular.ttf'));
+  doc.registerFont('latB', path.join(FONT_DIR, 'Cairo-Bold.ttf'));
+
+  const r = new Renderer(doc, { isRtl, brand });
+  r.header();
+  r.title(request.title || '');
+  r.infoRow(request);
+
+  let gi = -1;
+  let lastKind = null;
+  let counter = 0;
+  const palette = [COLORS.red, COLORS.blue, COLORS.green, '#B8860B'];
+  questions.forEach((q) => {
+    const kind = kindOf(q);
+    if (kind !== lastKind) {
+      gi += 1;
+      lastKind = kind;
+      counter = 0;
+      r.sectionHead(gi, kind, palette[gi % palette.length]);
+    }
+    counter += 1;
+    r.question(q, counter, palette[gi % palette.length], withAnswers);
+  });
+
+  // الفوتر على كل الصفحات
+  const range = doc.bufferedPageRange();
+  for (let i = range.start; i < range.start + range.count; i += 1) {
+    doc.switchToPage(i);
+    r.footer();
+  }
+
+  const chunks = [];
+  doc.on('data', (c) => chunks.push(c));
+  const done = new Promise((resolve) => doc.on('end', () => resolve(Buffer.concat(chunks))));
+  doc.end();
+  return done;
+}
+
+module.exports = { renderBrandedPdf, shape };

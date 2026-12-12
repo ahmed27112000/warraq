@@ -17,6 +17,7 @@ const storage = require('./src/storage');
 const srcextract = require('./src/srcextract');
 const { renderPdfPages } = require('./src/pdfpages');
 const { convertDocx } = require('./src/docx2pdf');
+const { renderBrandedPdf } = require('./src/pdfbranded');
 const renderqueue = require('./src/renderqueue');
 const sheetlang = require('./src/sheetlang');
 const { notifyNewRequest } = require('./src/notify');
@@ -538,8 +539,24 @@ async function deliverRequestCore({ bundle, mode = 'full', note = null, files = 
           uploaded.push({
             kind: 'result', originalName: `${label}.docx`, key, mime, size: buffer.length, userId: actorId,
           });
-          // نسخة PDF مطابقة للـWord (لو LibreOffice متاح على السيرفر)
-          const pdf = await convertDocx(buffer);
+          // نسخة PDF من السيرفر نفسه (مولّد أصلي بنفس القالب) — وLibreOffice احتياطي لو حصل خطأ
+          let pdf = null;
+          try {
+            pdf = await renderBrandedPdf({
+              request: {
+                title: request.title,
+                duration_min: request.duration_min,
+                total_marks: request.total_marks,
+              },
+              brand,
+              questions,
+              withAnswers,
+            });
+          } catch (err) {
+            console.error('branded pdf failed, falling back to libreoffice:', err && err.message);
+            pdf = null;
+          }
+          if (!pdf) pdf = await convertDocx(buffer);
           if (pdf) {
             const pdfKey = `requests/${request.id}/results/${crypto.randomBytes(16).toString('hex')}.pdf`;
             await storage.put(pdfKey, pdf, 'application/pdf');
