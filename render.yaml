@@ -2,11 +2,11 @@
 services:
   - type: web
     name: warraq
-    runtime: docker
-    dockerfilePath: ./Dockerfile
-    dockerContext: .
+    runtime: node
     plan: free
     region: frankfurt
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
     healthCheckPath: /healthz
     envVars:
       - key: NODE_ENV
