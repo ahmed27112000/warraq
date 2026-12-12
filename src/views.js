@@ -2827,12 +2827,8 @@ function printPage({ req, brand, questions, withAnswers, template, isAdmin, user
             return out;
           }
 
+          // توزيع جشع: كل صفحة تتملي لآخرها والسؤال اللي مش لاقي مكان ينزل اللي بعدها
           var packed = pack(0);
-          if (blocks.length && packed.length) {
-            var target = Math.ceil(blocks.length / packed.length);
-            var balanced = pack(target);
-            if (balanced.length <= packed.length) packed = balanced;
-          }
 
           var pages = [];
           var body = null;
