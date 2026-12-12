@@ -240,8 +240,8 @@ function limitsMatch(answer, questionText) {
 function optHead(L, i) {
   const letter = L[i] || String(i + 1);
   return L === LETTERS_AR
-    ? `${letter}) `
-    : `<span class="math" dir="ltr">${esc(letter)})</span> `;
+    ? `<span class="pdf-circle">${esc(letter)}</span> `
+    : `<span class="pdf-circle math" dir="ltr">${esc(letter)}</span> `;
 }
 
 /** يحوّل وقت قاعدة البيانات لوقت القاهرة بصيغة عربية. */
@@ -2203,15 +2203,15 @@ const PAPER_CSS = `
       /* ===== القالب المعتمد ===== */
       .pdf-head { display: flex; align-items: center; gap: 4mm; padding: 4mm 10mm; }
       .pdf-globe { width: 9mm; height: 9mm; border-radius: 50%; background: #fff; flex: 0 0 auto; }
-      .pdf-id { display: flex; align-items: center; gap: 2.5mm; flex: 1; min-width: 0; }
+      .pdf-id { display: flex; align-items: center; gap: 2.5mm; flex: 1; min-width: 0; flex-wrap: nowrap; white-space: nowrap; overflow: hidden; }
       .pdf-id strong { color: #fff; font-size: 12.5pt; font-weight: 700; }
       .pdf-id .pdf-sep { color: rgba(255,255,255,.55); font-size: 11pt; }
       .pdf-id .pdf-subj { color: #F3E9FA; font-size: 11pt; font-weight: 600; }
       .pdf-title {
         display: flex; align-items: stretch; gap: 0; margin: 0; padding: 0;
-        border: 0; background: #fff;
+        border: 0; background: #fff; height: 13mm;
       }
-      .pdf-title .pdf-flag { width: 24mm; background: #C8102E; flex: 0 0 auto; }
+      .pdf-title .pdf-flag { width: 24mm; background: #C8102E; flex: 0 0 auto; height: 100%; }
       .pdf-title strong {
         flex: 1; text-align: center; color: #C8102E; font-size: 15pt; font-weight: 700;
         border-top: .7mm solid #C8102E; border-bottom: .7mm solid #C8102E; padding: 2.2mm 4mm;
@@ -2231,7 +2231,7 @@ const PAPER_CSS = `
       }
       .pdf-sec-bar { flex: 1; color: #fff; font-weight: 700; font-size: 10.5pt; padding: 2.2mm 4mm; }
       .pdf-card { display: flex; align-items: stretch; flex: 1; background: #FBEDE8; }
-      .pdf-card-body { flex: 1; padding: 2mm 4mm 2.4mm; }
+      .pdf-card-body { flex: 1; padding: 1.6mm 4mm 1.8mm; }
       .pdf-q-text { font-size: 10.5pt; font-weight: 700; color: #111; line-height: 1.6; }
       .pdf-tf { margin-inline-start: 4mm; font-weight: 700; }
       .pdf-q-num {
@@ -2267,7 +2267,7 @@ const PAPER_CSS = `
       }
       .pdf-title strong { font-size: 14pt; color: #4a1e6e; }
       .pdf-title span { font-size: 9pt; color: #5b5566; }
-      .pdf-body { padding: 0 12mm; row-gap: 7mm; }
+      .pdf-body { padding: 0 10mm; row-gap: 3.5mm; }
       .pdf-q-line { line-height: 1.65; gap: 2.6mm; }
       .pdf-q-num {
         display: inline-flex; align-items: center; justify-content: center;
@@ -2276,8 +2276,13 @@ const PAPER_CSS = `
         line-height: 1; vertical-align: middle; margin-top: .6mm;
       }
       .pdf-opts {
-        display: flex; flex-wrap: wrap; gap: 1.5mm 5mm; justify-content: space-between;
-        padding: 1.6mm 0 0 9mm; font-size: 10pt; line-height: 1.5;
+        display: flex; flex-wrap: wrap; gap: 1mm 5mm; justify-content: space-between;
+        padding: 1.2mm 0 0 0; font-size: 10pt; line-height: 1.45;
+      }
+      .pdf-circle {
+        display: inline-flex; align-items: center; justify-content: center;
+        width: 4.6mm; height: 4.6mm; border-radius: 50%; border: .3mm solid #1F4E79;
+        color: #1F4E79; font-size: 8pt; font-weight: 700; vertical-align: middle;
       }
       .pdf-opt { white-space: nowrap; }
       .pdf-opt.is-correct { color: #4a1e6e; font-weight: 700; }
@@ -2668,7 +2673,7 @@ function pdfHeader({ brand, template, T = pdfLabels(false), lang = 'ar' }) {
   const right = [subject, tagline].filter(Boolean).join(' — ');
   return `
     <header class="pdf-head">
-      <img class="pdf-globe" src="/assets/globe.png" alt="">
+      <img class="pdf-globe" src="/assets/assets/globe.png" alt="">
       <div class="pdf-id">
         <strong>${esc(shownName || 'اسم المدرس')}</strong>
         ${right ? `<span class="pdf-sep">|</span><span class="pdf-subj">${esc(right)}</span>` : ''}
