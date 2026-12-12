@@ -561,11 +561,9 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
       spacing: { after: 55, line: 275 },
       children: [
         new TextRun({
-          text: ` ${index + 1} `, bold: true, size: 22, color: 'FFFFFF',
+          text: `${index + 1}) `, bold: true, size: 23, color: '111111',
           font: FONT, rightToLeft: false,
-          shading: { type: ShadingType.CLEAR, fill: NAVY, color: 'auto' },
         }),
-        rtl('   ', { size: 20 }),
         ...mathRuns(question.text || '', { size: 23, bold: true, color: '111111' }),
       ],
     }));
@@ -577,15 +575,6 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
       const letters = brand.letters || OPTION_LETTERS;
       if (options.length) {
         children.push(optionGrid(options, { letters, mark: question.correct_index }));
-      }
-      const answer = answerText(question, brand.letters);
-      if (answer) {
-        children.push(new Paragraph({
-          bidirectional: true,
-          alignment: AlignmentType.RIGHT,
-          spacing: { before: 60, after: 0 },
-          children: [...mathRuns(`${lb(brand).answer}: ${answer}`, { size: 20, bold: true, color: '111111' })],
-        }));
       }
     } else if (options.length) {
       const letters = brand.letters || OPTION_LETTERS;
@@ -600,8 +589,8 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
       }));
     }
 
-    body.push(cardTable(children));
-    if (index < questions.length - 1) body.push(spacer(4));
+    children.forEach((c) => body.push(c));
+    body.push(spacer(30));
   });
 
   if (!questions.length) {
