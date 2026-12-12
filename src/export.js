@@ -1167,15 +1167,17 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
       // علامات صح/خطأ جوه نفس الكارت عشان مايتفصلوش عن السؤال بين صفحتين
       if (b.kind === 'truefalse') {
         const isTrue = String(question.tf_answer || question.model_answer || '').trim() === 'true';
-        const mark = (v) => (withAnswers && isTrue === v ? '\u2713 ' : '');
+        // قوس فاضي الطالب يحط فيه العلامة: ( ) صح    ( ) خطأ — وفي نموذج الإجابة (✓) على الصح
+        const box = (v) => (withAnswers && isTrue === v ? '\u2713' : ' ');
+        const picked = (v) => withAnswers && isTrue === v;
         bandChildren.push(new Paragraph({
           bidirectional: isRtl,
           alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
           spacing: { before: 40, after: 0, line: 240 },
           children: [
-            ...mathRuns(`${mark(true)}(${lb(brand).true})`, { size: 20, bold: true, color: withAnswers && isTrue ? color : P.ink }),
+            ...mathRuns(isRtl ? `${lb(brand).true} (${box(true)})` : `(${box(true)}) ${lb(brand).true}`, { size: 20, bold: true, color: picked(true) ? color : P.ink }),
             ...mathRuns('        ', { size: 20 }),
-            ...mathRuns(`${mark(false)}(${lb(brand).false})`, { size: 20, bold: true, color: withAnswers && !isTrue ? color : P.ink }),
+            ...mathRuns(isRtl ? `${lb(brand).false} (${box(false)})` : `(${box(false)}) ${lb(brand).false}`, { size: 20, bold: true, color: picked(false) ? color : P.ink }),
           ],
         }));
       }
