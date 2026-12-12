@@ -421,12 +421,53 @@ function cardTable(children, { shading = 'FFFFFF', border = CARD_BORDER } = {}) 
         children: [
           new TableCell({
             shading: { type: ShadingType.CLEAR, fill: shading, color: 'auto' },
-            margins: { top: 90, bottom: 90, left: 180, right: 180 },
+            margins: { top: 18, bottom: 18, left: 140, right: 140 },
             children,
           }),
         ],
       }),
     ],
+  });
+}
+
+const NONE_BORDER = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+function optionGrid(options, { letters, mark = null } = {}) {
+  const rows = [];
+  for (let i = 0; i < options.length; i += 2) {
+    const cells = [];
+    for (let j = i; j < Math.min(i + 2, options.length); j += 1) {
+      const isCorrect = mark !== null && Number(mark) === j;
+      cells.push(new TableCell({
+        width: { size: 50, type: WidthType.PERCENTAGE },
+        borders: { top: NONE_BORDER, bottom: NONE_BORDER, left: NONE_BORDER, right: NONE_BORDER },
+        margins: { top: 10, bottom: 10, left: 60, right: 60 },
+        children: [new Paragraph({
+          bidirectional: true,
+          alignment: AlignmentType.RIGHT,
+          spacing: { after: 0, line: 240 },
+          children: [...mathRuns(`${letters[j] || j + 1}) ${isCorrect ? '\u2713 ' : ''}${options[j]}`, {
+            size: 22, bold: isCorrect, color: isCorrect ? GREEN : '243447',
+          })],
+        })],
+      }));
+    }
+    if (cells.length === 1) {
+      cells.push(new TableCell({
+        width: { size: 50, type: WidthType.PERCENTAGE },
+        borders: { top: NONE_BORDER, bottom: NONE_BORDER, left: NONE_BORDER, right: NONE_BORDER },
+        margins: { top: 10, bottom: 10, left: 60, right: 60 },
+        children: [new Paragraph({ bidirectional: true, spacing: { after: 0 }, children: [rtl(' ', { size: 2 })] })],
+      }));
+    }
+    rows.push(new TableRow({ cantSplit: true, children: cells }));
+  }
+  return new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    borders: {
+      top: NONE_BORDER, bottom: NONE_BORDER, left: NONE_BORDER, right: NONE_BORDER,
+      insideHorizontal: NONE_BORDER, insideVertical: NONE_BORDER,
+    },
+    rows,
   });
 }
 
@@ -483,7 +524,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
       }),
     ],
   }));
-  body.push(spacer(150));
+  body.push(spacer(80));
 
   // كارت العنوان
   const metaParts = [];
@@ -505,7 +546,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
       children: [...mathRuns(metaParts.join('  ·  '), { size: 18, color: MUTED })],
     }),
   ], { shading: 'F7FAFC' }));
-  body.push(spacer(150));
+  body.push(spacer(80));
 
   // كارت لكل سؤال
   questions.forEach((question, index) => {
@@ -513,7 +554,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
     children.push(new Paragraph({
       bidirectional: true,
       alignment: AlignmentType.RIGHT,
-      spacing: { after: 40, line: 320 },
+      spacing: { after: 8, line: 270 },
       children: [
         new TextRun({
           text: ` ${index + 1} `, bold: true, size: 22, color: 'FFFFFF',
@@ -521,35 +562,17 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
           shading: { type: ShadingType.CLEAR, fill: NAVY, color: 'auto' },
         }),
         rtl('   ', { size: 20 }),
-        ...mathRuns(question.text || '', { size: 24, bold: true, color: '1B2A38' }),
+        ...mathRuns(question.text || '', { size: 23, bold: true, color: '1B2A38' }),
       ],
     }));
-    children.push(dashedRule());
 
     const options = Array.isArray(question.options) ? question.options : [];
+    const isChoice = options.length > 0 || question.answer_kind === 'truefalse';
+    if (!withAnswers && !isChoice) children.push(dashedRule());
     if (withAnswers) {
       const letters = brand.letters || OPTION_LETTERS;
       if (options.length) {
-        children.push(new Paragraph({
-          bidirectional: true,
-          alignment: AlignmentType.RIGHT,
-          spacing: { before: 0, after: 40 },
-          children: [...mathRuns(lb(brand).choices + ':', { size: 20, color: MUTED })],
-        }));
-        options.forEach((opt, i) => {
-          const isCorrect = Number(question.correct_index) === i;
-          children.push(new Paragraph({
-            bidirectional: true,
-            alignment: AlignmentType.RIGHT,
-            spacing: { after: 24, line: 300 },
-            indent: { right: 240 },
-            children: [
-              ...mathRuns(`${letters[i] || i + 1}) ${isCorrect ? '✓ ' : ''}${opt}`, {
-                size: 22, bold: isCorrect, color: isCorrect ? GREEN : '243447',
-              }),
-            ],
-          }));
-        });
+        children.push(optionGrid(options, { letters, mark: question.correct_index }));
       }
       const answer = answerText(question, brand.letters);
       if (answer) {
@@ -562,15 +585,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
       }
     } else if (options.length) {
       const letters = brand.letters || OPTION_LETTERS;
-      options.forEach((opt, i) => {
-        children.push(new Paragraph({
-          bidirectional: true,
-          alignment: AlignmentType.RIGHT,
-          spacing: { after: 24, line: 300 },
-          indent: { right: 240 },
-          children: [...mathRuns(`${letters[i] || i + 1}) ${opt}`, { size: 22, color: '243447' })],
-        }));
-      });
+      children.push(optionGrid(options, { letters }));
     } else if (question.answer_kind === 'truefalse') {
       children.push(new Paragraph({
         bidirectional: true,
@@ -582,7 +597,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
     }
 
     body.push(cardTable(children));
-    if (index < questions.length - 1) body.push(spacer(50));
+    if (index < questions.length - 1) body.push(spacer(14));
   });
 
   if (!questions.length) {
@@ -597,7 +612,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
     title: (request && request.title) || lb(brand).exam,
     styles: { default: { document: { run: { font: FONT, size: 24 } } } },
     sections: [{
-      properties: { page: { margin: { top: 900, right: 900, bottom: 900, left: 900 } } },
+      properties: { page: { margin: { top: 620, right: 780, bottom: 560, left: 780 } } },
       footers: {
         default: new Footer({
           children: [new Paragraph({
@@ -715,6 +730,8 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
       }));
 
       const options = Array.isArray(question.options) ? question.options : [];
+      const isChoice = options.length > 0 || question.answer_kind === 'truefalse';
+      if (!withAnswers && !isChoice) body.push(dashedRule());
       if (options.length) {
         // الخيارات في سطر أفقي واحد زي الكتاب: جدول صف واحد بلا حدود
         const NONE_B = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
