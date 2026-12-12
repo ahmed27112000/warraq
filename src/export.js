@@ -417,10 +417,11 @@ function cardTable(children, { shading = 'FFFFFF', border = CARD_BORDER } = {}) 
     },
     rows: [
       new TableRow({
+        cantSplit: true,
         children: [
           new TableCell({
             shading: { type: ShadingType.CLEAR, fill: shading, color: 'auto' },
-            margins: { top: 140, bottom: 140, left: 200, right: 200 },
+            margins: { top: 90, bottom: 90, left: 180, right: 180 },
             children,
           }),
         ],
@@ -482,7 +483,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
       }),
     ],
   }));
-  body.push(spacer(200));
+  body.push(spacer(150));
 
   // كارت العنوان
   const metaParts = [];
@@ -504,7 +505,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
       children: [...mathRuns(metaParts.join('  ·  '), { size: 18, color: MUTED })],
     }),
   ], { shading: 'F7FAFC' }));
-  body.push(spacer(200));
+  body.push(spacer(150));
 
   // كارت لكل سؤال
   questions.forEach((question, index) => {
@@ -512,7 +513,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
     children.push(new Paragraph({
       bidirectional: true,
       alignment: AlignmentType.RIGHT,
-      spacing: { after: 60, line: 340 },
+      spacing: { after: 40, line: 320 },
       children: [
         new TextRun({
           text: ` ${index + 1} `, bold: true, size: 22, color: 'FFFFFF',
@@ -527,12 +528,6 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
 
     const options = Array.isArray(question.options) ? question.options : [];
     if (withAnswers) {
-      children.push(new Paragraph({
-        bidirectional: true,
-        alignment: AlignmentType.RIGHT,
-        spacing: { before: 0, after: 40 },
-        children: [...mathRuns(lb(brand).answer + ':', { size: 22, bold: true, color: GREEN })],
-      }));
       const letters = brand.letters || OPTION_LETTERS;
       if (options.length) {
         children.push(new Paragraph({
@@ -546,7 +541,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
           children.push(new Paragraph({
             bidirectional: true,
             alignment: AlignmentType.RIGHT,
-            spacing: { after: 40, line: 320 },
+            spacing: { after: 24, line: 300 },
             indent: { right: 240 },
             children: [
               ...mathRuns(`${letters[i] || i + 1}) ${isCorrect ? '✓ ' : ''}${opt}`, {
@@ -571,7 +566,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
         children.push(new Paragraph({
           bidirectional: true,
           alignment: AlignmentType.RIGHT,
-          spacing: { after: 40, line: 320 },
+          spacing: { after: 24, line: 300 },
           indent: { right: 240 },
           children: [...mathRuns(`${letters[i] || i + 1}) ${opt}`, { size: 22, color: '243447' })],
         }));
@@ -587,7 +582,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
     }
 
     body.push(cardTable(children));
-    body.push(spacer(120));
+    if (index < questions.length - 1) body.push(spacer(50));
   });
 
   if (!questions.length) {

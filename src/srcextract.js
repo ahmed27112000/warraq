@@ -31,6 +31,45 @@ function langOfText(text) {
   return { lang: arShare >= 0.5 ? 'ar' : 'en', mixed: true, counts: c };
 }
 
+
+// ---------------------------------------------------------------------------
+// ترتيب النص العربي الخارج من PDF
+// مكتبة pdf-parse بترجّع العربي بترتيب الشاشة (visual) — يعني الحروف والكلمات
+// مقلوبة، وده اللي كان بيخلي النص المخزّن غير مقروء. الدالة دي بتحوّله لترتيب
+// منطقي (logical): بتعكس السطر، وبترجّع الأرقام والكلمات اللاتينية لترتيبها،
+// وبتعدّل الأقواس المعكوسة.
+// ---------------------------------------------------------------------------
+const AR_CHAR_RE = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/;
+const MIRROR = { '(': ')', ')': '(', '[': ']', ']': '[', '{': '}', '}': '{', '<': '>', '>': '<' };
+const ASCII_RUN_RE = /[A-Za-z0-9.,:;%+\-/=@_&*#"'!?\\|~^$<>]/;
+
+function visualToLogicalLine(line) {
+  if (!AR_CHAR_RE.test(line)) return line;
+  const chars = Array.from(line).reverse();
+  for (let i = 0; i < chars.length; i += 1) {
+    if (MIRROR[chars[i]]) chars[i] = MIRROR[chars[i]];
+  }
+  let out = '';
+  let i = 0;
+  while (i < chars.length) {
+    if (ASCII_RUN_RE.test(chars[i])) {
+      let j = i;
+      while (j < chars.length && ASCII_RUN_RE.test(chars[j])) j += 1;
+      out += chars.slice(i, j).reverse().join('');
+      i = j;
+    } else {
+      out += chars[i];
+      i += 1;
+    }
+  }
+  return out;
+}
+
+/** نص PDF بترتيب منطقي مقروء (سطر سطر). */
+function visualToLogical(text) {
+  return String(text || '').split('\n').map(visualToLogicalLine).join('\n');
+}
+
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 
 function xmlToText(xml) {
@@ -90,7 +129,7 @@ async function extractText(buffer, mime, name = '') {
 
   try {
     let text = '';
-    if (kind === 'pdf') text = await pdfText(buffer);
+    if (kind === 'pdf') text = visualToLogical(await pdfText(buffer));
     else if (kind === 'docx') text = docxText(buffer);
     else if (kind === 'doc') text = docText(buffer);
     else return { ok: false, text: '', kind, lang: null, mixed: false, counts: { ar: 0, lat: 0 }, reason: 'unsupported_type' };
@@ -132,7 +171,7 @@ async function extractBundleLang(files = []) {
     mixed = share > 0.35 && share < 0.65;
     lang = share >= 0.5 ? 'ar' : 'en';
   }
-  return { lang, mixed, ok: okCount > 0, okCount, files: details, text: texts.join('\n\n').slice(0, 20000), counts: { ar, lat } };
+  return { lang, mixed, ok: okCount > 0, okCount, files: details, text: texts.join('\n\n').slice(0, 200000), counts: { ar, lat } };
 }
 
-module.exports = { extractText, extractBundleLang, langOfText, scriptCounts, docxText, xmlToText };
+module.exports = { extractText, extractBundleLang, langOfText, scriptCounts, docxText, xmlToText, visualToLogical };

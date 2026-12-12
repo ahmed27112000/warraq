@@ -1420,10 +1420,10 @@ app.post('/teacher/requests', teacherOnly,
 
     const sourceMode = req.body.source_mode === 'ready' ? 'ready' : 'content';
     const readyText = sourceMode === 'ready'
-      ? String(req.body.ready_text || '').trim().slice(0, 20000) || null
+      ? String(req.body.ready_text || '').trim().slice(0, 200000) || null
       : null;
     const lessonText = sourceMode === 'content'
-      ? String(req.body.lesson_text || '').trim().slice(0, 20000) || null
+      ? String(req.body.lesson_text || '').trim().slice(0, 200000) || null
       : null;
 
     const minPrice = await db.getMinPrice();
@@ -1457,7 +1457,7 @@ app.post('/teacher/requests', teacherOnly,
     const copyable = srcInfo.ok && (
       srcInfo.lang === 'en' || srcInfo.files.some((f) => f.ok && (f.kind === 'docx' || f.kind === 'doc'))
     );
-    const extractedText = srcInfo.text ? srcInfo.text.slice(0, 20000) : null;
+    const extractedText = srcInfo.text ? srcInfo.text.slice(0, 200000) : null;
     const readyTextFinal = readyText || (sourceMode === 'ready' && copyable ? extractedText : null);
     const lessonTextFinal = lessonText || (sourceMode === 'content' && extractedText ? extractedText : null);
 
@@ -1580,7 +1580,7 @@ app.post('/teacher/requests/:id/reference', teacherOnly, uploadReference.single(
       await db.q(
         `update requests set source_lang = $1, source_lang_src = 'file', source_lang_estimated = $2,
            source_text = coalesce(source_text, $3) where id = $4`,
-        [info.lang, !(info.ok && !info.mixed), info.text ? info.text.slice(0, 20000) : null, id]
+        [info.lang, !(info.ok && !info.mixed), info.text ? info.text.slice(0, 200000) : null, id]
       );
     }
   }
