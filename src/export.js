@@ -706,7 +706,7 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
     body.push(new Paragraph({
       bidirectional: true,
       alignment: AlignmentType.RIGHT,
-      spacing: { before: 200, after: 100 },
+      spacing: { before: 120, after: 40 },
       keepNext: true,
       children: [rtl(group.label, { bold: true, size: 26, color })],
     }));
@@ -716,7 +716,7 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
       body.push(new Paragraph({
         bidirectional: true,
         alignment: AlignmentType.RIGHT,
-        spacing: { before: 80, after: 180 + spread, line: 360 },
+        spacing: { before: 14, after: 26 + spread, line: 265 },
         keepNext: true,
         children: [
           // رقم السؤال في دايرة/بادج بنفسجي زي التصميم
@@ -747,12 +747,12 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
               const isCorrect = withAnswers && Number(question.correct_index) === i;
               return new TableCell({
                 width: { size: Math.floor(100 / options.length), type: WidthType.PERCENTAGE },
-                margins: { top: 40, bottom: 40, left: 40, right: 40 },
+                margins: { top: 0, bottom: 0, left: 30, right: 30 },
                 verticalAlign: VerticalAlign.CENTER,
                 children: [new Paragraph({
                   bidirectional: true,
                   alignment: brand.lang === 'en' ? AlignmentType.LEFT : AlignmentType.RIGHT,
-                  spacing: { before: 0, after: 0, line: 400 },
+                  spacing: { before: 0, after: 0, line: 265 },
                   children: [
                     rtl(`${(brand.letters || OPTION_LETTERS)[i] || i + 1}) `, {
                       size: 22, bold: isCorrect, color: isCorrect ? color : '0C2230',
@@ -774,7 +774,7 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
           body.push(new Paragraph({
             bidirectional: true,
             alignment: AlignmentType.RIGHT,
-            spacing: { after: 200 },
+            spacing: { after: 34 },
             indent: { right: 360 },
             children: [
               rtl(lb(brand).answer + ': ', { size: 24, bold: true, color }),
@@ -802,7 +802,7 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
     },
     sections: [{
       properties: {
-        page: { margin: { top: 1400, right: 1100, bottom: 1200, left: 1100 } },
+        page: { margin: { top: 560, right: 640, bottom: 480, left: 640 } },
       },
       headers: { default: buildHeader({ brand: head, template: safeTemplate }) },
       footers: { default: buildFooter({ brand: head }) },
