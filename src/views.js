@@ -2260,13 +2260,8 @@ const PAPER_CSS = `
         border-radius: 2mm; padding: 1.2mm 2.6mm; font-size: 8.5pt; color: #fff; white-space: nowrap;
       }
       .pdf-chip b { color: #f2ce6b; font-weight: 700; }
-      .pdf-title {
-        flex-direction: row; align-items: baseline; justify-content: center; gap: 2mm;
-        margin: 6mm 12mm 1mm; padding: 2.4mm 0 2mm; position: relative;
-        border-top: .9mm solid #4a1e6e; border-bottom: .9mm solid #4a1e6e;
-      }
-      .pdf-title strong { font-size: 14pt; color: #4a1e6e; }
-      .pdf-title span { font-size: 9pt; color: #5b5566; }
+      .pdf-title strong { white-space: nowrap; }
+      .pdf-id strong, .pdf-id .pdf-subj { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .pdf-body { padding: 0 10mm; row-gap: 3.5mm; }
       .pdf-q-line { line-height: 1.65; gap: 2.6mm; }
       .pdf-q-num {
