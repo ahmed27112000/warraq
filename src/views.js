@@ -303,6 +303,7 @@ const FLASH = {
   account_blocked: ['err', 'استقبال الطلبات موقوف لحسابك مؤقتًا. كلّم الأدمن.'],
   requests_closed: ['err', 'استقبال الطلبات متوقف حاليًا من إدارة المنصة.'],
   delivery_no_credits: ['err', 'رصيد المدرس مش كافي لتسليم الطلب ده. لازم شحن الأول.'],
+  delivery_pdf_required: ['err', 'التسليم لازم يطلع Word + PDF مع بعض. نزّل الـPDF من صفحة الطباعة (زرار تحميل PDF) وارفعه مع التسليم.'],
   invalid_input: ['err', 'راجع البيانات المدخلة وحاول تاني.'],
   slogan_required: ['err', 'السلوجان مطلوب — اكتب سلوجان المدرس (حتى 40 حرف) قبل الحفظ.'],
   not_found: ['err', 'الطلب مش موجود.'],
@@ -1412,8 +1413,8 @@ function requestPage({ req, items = [], lessonFiles, resultFiles, referenceFiles
             <input type="file" name="results" multiple accept=".pdf,.doc,.docx" class="file-native">
           </span>
           <small class="hint">${hasQuestions
-            ? 'النظام هيولّد نسختين Word من الأسئلة المسجلة تلقائيًا (بالحل / بدون حل) ويضيفهم للتسليم.'
-            : 'مفيش أسئلة مسجلة على الطلب — ارفع ملفات التسليم بنفسك.'}</small>
+            ? 'النظام هيولّد نسختين Word من الأسئلة المسجلة تلقائيًا (بالحل / بدون حل) ويضيفهم للتسليم. لازم معاهم PDF — لو السيرفر مش محوّل تلقائي، نزّل الـPDF من صفحة الطباعة وارفعه هنا.'
+            : 'مفيش أسئلة مسجلة على الطلب — ارفع ملفات التسليم بنفسك (Word + PDF).'}</small>
         </label>
         <label class="field"><span>ملاحظة للمدرس (اختياري)</span>
           <textarea name="note" rows="2" placeholder="نموذج الإجابة + نسخة الطالب"></textarea>

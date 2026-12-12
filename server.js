@@ -16,6 +16,7 @@ const auth = require('./src/auth');
 const storage = require('./src/storage');
 const srcextract = require('./src/srcextract');
 const { renderPdfPages } = require('./src/pdfpages');
+const { convertDocx } = require('./src/docx2pdf');
 const renderqueue = require('./src/renderqueue');
 const sheetlang = require('./src/sheetlang');
 const { notifyNewRequest } = require('./src/notify');
@@ -205,7 +206,8 @@ async function brandFor(teacherRow, { subjectNameOverride } = {}) {
     tagline: teacherRow.tagline || '',
     color: teacherRow.brand_color || '#1a73a7',
     subject,
-    template: (!teacherRow.template_key || teacherRow.template_key === 'classic') ? 'cards' : teacherRow.template_key,
+    template: (!teacherRow.template_key || teacherRow.template_key === 'classic') ? 'branded' : teacherRow.template_key,
+    phone: teacherRow.phone || '',
     logo,
   };
 }
@@ -384,7 +386,7 @@ function templateForRequest(bundle) {
   const teacher = bundle.teacher || {};
   const explicit = teacher.template_key;
   if (explicit === 'modern' || explicit === 'minimal') return explicit;
-  return 'cards';
+  return 'branded';
 }
 
 async function deliverRequestCore({ bundle, mode = 'full', note = null, files = [], adminUserId = null, reissue = false }) {
@@ -448,14 +450,27 @@ async function deliverRequestCore({ bundle, mode = 'full', note = null, files = 
           const key = `requests/${request.id}/results/${crypto.randomBytes(16).toString('hex')}.docx`;
           const mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
           await storage.put(key, buffer, mime);
+          const label = `${request.title} - ${withAnswers ? 'بالحل' : 'بدون حل'}`;
           uploaded.push({
-            kind: 'result',
-            originalName: `${request.title} - ${withAnswers ? 'بالحل' : 'بدون حل'}.docx`,
-            key, mime, size: buffer.length, userId: actorId,
+            kind: 'result', originalName: `${label}.docx`, key, mime, size: buffer.length, userId: actorId,
           });
+          // نسخة PDF مطابقة للـWord (لو LibreOffice متاح على السيرفر)
+          const pdf = await convertDocx(buffer);
+          if (pdf) {
+            const pdfKey = `requests/${request.id}/results/${crypto.randomBytes(16).toString('hex')}.pdf`;
+            await storage.put(pdfKey, pdf, 'application/pdf');
+            uploaded.push({
+              kind: 'result', originalName: `${label}.pdf`, key: pdfKey, mime: 'application/pdf', size: pdf.length, userId: actorId,
+            });
+          }
         }
       });
     }
+
+    // القاعدة الثابتة: التسليم لازم يطلع Word + PDF مع بعض
+    const hasWord = uploaded.some((f) => /\.docx?$/i.test(f.originalName || ''));
+    const hasPdf = uploaded.some((f) => /\.pdf$/i.test(f.originalName || ''));
+    if (hasWord && !hasPdf) throw Object.assign(new Error('pdf_required'), { code: 'pdf_required' });
 
     if (!uploaded.length) throw Object.assign(new Error('no_files'), { code: 'no_files' });
 
@@ -584,11 +599,20 @@ async function refreshResultFiles(requestId, actorId) {
       const mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
       // eslint-disable-next-line no-await-in-loop
       await storage.put(key, buffer, mime);
+      const label = `${request.title} - ${withAnswers ? 'بالحل' : 'بدون حل'}`;
       made.push({
-        kind: 'result',
-        originalName: `${request.title} - ${withAnswers ? 'بالحل' : 'بدون حل'}.docx`,
-        key, mime, size: buffer.length, userId: actorId,
+        kind: 'result', originalName: `${label}.docx`, key, mime, size: buffer.length, userId: actorId,
       });
+      // eslint-disable-next-line no-await-in-loop
+      const pdf = await convertDocx(buffer);
+      if (pdf) {
+        const pdfKey = `requests/${request.id}/results/${crypto.randomBytes(16).toString('hex')}.pdf`;
+        // eslint-disable-next-line no-await-in-loop
+        await storage.put(pdfKey, pdf, 'application/pdf');
+        made.push({
+          kind: 'result', originalName: `${label}.pdf`, key: pdfKey, mime: 'application/pdf', size: pdf.length, userId: actorId,
+        });
+      }
     }
     });
     let old = [];
@@ -802,7 +826,9 @@ app.post('/admin/requests/:id/deliver', adminOnly,
     } catch (err) {
       const flash = err.code === 'insufficient_credits'
         ? 'delivery_no_credits'
-        : (err.code === 'incomplete_questions' ? 'delivery_incomplete' : 'invalid_input');
+        : err.code === 'pdf_required'
+          ? 'delivery_pdf_required'
+          : (err.code === 'incomplete_questions' ? 'delivery_incomplete' : 'invalid_input');
       return res.redirect(`/admin/requests/${id}?flash=${flash}`);
     }
 

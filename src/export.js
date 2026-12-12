@@ -15,6 +15,8 @@ const {
   Table, TableRow, TableCell, WidthType, ShadingType, VerticalAlign,
   Math: OmmlMath,
 } = require('docx');
+const path = require('path');
+const fs = require('fs');
 const { forceLtrDocx } = require('./docxltr');
 const { postProcess } = require('./docxpost');
 
@@ -36,7 +38,7 @@ function optionLetters(text) {
 let FONT = 'Cairo';
 function setFont(name) { if (name) FONT = name; }
 
-const LAYOUTS = ['sheet', 'cards', 'classic', 'modern', 'minimal'];
+const LAYOUTS = ['branded', 'sheet', 'cards', 'classic', 'modern', 'minimal'];
 const { buildSheetDoc } = require('./sheet');
 const { latinName, subjectEn, titleForLang } = require('./sheetlang');
 const { mathParts, mathSegments, setDigits: setMathDigits } = require('./mathomml');
@@ -646,6 +648,539 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
 /**
  * @returns {Promise<Buffer>}
  */
+/* ------------- قالب «الورقة الملوّنة» (الافتراضي المعتمد من صاحب الشغل) ------------- */
+
+const BRANDED = {
+  ar: {
+    purple: '6B2D8E', yellow: 'F2B233', red: 'C8102E',
+    band: 'FBEDE8', infoBg: 'F4EFF8', infoBorder: 'B9A7CB',
+    sections: ['C8102E', '2E9FD4', '1F8A4C', '6B2D8E'], ink: '1F1F1F',
+  },
+  en: {
+    purple: '6B2D8E', yellow: 'F2B233', red: 'C8102E',
+    band: 'EFF2F7', infoBg: 'F4EFF8', infoBorder: 'B9A7CB',
+    sections: ['1F3B73', '1F8A4C', 'C8102E', '6B2D8E'], ink: '1F1F1F',
+  },
+};
+const AR_ORDINAL = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن'];
+
+const NO_B = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+function noBorders() {
+  return { top: NO_B, bottom: NO_B, left: NO_B, right: NO_B, insideHorizontal: NO_B, insideVertical: NO_B };
+}
+
+function globeRun() {
+  try {
+    const p = path.join(__dirname, '..', 'public', 'assets', 'globe.png');
+    return new ImageRun({ type: 'png', data: fs.readFileSync(p), transformation: { width: 34, height: 34 } });
+  } catch { return null; }
+}
+
+function brandedNames(brand) {
+  const isRtl = brand.lang !== 'en';
+  const name = isRtl
+    ? (brand.name || '')
+    : (brand.teacher_name_en || latinName(brand.name || '') || brand.name || '');
+  const subject = isRtl ? (brand.subject || '') : subjectEn(brand.subject || '');
+  const tag = brand.tagline || '';
+  return { isRtl, name, subject, tag };
+}
+
+const CIRCLE_NAMES = { C8102E: 'red', '2E9FD4': 'blue', '1F8A4C': 'green', '6B2D8E': 'purple', '1F3B73': 'navy' };
+const circleBytes = new Map();
+/** دايرة حرف الاختيار كصورة صغيرة بلون القسم — زي التصميم المعتمد. */
+function circleRun(lang, color, index) {
+  const name = CIRCLE_NAMES[String(color).toUpperCase()];
+  if (!name) return null;
+  const key = `${lang}-${name}-${index}`;
+  if (!circleBytes.has(key)) {
+    try {
+      circleBytes.set(key, fs.readFileSync(path.join(__dirname, '..', 'public', 'assets', 'circles', `${key}.png`)));
+    } catch { circleBytes.set(key, null); }
+  }
+  const data = circleBytes.get(key);
+  if (!data) return null;
+  return new ImageRun({ type: 'png', data, transformation: { width: 16, height: 16 } });
+}
+
+function brandedHeader({ brand }) {
+  const { isRtl, name, subject, tag } = brandedNames(brand);
+  const P = BRANDED[isRtl ? 'ar' : 'en'];
+  const head = isRtl ? name : String(name).toUpperCase();
+  const sub = [subject, tag].filter(Boolean).join(' — ');
+  const text = [head, isRtl ? sub : String(sub).toUpperCase()].filter(Boolean).join('  |  ');
+  const mark = logoRun(brand) || globeRun();
+
+  const bar = new TableCell({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    shading: { type: ShadingType.CLEAR, fill: P.purple, color: 'auto' },
+    borders: noBorders(),
+    margins: { top: 80, bottom: 80, left: 160, right: 160 },
+    verticalAlign: VerticalAlign.CENTER,
+    children: [new Paragraph({
+      bidirectional: isRtl,
+      alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
+      spacing: { before: 0, after: 0 },
+      children: [
+        ...(mark ? [mark] : []),
+        ...mathRuns(`  ${text}`, { size: 22, bold: true, color: 'FFFFFF' }),
+      ],
+    })],
+  });
+
+  const stripe = new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    borders: noBorders(),
+    rows: [new TableRow({
+      cantSplit: true,
+      height: { value: 70, rule: 'exact' },
+      children: [new TableCell({
+        shading: { type: ShadingType.CLEAR, fill: P.yellow, color: 'auto' },
+        borders: noBorders(),
+        margins: { top: 0, bottom: 0, left: 0, right: 0 },
+        children: [new Paragraph({
+          bidirectional: false,
+          spacing: { before: 0, after: 0, line: 20, lineRule: 'exact' },
+          children: [new TextRun({ text: '', size: 2 })],
+        })],
+      })],
+    })],
+  });
+
+  return new Header({
+    children: [
+      new Table({
+        width: { size: 100, type: WidthType.PERCENTAGE },
+        borders: noBorders(),
+        rows: [new TableRow({ cantSplit: true, children: [bar] })],
+      }),
+      stripe,
+    ],
+  });
+}
+
+function brandedFooter({ brand }) {
+  const { isRtl, name } = brandedNames(brand);
+  const P = BRANDED[isRtl ? 'ar' : 'en'];
+  const phone = brand.phone || '';
+
+  const cell = (children, width, fill, align) => new TableCell({
+    width: { size: width, type: WidthType.PERCENTAGE },
+    shading: { type: ShadingType.CLEAR, fill, color: 'auto' },
+    borders: noBorders(),
+    margins: { top: 60, bottom: 60, left: 120, right: 120 },
+    verticalAlign: VerticalAlign.CENTER,
+    children: [new Paragraph({
+      bidirectional: isRtl,
+      alignment: align,
+      spacing: { before: 0, after: 0 },
+      children,
+    })],
+  });
+
+  const nameCell = cell(
+    mathRuns(isRtl ? name : String(name).toUpperCase(), { size: 16, bold: true, color: 'FFFFFF' }),
+    36, P.purple, isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
+  );
+  const pageCell = cell([
+    new TextRun({ children: [PageNumber.CURRENT], size: 18, bold: true, color: '1F1F1F', font: FONT }),
+  ], 14, P.yellow, AlignmentType.CENTER);
+  const phoneCell = cell(
+    mathRuns(phone, { size: 16, bold: true, color: 'FFFFFF' }),
+    34, P.purple, isRtl ? AlignmentType.LEFT : AlignmentType.RIGHT,
+  );
+  const spacerCell = new TableCell({
+    width: { size: 16, type: WidthType.PERCENTAGE },
+    borders: noBorders(),
+    children: [new Paragraph({ spacing: { before: 0, after: 0, line: 20, lineRule: 'exact' }, children: [new TextRun({ text: '', size: 2 })] })],
+  });
+
+  const order = isRtl
+    ? [nameCell, pageCell, spacerCell, phoneCell]
+    : [phoneCell, spacerCell, pageCell, nameCell];
+
+  return new Footer({
+    children: [new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      visuallyRightToLeft: isRtl,
+      borders: noBorders(),
+      rows: [new TableRow({ cantSplit: true, children: order })],
+    })],
+  });
+}
+
+/** بانر عنوان الامتحان: كتلة حمرا على الجنبين وعنوان أحمر في النص. */
+function brandedTitle(request, brand) {
+  const { isRtl } = brandedNames(brand);
+  const P = BRANDED[isRtl ? 'ar' : 'en'];
+  const title = titleForLang((request && request.title) || lb(brand).exam, brand.lang);
+  const flag = (width) => new TableCell({
+    width: { size: width, type: WidthType.PERCENTAGE },
+    shading: { type: ShadingType.CLEAR, fill: P.red, color: 'auto' },
+    borders: noBorders(),
+    margins: { top: 0, bottom: 0, left: 0, right: 0 },
+    children: [new Paragraph({
+      spacing: { before: 0, after: 0, line: 20, lineRule: 'exact' },
+      children: [new TextRun({ text: '', size: 2 })],
+    })],
+  });
+  const middle = new TableCell({
+    width: { size: 76, type: WidthType.PERCENTAGE },
+    borders: {
+      top: { style: BorderStyle.SINGLE, size: 8, color: P.red },
+      bottom: { style: BorderStyle.SINGLE, size: 8, color: P.red },
+      left: { style: BorderStyle.SINGLE, size: 8, color: P.red },
+      right: { style: BorderStyle.SINGLE, size: 8, color: P.red },
+    },
+    margins: { top: 60, bottom: 60, left: 100, right: 100 },
+    verticalAlign: VerticalAlign.CENTER,
+    children: [new Paragraph({
+      bidirectional: isRtl,
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 0, after: 0 },
+      children: mathRuns(title, { size: 30, bold: true, color: P.red }),
+    })],
+  });
+  return new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    visuallyRightToLeft: isRtl,
+    borders: noBorders(),
+    rows: [new TableRow({
+      cantSplit: true,
+      children: [flag(12), middle, flag(12)],
+    })],
+  });
+}
+
+/** سطر بيانات الطالب في برواز فاتح. */
+function brandedInfoRow(request, brand) {
+  const { isRtl } = brandedNames(brand);
+  const P = BRANDED[isRtl ? 'ar' : 'en'];
+  const L = lb(brand);
+  const dotted = '......................';
+  const items = isRtl
+    ? [
+      [`${L.name}: `, dotted],
+      [`${L.klass}: `, dotted],
+      [`${L.time}: `, brand.duration ? String(brand.duration) : dotted],
+      [`${L.marks}: `, brand.marks ? String(brand.marks) : dotted],
+    ]
+    : [
+      [`${L.name}: `, dotted],
+      [`${L.klass}: `, dotted],
+      [`${L.time}: `, brand.duration ? String(brand.duration) : dotted],
+      [`${L.marks}: `, brand.marks ? String(brand.marks) : dotted],
+    ];
+
+  const border = { style: BorderStyle.SINGLE, size: 6, color: P.infoBorder };
+  return new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    visuallyRightToLeft: isRtl,
+    borders: { top: border, bottom: border, left: border, right: border, insideHorizontal: border, insideVertical: border },
+    rows: [new TableRow({
+      cantSplit: true,
+      children: items.map(([label, value]) => new TableCell({
+        shading: { type: ShadingType.CLEAR, fill: P.infoBg, color: 'auto' },
+        borders: { top: NO_B, bottom: NO_B, left: NO_B, right: NO_B },
+        margins: { top: 70, bottom: 70, left: 90, right: 90 },
+        verticalAlign: VerticalAlign.CENTER,
+        children: [new Paragraph({
+          bidirectional: isRtl,
+          alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
+          spacing: { before: 0, after: 0 },
+          children: [
+            ...mathRuns(label, { size: 18, bold: true, color: '2B2B2B' }),
+            ...mathRuns(value, { size: 18, color: '6B6B6B' }),
+          ],
+        })],
+      })),
+    })],
+  });
+}
+
+function brandedSectionHead(index, color, text, brand) {
+  const { isRtl } = brandedNames(brand);
+  const numCell = new TableCell({
+    width: { size: 6, type: WidthType.PERCENTAGE },
+    borders: {
+      top: { style: BorderStyle.SINGLE, size: 12, color: '1F1F1F' },
+      bottom: { style: BorderStyle.SINGLE, size: 12, color: '1F1F1F' },
+      left: { style: BorderStyle.SINGLE, size: 12, color: '1F1F1F' },
+      right: { style: BorderStyle.SINGLE, size: 12, color: '1F1F1F' },
+    },
+    margins: { top: 40, bottom: 40, left: 0, right: 0 },
+    verticalAlign: VerticalAlign.CENTER,
+    children: [new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 0, after: 0 },
+      children: [new TextRun({ text: String(index + 1), bold: true, size: 28, color, font: FONT })],
+    })],
+  });
+  const barCell = new TableCell({
+    width: { size: 94, type: WidthType.PERCENTAGE },
+    shading: { type: ShadingType.CLEAR, fill: color, color: 'auto' },
+    borders: noBorders(),
+    margins: { top: 60, bottom: 60, left: 160, right: 160 },
+    verticalAlign: VerticalAlign.CENTER,
+    children: [new Paragraph({
+      bidirectional: isRtl,
+      alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
+      spacing: { before: 0, after: 0 },
+      children: mathRuns(text, { size: 22, bold: true, color: 'FFFFFF' }),
+    })],
+  });
+  return new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    visuallyRightToLeft: isRtl,
+    borders: noBorders(),
+    rows: [new TableRow({
+      cantSplit: true,
+      children: isRtl ? [barCell, numCell] : [numCell, barCell],
+    })],
+  });
+}
+
+/** كارت السؤال الفرعي: مربع رقم ملوّن + نص على خلفية فاتحة. */
+function brandedQuestionBand(number, color, brand, children) {
+  const { isRtl } = brandedNames(brand);
+  const P = BRANDED[isRtl ? 'ar' : 'en'];
+  const numCell = new TableCell({
+    width: { size: 5, type: WidthType.PERCENTAGE },
+    shading: { type: ShadingType.CLEAR, fill: color, color: 'auto' },
+    borders: noBorders(),
+    margins: { top: 40, bottom: 40, left: 0, right: 0 },
+    verticalAlign: VerticalAlign.CENTER,
+    children: [new Paragraph({
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 0, after: 0 },
+      children: [new TextRun({ text: String(number), bold: true, size: 22, color: 'FFFFFF', font: FONT })],
+    })],
+  });
+  const textCell = new TableCell({
+    width: { size: 95, type: WidthType.PERCENTAGE },
+    shading: { type: ShadingType.CLEAR, fill: P.band, color: 'auto' },
+    borders: noBorders(),
+    margins: { top: 50, bottom: 50, left: 140, right: 140 },
+    verticalAlign: VerticalAlign.CENTER,
+    children,
+  });
+  return new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    visuallyRightToLeft: isRtl,
+    borders: noBorders(),
+    rows: [new TableRow({
+      cantSplit: true,
+      children: isRtl ? [numCell, textCell] : [numCell, textCell],
+    })],
+  });
+}
+
+/** الاختيارات في صف واحد، الحرف في دايرة بلون القسم. */
+function brandedOptions(options, { color, letters, brand, mark = null }) {
+  const { isRtl } = brandedNames(brand);
+  const P = BRANDED[isRtl ? 'ar' : 'en'];
+  const width = Math.floor(100 / Math.max(1, options.length));
+  const cells = options.map((opt, i) => {
+    const isCorrect = mark !== null && Number(mark) === i;
+    const letter = letters[i] || i + 1;
+    return new TableCell({
+      width: { size: width, type: WidthType.PERCENTAGE },
+      borders: noBorders(),
+      margins: { top: 20, bottom: 20, left: 60, right: 60 },
+      verticalAlign: VerticalAlign.CENTER,
+      children: [new Paragraph({
+        bidirectional: isRtl,
+        alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
+        spacing: { before: 0, after: 0, line: 250 },
+        children: [
+          ...mathRuns(isCorrect ? '\u2713 ' : '', { size: 20, bold: true, color }),
+          ...(circleRun(isRtl ? 'ar' : 'en', color, i)
+            ? [circleRun(isRtl ? 'ar' : 'en', color, i), new TextRun({ text: ' ', size: 14, font: FONT })]
+            : [new TextRun({ text: `(${letter}) `, bold: true, size: 20, color, font: FONT, rightToLeft: isRtl })]),
+          ...mathRuns(opt, { size: 20, bold: isCorrect, color: isCorrect ? color : P.ink }),
+        ],
+      })],
+    });
+  });
+  return new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    visuallyRightToLeft: isRtl,
+    borders: noBorders(),
+    rows: [new TableRow({ cantSplit: true, children: cells })],
+  });
+}
+
+function brandedAnswerLines(count, brand) {
+  const { isRtl } = brandedNames(brand);
+  const rows = [];
+  // لون الحد بيتغيّر درجة واحدة كل سطر: Word بيدمج الفقرات المتتالية اللي ليها نفس الحد
+  const shades = ['9AA6B2', '9AA6B3', '9AA6B4', '9AA6B5'];
+  for (let i = 0; i < count; i += 1) {
+    rows.push(new Paragraph({
+      bidirectional: isRtl,
+      spacing: { before: 150, after: 0, line: 20, lineRule: 'exact' },
+      indent: { left: 60, right: 60 },
+      border: { bottom: { style: BorderStyle.DOTTED, size: 8, color: shades[i % shades.length], space: 2 } },
+      children: [new TextRun({ text: '', size: 2 })],
+    }));
+  }
+  return rows;
+}
+
+function brandedSectionTitle(kind, index, brand) {
+  const isRtl = brand.lang !== 'en';
+  const n = index + 1;
+  if (isRtl) {
+    const ord = AR_ORDINAL[index] || String(n);
+    if (kind === 'options') return `السؤال ${ord}: اختر الإجابة الصحيحة فيما يأتي:`;
+    if (kind === 'truefalse') return `السؤال ${ord}: ضع علامة (✓) أمام العبارة الصحيحة وعلامة (✗) أمام العبارة الخطأ:`;
+    return `السؤال ${ord}: أجب عن الأسئلة الآتية:`;
+  }
+  if (kind === 'options') return `Question ${n}: Choose the correct answer:`;
+  if (kind === 'truefalse') return `Question ${n}: Write (True) or (False):`;
+  return `Question ${n}: Answer the following:`;
+}
+
+function brandedKindOf(question) {
+  const options = Array.isArray(question.options) ? question.options : [];
+  if (options.length) return 'options';
+  if (question.answer_kind === 'truefalse') return 'truefalse';
+  return 'text';
+}
+
+function spacerTwips(twips) {
+  return new Paragraph({
+    bidirectional: true,
+    spacing: { before: 0, after: 0, line: twips, lineRule: 'exact' },
+    children: [new TextRun({ text: '', size: 2 })],
+  });
+}
+
+/** تقدير ارتفاع كل بلوك بالتويبس — بيستخدم في توزيع الصفحات بسرعة. */
+function brandedEstimate(question, kind, withAnswers) {
+  const textLen = String(question.text || '').length + 24;
+  const lines = Math.max(1, Math.ceil(textLen / 78));
+  let h = 700 + (lines - 1) * 300;
+  if (kind === 'options') h += 560;
+  else if (kind === 'truefalse') h += 330;
+  else h += withAnswers ? 520 : 1200;
+  return h;
+}
+
+const BRANDED_USABLE = 13400;
+
+async function buildBrandedDoc({ request, brand, questions = [], withAnswers = false }) {
+  const { isRtl } = brandedNames(brand);
+  const P = BRANDED[isRtl ? 'ar' : 'en'];
+  const letters = brand.letters || (isRtl ? OPTION_LETTERS : LATIN_LETTERS);
+
+  // تجميع الأسئلة في أقسام حسب النوع مع الحفاظ على الترتيب
+  const groups = [];
+  questions.forEach((q) => {
+    const kind = brandedKindOf(q);
+    const last = groups[groups.length - 1];
+    if (last && last.kind === kind) last.items.push(q);
+    else groups.push({ kind, items: [q] });
+  });
+
+  // بلوكات الصفحة: عنوان قسم أو سؤال
+  const blocks = [];
+  groups.forEach((group, gi) => {
+    blocks.push({ type: 'head', index: gi, kind: group.kind, h: 760 });
+    group.items.forEach((q, qi) => {
+      blocks.push({ type: 'q', q, index: gi, number: qi + 1, kind: group.kind, h: brandedEstimate(q, group.kind, withAnswers) });
+    });
+  });
+
+  const body = [];
+  body.push(brandedTitle(request, brand));
+  body.push(spacerTwips(140));
+  body.push(brandedInfoRow(request, brand));
+  body.push(spacerTwips(200));
+
+  const gapBase = { options: 90, truefalse: 520, text: 320 };
+  blocks.forEach((b) => {
+    if (b.type === 'head') {
+      const color = P.sections[b.index % P.sections.length];
+      body.push(brandedSectionHead(b.index, color, brandedSectionTitle(b.kind, b.index, brand), brand));
+      body.push(spacerTwips(140));
+      return;
+    }
+    {
+      const color = P.sections[b.index % P.sections.length];
+      const question = b.q;
+      const bandChildren = [new Paragraph({
+        bidirectional: isRtl,
+        alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
+        spacing: { before: 0, after: 0, line: 250 },
+        children: mathRuns(question.text || '', { size: 20, bold: true, color: P.ink }),
+      })];
+      // علامات صح/خطأ جوه نفس الكارت عشان مايتفصلوش عن السؤال بين صفحتين
+      if (b.kind === 'truefalse') {
+        const isTrue = String(question.tf_answer || question.model_answer || '').trim() === 'true';
+        const mark = (v) => (withAnswers && isTrue === v ? '\u2713 ' : '');
+        bandChildren.push(new Paragraph({
+          bidirectional: isRtl,
+          alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
+          spacing: { before: 40, after: 0, line: 240 },
+          children: [
+            ...mathRuns(`${mark(true)}(${lb(brand).true})`, { size: 20, bold: true, color: withAnswers && isTrue ? color : P.ink }),
+            ...mathRuns('        ', { size: 20 }),
+            ...mathRuns(`${mark(false)}(${lb(brand).false})`, { size: 20, bold: true, color: withAnswers && !isTrue ? color : P.ink }),
+          ],
+        }));
+      }
+      body.push(brandedQuestionBand(b.number, color, brand, bandChildren));
+      body.push(spacerTwips(70));
+
+      if (b.kind === 'options') {
+        body.push(brandedOptions(question.options || [], {
+          color, letters, brand, mark: withAnswers ? question.correct_index : null,
+        }));
+      } else if (b.kind === 'truefalse') {
+        // العلامات اتحطت جوه الكارت فوق
+      } else if (withAnswers) {
+        const answer = answerText(question, letters);
+        body.push(new Paragraph({
+          bidirectional: isRtl,
+          alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
+          spacing: { before: 60, after: 0, line: 250 },
+          indent: { left: 140, right: 140 },
+          children: mathRuns(`\u2713 ${answer}`, { size: 20, color }),
+        }));
+      } else {
+        brandedAnswerLines(3, brand).forEach((p) => body.push(p));
+      }
+
+      body.push(spacerTwips(gapBase[b.kind] || 200));
+    }
+  });
+
+  if (!questions.length) {
+    body.push(line([rtl(lb(brand).noQuestions, { size: 22, color: '7A8794' })]));
+  }
+
+  const doc = new Document({
+    creator: brand.name || 'ورّاق',
+    title: (request && request.title) || lb(brand).exam,
+    styles: { default: { document: { run: { font: FONT, size: 20 } } } },
+    sections: [{
+      properties: {
+        page: {
+          margin: { top: 1100, right: 420, bottom: 900, left: 420, header: 300, footer: 300 },
+        },
+      },
+      headers: { default: brandedHeader({ brand }) },
+      footers: { default: brandedFooter({ brand }) },
+      children: body,
+    }],
+  });
+
+  return Packer.toBuffer(doc)
+    .then((buf) => postProcess(buf, { mathSize: 20 }))
+    .then((buf) => (brand && brand.lang === 'en' ? forceLtrDocx(buf) : buf));
+}
+
 async function buildExamDocx({ request, brand = {}, questions = [], withAnswers = false, template = 'sheet' }) {
   const color = cleanColor(brand.color);
   const safeTemplate = LAYOUTS.includes(template) ? template : 'sheet';
@@ -667,6 +1202,10 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
 
   if (safeTemplate === 'cards') {
     return buildCardsDoc({ request, brand: head, questions, withAnswers });
+  }
+
+  if (safeTemplate === 'branded') {
+    return buildBrandedDoc({ request, brand: head, questions, withAnswers });
   }
 
   const body = [];
