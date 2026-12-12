@@ -1,0 +1,32 @@
+name: admin-reset
+on:
+  push:
+    paths:
+      - '.github/workflows/admin-reset.yml'
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  reset:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Install psql
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+      - name: Reset admin password hash
+        env:
+          PGHOST: aws-1-eu-west-1.pooler.supabase.com
+          PGPORT: '5432'
+          PGUSER: postgres.kupbjizowcbrqyygvwzb
+          PGDATABASE: postgres
+          PGSSLMODE: require
+          PGPASSWORD: ${{ secrets.PGPASSWORD }}
+        run: |
+          set -euo pipefail
+          psql -v ON_ERROR_STOP=1 -c "update users set password_hash = 'scrypt\$16384\$8\$1\$88999cf90ef3000493c4a7d797ef4e5f\$32c983b90999d15480f32d32e72d0a5f29ef17b74e166adf468a71fa4e9bb475673fd0795cd1391f2e74d3fcda01b414730292a02fabf30069ba8a4896e9598b' where username = 'admin';"
+          psql -c "select id, username, role, left(password_hash, 24) as hash_head from users where username = 'admin';"
