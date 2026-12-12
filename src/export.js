@@ -421,7 +421,7 @@ function cardTable(children, { shading = 'FFFFFF', border = CARD_BORDER } = {}) 
         children: [
           new TableCell({
             shading: { type: ShadingType.CLEAR, fill: shading, color: 'auto' },
-            margins: { top: 18, bottom: 18, left: 140, right: 140 },
+            margins: { top: 0, bottom: 0, left: 90, right: 90 },
             children,
           }),
         ],
@@ -440,11 +440,11 @@ function optionGrid(options, { letters, mark = null } = {}) {
       cells.push(new TableCell({
         width: { size: 50, type: WidthType.PERCENTAGE },
         borders: { top: NONE_BORDER, bottom: NONE_BORDER, left: NONE_BORDER, right: NONE_BORDER },
-        margins: { top: 10, bottom: 10, left: 60, right: 60 },
+        margins: { top: 0, bottom: 0, left: 30, right: 30 },
         children: [new Paragraph({
           bidirectional: true,
           alignment: AlignmentType.RIGHT,
-          spacing: { after: 0, line: 240 },
+          spacing: { after: 0, line: 215 },
           children: [...mathRuns(`${letters[j] || j + 1}) ${isCorrect ? '\u2713 ' : ''}${options[j]}`, {
             size: 22, bold: isCorrect, color: isCorrect ? GREEN : '243447',
           })],
@@ -455,7 +455,7 @@ function optionGrid(options, { letters, mark = null } = {}) {
       cells.push(new TableCell({
         width: { size: 50, type: WidthType.PERCENTAGE },
         borders: { top: NONE_BORDER, bottom: NONE_BORDER, left: NONE_BORDER, right: NONE_BORDER },
-        margins: { top: 10, bottom: 10, left: 60, right: 60 },
+        margins: { top: 0, bottom: 0, left: 30, right: 30 },
         children: [new Paragraph({ bidirectional: true, spacing: { after: 0 }, children: [rtl(' ', { size: 2 })] })],
       }));
     }
@@ -554,7 +554,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
     children.push(new Paragraph({
       bidirectional: true,
       alignment: AlignmentType.RIGHT,
-      spacing: { after: 8, line: 270 },
+      spacing: { after: 2, line: 250 },
       children: [
         new TextRun({
           text: ` ${index + 1} `, bold: true, size: 22, color: 'FFFFFF',
@@ -612,7 +612,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
     title: (request && request.title) || lb(brand).exam,
     styles: { default: { document: { run: { font: FONT, size: 24 } } } },
     sections: [{
-      properties: { page: { margin: { top: 620, right: 780, bottom: 560, left: 780 } } },
+      properties: { page: { margin: { top: 340, right: 620, bottom: 320, left: 620 } } },
       footers: {
         default: new Footer({
           children: [new Paragraph({
