@@ -587,7 +587,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
           keepNext: true,
           spacing: { after: 40, line: 260 },
           indent: { right: 240 },
-          children: [...mathRuns(`(   ) ${mark(true)}${lb(brand).true}        (   ) ${mark(false)}${lb(brand).false}`, { size: 22, color: '111111' })],
+          children: [...mathRuns(`(   ) ${mark(true)}${lb(brand).true}        (   ) ${mark(false)}${lb(brand).false}`, { size: 22, color: '1F4E79' })],
         }));
       }
     } else if (options.length) {
@@ -599,7 +599,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
         alignment: AlignmentType.RIGHT,
         spacing: { after: 40 },
         indent: { right: 240 },
-        children: [...mathRuns(`(   ) ${lb(brand).true}        (   ) ${lb(brand).false}`, { size: 22, color: '243447' })],
+        children: [...mathRuns(`(   ) ${lb(brand).true}        (   ) ${lb(brand).false}`, { size: 22, color: '1F4E79' })],
       }));
     }
 
