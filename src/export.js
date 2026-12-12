@@ -961,7 +961,7 @@ function brandedQuestionBand(number, color, brand, children, opts = {}) {
     width: { size: 95, type: WidthType.PERCENTAGE },
     shading: { type: ShadingType.CLEAR, fill: P.band, color: 'auto' },
     borders: noBorders(),
-    margins: { top: 50, bottom: 50, left: 140, right: 140 },
+    margins: { top: 30, bottom: 30, left: 140, right: 140 },
     verticalAlign: VerticalAlign.CENTER,
     children,
   });
@@ -1019,7 +1019,7 @@ function brandedAnswerLines(count, brand) {
   for (let i = 0; i < count; i += 1) {
     rows.push(new Paragraph({
       bidirectional: isRtl,
-      spacing: { before: 320, after: 0, line: 20, lineRule: 'exact' },
+      spacing: { before: 260, after: 0, line: 20, lineRule: 'exact' },
       indent: { left: 60, right: 60 },
       keepNext: i < count - 1,
       border: { bottom: { style: BorderStyle.DOTTED, size: 8, color: shades[i % shades.length], space: 2 } },
@@ -1060,16 +1060,18 @@ function spacerTwips(twips) {
 
 /** تقدير ارتفاع كل بلوك بالتويبس — بيستخدم في توزيع الصفحات بسرعة. */
 function brandedEstimate(question, kind, withAnswers) {
+  // الارتفاعات دي مقاسة من رندر حقيقي بـ LibreOffice (كارت + المسافة اللي بعده)
   const textLen = String(question.text || '').length + 24;
-  const lines = Math.max(1, Math.ceil(textLen / 78));
-  let h = 700 + (lines - 1) * 300;
-  if (kind === 'options') h += 560;
-  else if (kind === 'truefalse') h += 330;
-  else h += withAnswers ? 520 : 1200;
+  const lines = Math.max(1, Math.ceil(textLen / 72));
+  let h = 500 + (lines - 1) * 260;
+  if (kind === 'options') h += 412;
+  else if (kind === 'truefalse') h += 496;
+  else h += withAnswers ? 540 : 925;
   return h;
 }
 
-const BRANDED_USABLE = 13400;
+// أقصى ارتفاع للمحتوى في صفحة A4 بالتويبس (بعد الهيدر والفوتر)
+const BRANDED_USABLE = 15300;
 
 async function buildBrandedDoc({ request, brand, questions = [], withAnswers = false }) {
   const { isRtl } = brandedNames(brand);
@@ -1100,8 +1102,51 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
   body.push(brandedInfoRow(request, brand));
   body.push(spacerTwips(200));
 
-  const gapBase = { options: 60, truefalse: 600, text: 200 };
+  // توزيع الصفحات بالتساوي: بنحسب ارتفاع كل بلوك وبنقطّع عند أقرب نقطة للنص المستهدف،
+  // عشان مايطلعش صفحة فيها سؤال أو اتنين والباقي فاضي
+  const headH = 2200;
+  const headBlockH = 900;
+  const totalH = blocks.reduce((a, b) => a + (b.type === 'head' ? headBlockH : b.h), headH);
+  const pageCount = Math.max(1, Math.ceil(totalH / (BRANDED_USABLE * 1.06)));
+  if (process.env.BRANDED_DEBUG) console.error('DEBUG', JSON.stringify({ totalH, pageCount, headH, n: blocks.length }));
+  const pageTarget = totalH / pageCount;
+  const started = new Set();
+  let usedH = headH;
+  let remainingH = totalH;
+  let pageIdx = 0;
+  let pendingHead = null;
+  let maxThisPage = Math.min(BRANDED_USABLE * 0.95, remainingH - (pageCount - 1) * (BRANDED_USABLE * 0.35));
+
   blocks.forEach((b) => {
+    if (b.type === 'head') { pendingHead = b; return; }
+    const h = b.h + (pendingHead ? headBlockH : 0);
+    // بنملا الصفحة لآخرها، بس بنسيب لكل صفحة جاية حد أدنى معقول
+    // عشان مايبقاش فيه صفحة شبه فاضية في الآخر
+    if (pageIdx < pageCount - 1 && usedH + h > Math.max(maxThisPage, BRANDED_USABLE * 0.35)) {
+      body.push(new Paragraph({ children: [new PageBreak()] }));
+      pageIdx += 1;
+      usedH = 0;
+      maxThisPage = Math.min(BRANDED_USABLE * 0.95, remainingH - (pageCount - pageIdx - 1) * (BRANDED_USABLE * 0.35));
+      // القسم اللي اتقسم على صفحتين: بنعيد شريط القسم في أول الصفحة الجديدة
+      // عشان الصفحة ما تبدأش بسؤال من غير عنوان القسم
+      if (started.has(b.index)) {
+        const c = P.sections[b.index % P.sections.length];
+        body.push(brandedSectionHead(b.index, c, brandedSectionTitle(b.kind, b.index, brand), brand));
+        body.push(spacerTwips(140));
+        usedH += headBlockH;
+      }
+    }
+    if (pendingHead) {
+      const c = P.sections[pendingHead.index % P.sections.length];
+      body.push(brandedSectionHead(pendingHead.index, c, brandedSectionTitle(pendingHead.kind, pendingHead.index, brand), brand));
+      body.push(spacerTwips(140));
+      usedH += headBlockH;
+      remainingH -= headBlockH;
+      started.add(pendingHead.index);
+      pendingHead = null;
+    }
+    usedH += b.h;
+    remainingH -= b.h;
     if (b.type === 'head') {
       const color = P.sections[b.index % P.sections.length];
       body.push(brandedSectionHead(b.index, color, brandedSectionTitle(b.kind, b.index, brand), brand));
@@ -1144,7 +1189,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
             children: mathRuns(`\u2713 ${answer}`, { size: 20, color }),
           }));
         } else {
-          brandedAnswerLines(3, brand).forEach((p) => bandChildren.push(p));
+          brandedAnswerLines(2, brand).forEach((p) => bandChildren.push(p));
         }
       }
 
@@ -1157,7 +1202,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
         }));
       }
 
-      body.push(spacerTwips(gapBase[b.kind] || 200));
+      body.push(spacerTwips(60));
     }
   });
 
