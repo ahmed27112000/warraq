@@ -2200,6 +2200,44 @@ const PAPER_CSS = `
         padding: 0 0 15mm; overflow: hidden;
         border: none; box-shadow: 0 10px 30px rgba(40,20,70,.16);
       }
+      /* ===== القالب المعتمد ===== */
+      .pdf-head { display: flex; align-items: center; gap: 4mm; padding: 4mm 10mm; }
+      .pdf-globe { width: 9mm; height: 9mm; border-radius: 50%; background: #fff; flex: 0 0 auto; }
+      .pdf-id { display: flex; align-items: center; gap: 2.5mm; flex: 1; min-width: 0; }
+      .pdf-id strong { color: #fff; font-size: 12.5pt; font-weight: 700; }
+      .pdf-id .pdf-sep { color: rgba(255,255,255,.55); font-size: 11pt; }
+      .pdf-id .pdf-subj { color: #F3E9FA; font-size: 11pt; font-weight: 600; }
+      .pdf-title {
+        display: flex; align-items: stretch; gap: 0; margin: 0; padding: 0;
+        border: 0; background: #fff;
+      }
+      .pdf-title .pdf-flag { width: 24mm; background: #C8102E; flex: 0 0 auto; }
+      .pdf-title strong {
+        flex: 1; text-align: center; color: #C8102E; font-size: 15pt; font-weight: 700;
+        border-top: .7mm solid #C8102E; border-bottom: .7mm solid #C8102E; padding: 2.2mm 4mm;
+      }
+      .pdf-info {
+        display: flex; justify-content: space-between; gap: 4mm;
+        background: #F4EFF8; margin: 4mm 10mm 0; padding: 2.2mm 4mm;
+        font-size: 9.5pt; color: #3b2b47;
+      }
+      .pdf-info-cell { display: inline-flex; align-items: baseline; gap: 1.5mm; }
+      .pdf-info-cell b { font-weight: 700; }
+      .pdf-dots { display: inline-block; width: 22mm; border-bottom: .3mm dotted #9a93a8; height: 3mm; }
+      .pdf-sec { display: flex; align-items: stretch; margin: 0 0 2.5mm; }
+      .pdf-sec-num {
+        width: 10mm; display: flex; align-items: center; justify-content: center;
+        border: .5mm solid #111; background: #fff; font-weight: 700; font-size: 11pt; color: #111;
+      }
+      .pdf-sec-bar { flex: 1; color: #fff; font-weight: 700; font-size: 10.5pt; padding: 2.2mm 4mm; }
+      .pdf-card { display: flex; align-items: stretch; flex: 1; background: #FBEDE8; }
+      .pdf-card-body { flex: 1; padding: 2mm 4mm 2.4mm; }
+      .pdf-q-text { font-size: 10.5pt; font-weight: 700; color: #111; line-height: 1.6; }
+      .pdf-tf { margin-inline-start: 4mm; font-weight: 700; }
+      .pdf-q-num {
+        width: 10mm; display: flex; align-items: center; justify-content: center;
+        color: #fff; font-weight: 700; font-size: 10.5pt; border-radius: 0;
+      }
       .pdf-head, .pdf-head-classic, .pdf-head-modern, .pdf-head-minimal {
         margin: 0; padding: 6mm 12mm 5mm; gap: 3mm;
         background: linear-gradient(100deg, #4a1e6e 0%, #6b2e9b 55%, #4a1e6e 100%);
@@ -2249,10 +2287,16 @@ const PAPER_CSS = `
       .pdf-lines i { display: block; border-bottom: .35mm dotted #9a93a8; height: 8mm; }
       .pdf-foot {
         position: absolute; left: 0; right: 0; bottom: 0; height: 11mm;
-        padding: 0 12mm; border: none; color: #fff; font-size: 9pt;
-        background: linear-gradient(100deg, #4a1e6e 0%, #6b2e9b 100%);
+        padding: 0 0; border: none; color: #fff; font-size: 9pt;
+        background: transparent;
         display: flex; align-items: center; justify-content: space-between;
       }
+      .pdf-foot-name, .pdf-foot-phone {
+        background: #6B2D8E; height: 100%; display: flex; align-items: center;
+        padding: 0 8mm; font-weight: 700; font-size: 9pt;
+      }
+      .pdf-foot-name { flex: 0 0 34%; justify-content: flex-start; }
+      .pdf-foot-phone { flex: 0 0 26%; justify-content: flex-end; }
       .pdf-foot:before {
         content: ''; position: absolute; left: 0; right: 0; top: 0; height: .8mm;
         background: linear-gradient(90deg, #d4a32c 0%, #f2ce6b 50%, #d4a32c 100%);
@@ -2615,35 +2659,33 @@ Object.assign(module.exports, { brandPage, adminTemplates, templatePreviewPage, 
  */
 
 function pdfHeader({ brand, template, T = pdfLabels(false), lang = 'ar' }) {
-  // ورقة إنجليزي: اسم المدرس لاتيني (من الإعدادات أو نقل حرفي)، والعربي زي ما هو
+  // هيدر القالب المعتمد: بار بنفسجي، الجلوب، اسم المدرس | المادة — السلوجان
   const shownName = lang === 'en'
     ? (brand.teacher_name_en || latinName(brand.name || '') || brand.name || '')
     : (brand.name || '');
-  const logo = brand.logo_url
-    ? `<img src="${esc(brand.logo_url)}" alt="">`
-    : `<span>${esc((shownName || 'م').trim().charAt(0))}</span>`;
-  const meta = [brand.subject,
-    brand.marks ? `${T.marks}: ${num(brand.marks)}` : ''].filter(Boolean).join(' · ');
-
-  const chips = [
-    brand.subject ? `<span class="pdf-chip">${T.subject} <b>${esc(toDigits(lang === 'en' ? subjectEn(brand.subject) : brand.subject, lang))}</b></span>` : '',
-    brand.marks ? `<span class="pdf-chip">${T.marks} <b>${num(toDigits(brand.marks, lang))}</b></span>` : '',
-  ].filter(Boolean).join('');
-
+  const subject = toDigits(lang === 'en' ? subjectEn(brand.subject || '') : (brand.subject || ''), lang);
+  const tagline = brand.tagline ? String(brand.tagline) : '';
+  const right = [subject, tagline].filter(Boolean).join(' — ');
   return `
-    <header class="pdf-head pdf-head-${template}">
-      <div class="pdf-logo">${logo}</div>
+    <header class="pdf-head">
+      <img class="pdf-globe" src="/assets/globe.png" alt="">
       <div class="pdf-id">
         <strong>${esc(shownName || 'اسم المدرس')}</strong>
-        ${brand.tagline ? `<span>${esc(brand.tagline)}</span>` : ''}
+        ${right ? `<span class="pdf-sep">|</span><span class="pdf-subj">${esc(right)}</span>` : ''}
       </div>
-      <div class="pdf-chips">${chips}</div>
     </header>`;
 }
 
-function questionBlock(question, counter, withAnswers, L = LETTERS_AR, T = pdfLabels(false)) {
+function questionBlock(question, counter, withAnswers, L = LETTERS_AR, T = pdfLabels(false), opts = {}) {
   const letters = L;
   const options = Array.isArray(question.options) ? question.options : [];
+  const color = opts.color || '#C8102E';
+  const section = opts.section
+    ? `<div class="pdf-sec">
+         <div class="pdf-sec-num">${opts.section.number}</div>
+         <div class="pdf-sec-bar" style="background:${color}">${esc(opts.section.title)}</div>
+       </div>`
+    : '';
   const optionsHtml = options.length ? `
       <div class="pdf-opts">
         ${options.map((opt, i) => `
@@ -2656,35 +2698,39 @@ function questionBlock(question, counter, withAnswers, L = LETTERS_AR, T = pdfLa
   if (withAnswers) {
     const correctIdx = Number(question.correct_index);
     if (options.length >= 2 && Number.isFinite(correctIdx) && options[correctIdx]) {
-      // سطر الإجابة يتبع الاختيار المعلّم بـ✓ نفسه
       answer = `${optHead(letters, correctIdx)}${mathSafe(limitsMatch(options[correctIdx], question.text))}`;
     } else if (question.answer_kind === 'truefalse') {
       answer = question.model_answer === 'false' ? 'خطأ' : 'صح';
     } else if (question.answer_kind === 'text') {
       const raw = String(question.model_answer || '').trim();
-      const m = raw.match(/^([A-Za-z]|[أ-ي])\s*([)\-.])\s*(.+)$/);
+      const m = raw.match(/^([A-Za-z]|[أ-ي])\s*([)\-.])?\s*(.+)$/);
       const idx = m ? letterIndex(m[1]) : -1;
       answer = idx >= 0 ? `${optHead(letters, idx)}${mathSafe(limitsMatch(m[3].trim(), question.text))}` : mathSafe(limitsMatch(raw, question.text));
     }
   }
 
-  // سؤال مقالي (مفيش اختيارات): سطرين منقّطين مكان الإجابة
   const isEssay = !options.length && (question.answer_kind === 'text' || question.answer_kind === 'long' || question.type === 'essay');
+  const isTf = question.answer_kind === 'truefalse' && !options.length;
   const essayLines = isEssay && !withAnswers
     ? '<div class="pdf-lines"><i></i><i></i></div>'
+    : '';
+  // صح/خطأ: قوس واحد في آخر العبارة، والطالب يحط جواه ✓ أو ✗
+  const tfBox = isTf
+    ? `<span class="pdf-tf">(${withAnswers ? (question.model_answer === 'false' ? '✗' : '✓') : '&nbsp;&nbsp;&nbsp;'})</span>`
     : '';
 
   return `
       <div class="pdf-q">
-        <div class="pdf-q-line">
-          <span class="pdf-q-head">
-            <span class="pdf-q-num">${toDigits(counter, L === LETTERS_AR ? 'ar' : 'en')}</span>
-          </span>
-          <span class="pdf-q-text">${mathSafe(question.text)}</span>
+        ${section}
+        <div class="pdf-card">
+          <div class="pdf-q-num" style="background:${color}">${toDigits(counter, L === LETTERS_AR ? 'ar' : 'en')}</div>
+          <div class="pdf-card-body">
+            <div class="pdf-q-text">${mathSafe(question.text)}${tfBox}</div>
+            ${optionsHtml}
+            ${essayLines}
+            ${withAnswers && answer ? `<div class="pdf-answer"><b>${T.answer}:</b> ${answer}</div>` : ''}
+          </div>
         </div>
-        ${optionsHtml}
-        ${essayLines}
-        ${withAnswers && answer ? `<div class="pdf-answer"><b>${T.answer}:</b> ${answer}</div>` : ''}
       </div>`;
 }
 
@@ -2703,18 +2749,34 @@ function endBlock(withAnswers, T = pdfLabels(false)) {
 }
 
 /** هيكل صفحة A4 فاضية — المتصفح هو اللي بيقسّم الأسئلة عليها بعدين. */
-function pageShell({ brand, template, title, withAnswers, T = labelsFor('ar'), lang = 'ar' }) {
+function pageShell({ brand, template, title, withAnswers, T = labelsFor('ar'), lang = 'ar', req = {} }) {
+  const ar = lang !== 'en';
+  const L4 = ar
+    ? { name: 'الاسم', cls: 'الفصل', time: 'الزمن', marks: 'الدرجة', min: 'دقيقة' }
+    : { name: 'Name', cls: 'Class', time: 'Time', marks: 'Marks', min: 'min' };
+  const dots = (label) => `<span class="pdf-info-cell"><b>${label}:</b> <i class="pdf-dots"></i></span>`;
+  const time = req.duration_min ? `<span class="pdf-info-cell"><b>${L4.time}:</b> ${toDigits(req.duration_min, lang)} ${L4.min}</span>` : '';
+  const marks = req.total_marks ? `<span class="pdf-info-cell"><b>${L4.marks}:</b> ${toDigits(req.total_marks, lang)}</span>` : '';
+  const phone = brand.phone ? toDigits(brand.phone, 'en') : '—';
   return `
     <section class="pdf-page pdf-page-${template} ${lang === 'en' ? 'pdf-ltr' : 'pdf-rtl'}" style="--brand:${esc(brand.color || '#1a73a7')}">
       ${pdfHeader({ brand, template, T, lang })}
       <div class="pdf-title">
+        <span class="pdf-flag"></span>
         <strong>${esc(title)}</strong>
-        <span>${withAnswers ? T.model : T.student}</span>
+        <span class="pdf-flag"></span>
+      </div>
+      <div class="pdf-info">
+        ${dots(L4.name)}
+        ${dots(L4.cls)}
+        ${time}
+        ${marks}
       </div>
       <div class="pdf-body"></div>
       <footer class="pdf-foot">
-        <span>${esc(lang === 'en' ? (brand.teacher_name_en || latinName(brand.name || '') || brand.name || '') : (brand.name || ''))}</span>
+        <span class="pdf-foot-name">${esc(lang === 'en' ? (brand.teacher_name_en || latinName(brand.name || '') || brand.name || '') : (brand.name || ''))}</span>
         <span class="pdf-foot-num">${T.page} 1 ${T.of} 1</span>
+        <span class="pdf-foot-phone">${esc(phone)}</span>
       </footer>
     </section>`;
 }
@@ -2735,8 +2797,39 @@ function printPage({ req, brand, questions, withAnswers, template, isAdmin, user
     model_answer: dg(q.model_answer),
   }));
   req = { ...req, title: dg(titleForLang(req.title, lang)) };
-  const blocks = questions.map((q, i) => questionBlock(q, i + 1, withAnswers, L, T)).join('');
-  const shell = pageShell({ brand, template, title: req.title, withAnswers, T, lang });
+  // تجميع الأسئلة في أقسام زي القالب المعتمد، وكل قسم بلونه وباره
+  const SEC_COLORS = ['#C8102E', '#1F6FB2', '#1E8449', '#B8860B'];
+  const AR_ORD = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس'];
+  const kindOf = (q) => (Array.isArray(q.options) && q.options.length
+    ? 'options'
+    : (q.answer_kind === 'truefalse' ? 'truefalse' : 'text'));
+  const secTitle = (kind, gi) => {
+    const ord = lang === 'en' ? String(gi + 1) : (AR_ORD[gi] || String(gi + 1));
+    if (lang === 'en') {
+      if (kind === 'options') return `Question ${ord}: Choose the correct answer:`;
+      if (kind === 'truefalse') return `Question ${ord}: Put a tick (✓) or a cross (✗):`;
+      return `Question ${ord}: Answer the following:`;
+    }
+    if (kind === 'options') return `السؤال ${ord}: اختر الإجابة الصحيحة فيما يأتي:`;
+    if (kind === 'truefalse') return `السؤال ${ord}: ضع علامة (✓) أو (✗):`;
+    return `السؤال ${ord}: أجب عن الأسئلة الآتية:`;
+  };
+  let gi = -1;
+  let lastKind = null;
+  let counter = 0;
+  const blocks = questions.map((q) => {
+    const kind = kindOf(q);
+    let section = null;
+    if (kind !== lastKind) {
+      gi += 1;
+      lastKind = kind;
+      counter = 0;
+      section = { number: toDigits(gi + 1, lang), title: secTitle(kind, gi) };
+    }
+    counter += 1;
+    return questionBlock(q, counter, withAnswers, L, T, { section, color: SEC_COLORS[gi % SEC_COLORS.length] });
+  }).join('');
+  const shell = pageShell({ brand, template, title: req.title, withAnswers, T, lang, req });
 
   const fileName = `${req.title} - ${withAnswers ? 'بالحل' : 'بدون حل'}`;
 
