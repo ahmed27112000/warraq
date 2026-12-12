@@ -564,8 +564,7 @@ async function deliverRequestCore({ bundle, mode = 'full', note = null, files = 
         const genLabel2 = (withAnswers) => `${request.title} - ${withAnswers ? 'بالحل' : 'بدون حل'}`;
         const generatedOnly = oldFiles.rows.filter((r) => {
           const n = String(r.original_name || '');
-          return n === `${genLabel2(false)}.docx` || n === `${genLabel2(true)}.docx`
-            || n === `${genLabel2(false)}.pdf` || n === `${genLabel2(true)}.pdf`;
+          return n === `${genLabel2(false)}.docx` || n === `${genLabel2(true)}.docx`;
         });
         for (const row of generatedOnly) {
           await client.query('delete from files where id = $1', [row.id]);
@@ -681,10 +680,10 @@ async function refreshResultFiles(requestId, actorId) {
   // الملفات اللي ولّدها النظام بنفسه بس هي اللي بتتستبدل —
   // أي PDF المدرس/الأدمن رفعه مع التسليم بيفضل زي ما هو
   const genLabel = (withAnswers) => `${request.title} - ${withAnswers ? 'بالحل' : 'بدون حل'}`;
+  // السيرفر بيولّد نسختي الـ Word بس — أي PDF مرفوع بيتساب زي ما هو
   const isGenerated = (f) => {
     const n = String(f.original_name || '');
-    return n === `${genLabel(false)}.docx` || n === `${genLabel(true)}.docx`
-      || n === `${genLabel(false)}.pdf` || n === `${genLabel(true)}.pdf`;
+    return n === `${genLabel(false)}.docx` || n === `${genLabel(true)}.docx`;
   };
   const generatedResults = results.filter(isGenerated);
   if (request.results_fingerprint === fp && generatedResults.length >= 2) return false;
