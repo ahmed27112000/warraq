@@ -106,24 +106,47 @@ class Renderer {
     return doc.heightOfString(shape(str, this.isRtl), { width, lineGap: 0 });
   }
 
+  /** علامة صح أو خطأ كخطوط متجهة — نفس المقاس والشكل في أي خط. */
+  mark(kind, cx, cy, r, color = COLORS.ink, lw = 0.6) {
+    const { doc } = this;
+    doc.save();
+    doc.lineWidth(lw).lineCap('round').lineJoin('round').strokeColor(color);
+    if (kind === 'tick') {
+      doc.moveTo(cx - r * 0.9, cy + r * 0.05)
+        .lineTo(cx - r * 0.25, cy + r * 0.75)
+        .lineTo(cx + r * 0.95, cy - r * 0.85)
+        .stroke();
+    } else {
+      doc.moveTo(cx - r * 0.75, cy - r * 0.7).lineTo(cx + r * 0.75, cy + r * 0.7).stroke();
+      doc.moveTo(cx + r * 0.75, cy - r * 0.7).lineTo(cx - r * 0.75, cy + r * 0.7).stroke();
+    }
+    doc.restore();
+  }
+
   /** سطر فيه رموز (✓ ✗): العربي بخط Amiri والرموز بخط DejaVu، بترتيب RTL. */
   symbolLine(str, x, y, { size = 10.5, bold = true, color = COLORS.ink, width = 0, align = 'right' } = {}) {
     const { doc } = this;
     // "(✓)" أو "(✗)" بتترسم كلها بخط DejaVu، والأقواس معكوسة عشان تطلع زي العربي
     const parts = String(str || '')
-      .split(/(\(\s*[\u2713\u2717]\s*\)|[\u2713\u2717])/)
-      .filter((t) => t && t.length)
-      .map((t) => (/[\u2713\u2717]/.test(t) ? `)${t.replace(/[()]/g, '')}(` : t));
-    const runs = parts.map((t) => ({ s: t, font: /[\u2713\u2717]/.test(t) ? 'sym' : (bold ? 'arB' : 'ar') }));
+      .split(/([\u2713\u2717])/)
+      .filter((t) => t && t.length);
+    const isMark = (t) => /[\u2713\u2717]/.test(t);
+    const runs = parts.map((t) => ({ s: t, mark: isMark(t) }));
+    const markW = size * 0.7;
     const widths = runs.map((r) => {
-      doc.font(r.font).fontSize(size);
+      if (r.mark) return markW;
+      doc.font(bold ? 'arB' : 'ar').fontSize(size);
       return doc.widthOfString(r.s);
     });
     const total = widths.reduce((a, b) => a + b, 0);
     let cx = align === 'right' ? x + width - total : (align === 'center' ? x + (width - total) / 2 : x);
     runs.forEach((r, i) => {
-      doc.font(r.font).fontSize(size).fillColor(color);
-      doc.text(r.s, cx, y, { lineBreak: false, features: [] });
+      if (r.mark) {
+        this.mark(r.s.includes('\u2713') ? 'tick' : 'cross', cx + widths[i] / 2, y + size * 0.36, size * 0.30, color);
+      } else {
+        doc.font(bold ? 'arB' : 'ar').fontSize(size).fillColor(color);
+        doc.text(r.s, cx, y, { lineBreak: false, features: [] });
+      }
       cx += widths[i];
     });
     return total;
@@ -269,10 +292,10 @@ class Renderer {
       opts.forEach((opt, i) => {
         const cx = this.isRtl ? tx + textW - colW * (i + 1) : tx + colW * i;
         const cy = ty;
-        const r = 2.6 * MM;
+        const r = 3.0 * MM;
         const circleX = this.isRtl ? cx + colW - r : cx + r;
         doc.circle(circleX, cy + r, r).lineWidth(0.3).strokeColor(COLORS.option).stroke();
-        this.text(letters[i] || String(i + 1), circleX - r, cy + r - 4.2, { size: 8.5, bold: true, color: COLORS.option, width: r * 2, align: 'center' });
+        this.text(letters[i] || String(i + 1), circleX - r, cy + r - 5.2, { size: 8, bold: true, color: COLORS.option, width: r * 2, align: 'center' });
         const label = String(opt);
         const gap = 2 * MM;
         const lx = this.isRtl ? cx : cx + r * 2 + gap;
