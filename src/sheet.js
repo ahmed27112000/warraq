@@ -11,9 +11,9 @@ const {
 } = require('docx');
 
 // الخطوط بتتحدد لكل بناء؛ الافتراضي خط متاح على ويندوز وأوفيس عشان ما يتستبدلش
-let AR_FONT = 'IBM Plex Sans Arabic';
-let LAT_FONT = 'IBM Plex Sans Arabic';
-const SHEET_FONTS = ['IBM Plex Sans Arabic', 'Cairo', 'Arial'];
+let AR_FONT = 'Cairo';
+let LAT_FONT = 'Cairo';
+const SHEET_FONTS = ['Cairo', 'IBM Plex Sans Arabic', 'Arial'];
 function setFonts(name) {
   if (name) { AR_FONT = name; LAT_FONT = name; }
 }

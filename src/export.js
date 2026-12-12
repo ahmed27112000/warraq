@@ -33,7 +33,7 @@ function optionLetters(text) {
   const arabic = (t.match(/[\u0600-\u06FF]/g) || []).length;
   return latin > arabic ? LATIN_LETTERS : OPTION_LETTERS;
 }
-let FONT = 'IBM Plex Sans Arabic';
+let FONT = 'Cairo';
 function setFont(name) { if (name) FONT = name; }
 
 const LAYOUTS = ['sheet', 'cards', 'classic', 'modern', 'minimal'];
