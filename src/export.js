@@ -926,6 +926,7 @@ function brandedSectionHead(index, color, text, brand) {
       bidirectional: isRtl,
       alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
       spacing: { before: 0, after: 0 },
+      keepNext: true,
       children: mathRuns(text, { size: 22, bold: true, color: 'FFFFFF' }),
     })],
   });
@@ -1098,7 +1099,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
   body.push(brandedInfoRow(request, brand));
   body.push(spacerTwips(200));
 
-  const gapBase = { options: 90, truefalse: 520, text: 320 };
+  const gapBase = { options: 90, truefalse: 600, text: 340 };
   blocks.forEach((b) => {
     if (b.type === 'head') {
       const color = P.sections[b.index % P.sections.length];
