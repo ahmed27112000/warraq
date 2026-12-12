@@ -446,7 +446,7 @@ function optionGrid(options, { letters, mark = null } = {}) {
           alignment: AlignmentType.RIGHT,
           spacing: { after: 0, line: 240 },
           children: [...mathRuns(`${letters[j] || j + 1}) ${isCorrect ? '\u2713 ' : ''}${options[j]}`, {
-            size: 22, bold: isCorrect, color: isCorrect ? GREEN : '243447',
+            size: 22, bold: isCorrect, color: '111111',
           })],
         })],
       }));
@@ -524,7 +524,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
       }),
     ],
   }));
-  body.push(spacer(80));
+  body.push(spacer(30));
 
   // كارت العنوان
   const metaParts = [];
@@ -532,23 +532,28 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
   if (brand.marks) metaParts.push(`${lb(brand).marks}: ${brand.marks}`);
   metaParts.push(`${lb(brand).count}: ${questions.length}`);
 
-  body.push(cardTable([
-    new Paragraph({
-      bidirectional: true,
-      alignment: AlignmentType.RIGHT,
-      spacing: { after: 80 },
-      children: [...mathRuns((request && request.title) || lb(brand).exam, { size: 32, bold: true, color: NAVY })],
-    }),
-    new Paragraph({
-      bidirectional: true,
-      alignment: AlignmentType.RIGHT,
-      children: [...mathRuns(metaParts.join('  ·  '), { size: 18, color: MUTED })],
-    }),
-  ], { shading: 'F7FAFC' }));
-  body.push(spacer(80));
+  body.push(new Paragraph({
+    bidirectional: true,
+    alignment: AlignmentType.CENTER,
+    spacing: { before: 0, after: 30 },
+    children: [...mathRuns((request && request.title) || lb(brand).exam, { size: 26, bold: true, color: NAVY })],
+  }));
+  body.push(new Paragraph({
+    bidirectional: true,
+    alignment: AlignmentType.CENTER,
+    spacing: { before: 0, after: 40 },
+    children: [...mathRuns(metaParts.join('  ·  '), { size: 16, color: MUTED })],
+  }));
+
+  // توزيع بعدد ثابت: الطالب 10/10، ونموذج الإجابة 7/7/6 —
+  // فاصل صفحة قبل أول سؤال في كل صفحة، ومفيش سؤال بيتقسم.
+  const startsNewPage = () => false;
 
   // كارت لكل سؤال
   questions.forEach((question, index) => {
+    if (startsNewPage(index)) {
+      body.push(new Paragraph({ pageBreakBefore: true, bidirectional: true, spacing: { before: 0, after: 0, line: 20, lineRule: 'exact' }, children: [rtl(' ', { size: 2 })] }));
+    }
     const children = [];
     children.push(new Paragraph({
       bidirectional: true,
@@ -561,7 +566,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
           shading: { type: ShadingType.CLEAR, fill: NAVY, color: 'auto' },
         }),
         rtl('   ', { size: 20 }),
-        ...mathRuns(question.text || '', { size: 23, bold: true, color: '1B2A38' }),
+        ...mathRuns(question.text || '', { size: 23, bold: true, color: '111111' }),
       ],
     }));
 
@@ -579,7 +584,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
           bidirectional: true,
           alignment: AlignmentType.RIGHT,
           spacing: { before: 60, after: 0 },
-          children: [...mathRuns(`✓ ${lb(brand).answer}: ${answer}`, { size: 20, bold: true, color: GREEN })],
+          children: [...mathRuns(`${lb(brand).answer}: ${answer}`, { size: 20, bold: true, color: '111111' })],
         }));
       }
     } else if (options.length) {
@@ -611,7 +616,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
     title: (request && request.title) || lb(brand).exam,
     styles: { default: { document: { run: { font: FONT, size: 24 } } } },
     sections: [{
-      properties: { page: { margin: { top: 430, right: 660, bottom: 360, left: 660 } } },
+      properties: { page: { margin: { top: 300, right: 560, bottom: 260, left: 560 } } },
       footers: {
         default: new Footer({
           children: [new Paragraph({
