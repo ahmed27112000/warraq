@@ -2203,10 +2203,10 @@ const PAPER_CSS = `
       /* ===== القالب المعتمد ===== */
       .pdf-head { display: flex; align-items: center; gap: 4mm; padding: 4mm 10mm; }
       .pdf-globe { width: 9mm; height: 9mm; border-radius: 50%; background: #fff; flex: 0 0 auto; }
-      .pdf-id { display: flex; align-items: center; gap: 2.5mm; flex: 1; min-width: 0; flex-wrap: nowrap; white-space: nowrap; overflow: hidden; }
-      .pdf-id strong { color: #fff; font-size: 12.5pt; font-weight: 700; }
-      .pdf-id .pdf-sep { color: rgba(255,255,255,.55); font-size: 11pt; }
-      .pdf-id .pdf-subj { color: #F3E9FA; font-size: 11pt; font-weight: 600; }
+      .pdf-head .pdf-id { display: flex; flex-direction: row; align-items: center; gap: 2.5mm; flex: 1; min-width: 0; flex-wrap: nowrap; white-space: nowrap; overflow: hidden; }
+      .pdf-head .pdf-id strong { color: #fff; font-size: 12.5pt; font-weight: 700; }
+      .pdf-head .pdf-id .pdf-sep { color: rgba(255,255,255,.55); font-size: 11pt; }
+      .pdf-head .pdf-id .pdf-subj { color: #F3E9FA; font-size: 11pt; font-weight: 600; }
       .pdf-title {
         display: flex; align-items: stretch; gap: 0; margin: 0; padding: 0;
         border: 0; background: #fff; height: 13mm;
