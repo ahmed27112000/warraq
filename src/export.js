@@ -420,7 +420,7 @@ function cardTable(children, { shading = 'FFFFFF', border = CARD_BORDER } = {}) 
         children: [
           new TableCell({
             shading: { type: ShadingType.CLEAR, fill: shading, color: 'auto' },
-            margins: { top: 0, bottom: 0, left: 90, right: 90 },
+            margins: { top: 16, bottom: 16, left: 110, right: 110 },
             children,
           }),
         ],
@@ -439,11 +439,11 @@ function optionGrid(options, { letters, mark = null } = {}) {
       cells.push(new TableCell({
         width: { size: 50, type: WidthType.PERCENTAGE },
         borders: { top: NONE_BORDER, bottom: NONE_BORDER, left: NONE_BORDER, right: NONE_BORDER },
-        margins: { top: 0, bottom: 0, left: 30, right: 30 },
+        margins: { top: 20, bottom: 20, left: 60, right: 60 },
         children: [new Paragraph({
           bidirectional: true,
           alignment: AlignmentType.RIGHT,
-          spacing: { after: 0, line: 215 },
+          spacing: { after: 0, line: 240 },
           children: [...mathRuns(`${letters[j] || j + 1}) ${isCorrect ? '\u2713 ' : ''}${options[j]}`, {
             size: 22, bold: isCorrect, color: isCorrect ? GREEN : '243447',
           })],
@@ -552,7 +552,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
     children.push(new Paragraph({
       bidirectional: true,
       alignment: AlignmentType.RIGHT,
-      spacing: { after: 2, line: 250 },
+      spacing: { after: 55, line: 275 },
       children: [
         new TextRun({
           text: ` ${index + 1} `, bold: true, size: 22, color: 'FFFFFF',
@@ -595,7 +595,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
     }
 
     body.push(cardTable(children));
-    if (index < questions.length - 1) body.push(spacer(14));
+    if (index < questions.length - 1) body.push(spacer(18));
   });
 
   if (!questions.length) {
@@ -610,7 +610,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
     title: (request && request.title) || lb(brand).exam,
     styles: { default: { document: { run: { font: FONT, size: 24 } } } },
     sections: [{
-      properties: { page: { margin: { top: 340, right: 620, bottom: 320, left: 620 } } },
+      properties: { page: { margin: { top: 430, right: 660, bottom: 360, left: 660 } } },
       footers: {
         default: new Footer({
           children: [new Paragraph({
