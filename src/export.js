@@ -942,7 +942,7 @@ function brandedSectionHead(index, color, text, brand) {
 }
 
 /** كارت السؤال الفرعي: مربع رقم ملوّن + نص على خلفية فاتحة. */
-function brandedQuestionBand(number, color, brand, children) {
+function brandedQuestionBand(number, color, brand, children, opts = {}) {
   const { isRtl } = brandedNames(brand);
   const P = BRANDED[isRtl ? 'ar' : 'en'];
   const numCell = new TableCell({
@@ -1019,8 +1019,9 @@ function brandedAnswerLines(count, brand) {
   for (let i = 0; i < count; i += 1) {
     rows.push(new Paragraph({
       bidirectional: isRtl,
-      spacing: { before: 150, after: 0, line: 20, lineRule: 'exact' },
+      spacing: { before: 320, after: 0, line: 20, lineRule: 'exact' },
       indent: { left: 60, right: 60 },
+      keepNext: i < count - 1,
       border: { bottom: { style: BorderStyle.DOTTED, size: 8, color: shades[i % shades.length], space: 2 } },
       children: [new TextRun({ text: '', size: 2 })],
     }));
@@ -1099,7 +1100,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
   body.push(brandedInfoRow(request, brand));
   body.push(spacerTwips(200));
 
-  const gapBase = { options: 90, truefalse: 600, text: 340 };
+  const gapBase = { options: 60, truefalse: 600, text: 200 };
   blocks.forEach((b) => {
     if (b.type === 'head') {
       const color = P.sections[b.index % P.sections.length];
@@ -1113,6 +1114,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
       const bandChildren = [new Paragraph({
         bidirectional: isRtl,
         alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
+        keepNext: b.kind === 'text',
         spacing: { before: 0, after: 0, line: 250 },
         children: mathRuns(question.text || '', { size: 20, bold: true, color: P.ink }),
       })];
@@ -1131,6 +1133,21 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
           ],
         }));
       }
+      // سؤال مقالي: الإجابة (أو سطور الإجابة) جوه نفس الكارت، عشان مايحصلش سطر إجابة لوحده في صفحة
+      if (b.kind === 'text') {
+        if (withAnswers) {
+          const answer = answerText(question, letters);
+          bandChildren.push(new Paragraph({
+            bidirectional: isRtl,
+            alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
+            spacing: { before: 120, after: 0, line: 250 },
+            children: mathRuns(`\u2713 ${answer}`, { size: 20, color }),
+          }));
+        } else {
+          brandedAnswerLines(3, brand).forEach((p) => bandChildren.push(p));
+        }
+      }
+
       body.push(brandedQuestionBand(b.number, color, brand, bandChildren));
       body.push(spacerTwips(70));
 
@@ -1138,19 +1155,6 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
         body.push(brandedOptions(question.options || [], {
           color, letters, brand, mark: withAnswers ? question.correct_index : null,
         }));
-      } else if (b.kind === 'truefalse') {
-        // العلامات اتحطت جوه الكارت فوق
-      } else if (withAnswers) {
-        const answer = answerText(question, letters);
-        body.push(new Paragraph({
-          bidirectional: isRtl,
-          alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
-          spacing: { before: 60, after: 0, line: 250 },
-          indent: { left: 140, right: 140 },
-          children: mathRuns(`\u2713 ${answer}`, { size: 20, color }),
-        }));
-      } else {
-        brandedAnswerLines(3, brand).forEach((p) => body.push(p));
       }
 
       body.push(spacerTwips(gapBase[b.kind] || 200));
