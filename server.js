@@ -511,6 +511,8 @@ async function deliverRequestCore({ bundle, mode = 'full', note = null, files = 
   const deliveredQuestions = counts.reduce((sum, c) => sum + c.count, 0);
   const minPrice = await db.getMinPrice();
   const cost = db.calcCost(counts, minPrice, { partial: mode === 'partial' });
+  // حساب اختبار (is_test) مايتخصمش منه كريديت — التسليم بيتسجل بصفر
+  const charged = teacher && teacher.is_test ? 0 : cost;
   if (deliveredQuestions === 0) throw Object.assign(new Error('empty_delivery'), { code: 'empty_delivery' });
 
   const reissuing = reissue && ['delivered', 'completed'].includes(request.status);
@@ -583,7 +585,7 @@ async function deliverRequestCore({ bundle, mode = 'full', note = null, files = 
                 credits_reserved = 0
           where id = $5 and status in ('pending','in_progress')
           returning id`,
-        [mode === 'partial', deliveredQuestions, cost, note, request.id]
+        [mode === 'partial', deliveredQuestions, charged, note, request.id]
       );
       if (updated.rowCount === 0) throw Object.assign(new Error('already_done'), { code: 'already_done' });
 
@@ -596,14 +598,16 @@ async function deliverRequestCore({ bundle, mode = 'full', note = null, files = 
         'update users set reserved_credits = greatest(reserved_credits - $1, 0) where id = $2',
         [Number(request.credits_reserved || 0), request.teacher_id]
       );
-      await db.applyCredit(client, {
-        teacherId: request.teacher_id,
-        delta: -cost,
-        reason: `تسليم طلب #${request.id}${mode === 'partial' ? ' (اكتفاء)' : ''}`,
-        adminId: actorId,
-        requestId: request.id,
-        note: request.title,
-      });
+      if (charged > 0) {
+        await db.applyCredit(client, {
+          teacherId: request.teacher_id,
+          delta: -charged,
+          reason: `تسليم طلب #${request.id}${mode === 'partial' ? ' (اكتفاء)' : ''}`,
+          adminId: actorId,
+          requestId: request.id,
+          note: request.title,
+        });
+      }
     });
   } catch (err) {
     await removeObjects(uploaded);
@@ -1139,6 +1143,16 @@ app.post('/admin/teachers/:id/toggle', adminOnly, auth.requireCsrf, async (req, 
   const row = await db.one('update users set is_active = not is_active where id = $1 and role = $2 returning is_active', [id, 'teacher']);
   if (!row) return res.status(404).send(views.errorPage({ code: 404, message: 'المدرس مش موجود.' }));
   res.redirect(`/admin/teachers/${id}?flash=${row.is_active ? 'teacher_unblocked' : 'teacher_blocked'}`);
+});
+
+app.post('/admin/teachers/:id/test-account', adminOnly, auth.requireCsrf, async (req, res) => {
+  const id = Number(req.params.id);
+  const row = await db.one(
+    'update users set is_test = not coalesce(is_test, false) where id = $1 and role = $2 returning is_test',
+    [id, 'teacher']
+  );
+  if (!row) return res.status(404).send(views.errorPage({ code: 404, message: 'المدرس مش موجود.' }));
+  res.redirect(`/admin/teachers/${id}?flash=${row.is_test ? 'teacher_is_test' : 'teacher_not_test'}`);
 });
 
 app.post('/admin/teachers/:id/password', adminOnly, auth.requireCsrf, async (req, res) => {
@@ -2290,7 +2304,22 @@ app.use((err, req, res, next) => {
 
 /* --------------------------------- start ---------------------------------- */
 
+/** تعديلات سكيما آمنة بتتنفذ كل تشغيل (ADD COLUMN IF NOT EXISTS). */
+async function ensureSchema() {
+  const statements = [
+    "alter table users add column if not exists is_test boolean not null default false",
+  ];
+  for (const sql of statements) {
+    try {
+      await db.q(sql);
+    } catch (err) {
+      console.warn('[schema] تعذّر تنفيذ تعديل:', err.code || '', err.message);
+    }
+  }
+}
+
 async function boot() {
+  await ensureSchema();
   if (process.env.RUN_MIGRATIONS === 'true') {
     try {
       const migrate = require('./scripts/migrate');

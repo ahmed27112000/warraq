@@ -291,6 +291,8 @@ const FLASH = {
   request_restored: ['ok', 'الطلب رجع من الأرشيف.'],
   credit_added: ['ok', 'تم شحن رصيد المدرس.'],
   teacher_created: ['ok', 'تم إنشاء حساب المدرس.'],
+  teacher_is_test: ['ok', 'الحساب بقى حساب اختبار — التسليم منه مش بيخصم كريديت.'],
+  teacher_not_test: ['ok', 'الحساب رجع حساب عادي — التسليم بيخصم كريديت.'],
   teacher_blocked: ['ok', 'تم إيقاف استقبال الطلبات من المدرس.'],
   teacher_unblocked: ['ok', 'تم تشغيل استقبال الطلبات من المدرس.'],
   global_off: ['ok', 'تم إيقاف استقبال الطلبات من الكل.'],
@@ -949,6 +951,12 @@ function adminTeacher({ teacher, requests, itemsByRequest = {}, ledger, user, cs
         <h1>${esc(teacher.name)}</h1>
         <p class="muted">${esc(teacher.subject_name || '—')} · اسم الدخول: <strong>${esc(teacher.username)}</strong></p>
       </div>
+      <form method="post" action="/admin/teachers/${teacher.id}/test-account">
+        <input type="hidden" name="_csrf" value="${esc(csrf)}">
+        <button class="btn ${teacher.is_test ? 'btn-primary' : ''}" type="submit">
+          ${teacher.is_test ? 'حساب اختبار — التسليم من غير خصم (مفعّل)' : 'تحويل لحساب اختبار (بدون خصم كريديت)'}
+        </button>
+      </form>
       <form method="post" action="/admin/teachers/${teacher.id}/toggle">
         <input type="hidden" name="_csrf" value="${esc(csrf)}">
         <button class="btn ${teacher.is_active ? 'btn-danger' : 'btn-primary'}" type="submit"
