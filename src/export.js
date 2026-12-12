@@ -1036,11 +1036,11 @@ function brandedSectionTitle(kind, index, brand) {
   if (isRtl) {
     const ord = AR_ORDINAL[index] || String(n);
     if (kind === 'options') return `السؤال ${ord}: اختر الإجابة الصحيحة فيما يأتي:`;
-    if (kind === 'truefalse') return `السؤال ${ord}: ضع علامة (✓) أمام العبارة الصحيحة وعلامة (✗) أمام العبارة الخطأ:`;
+    if (kind === 'truefalse') return `السؤال ${ord}: ضع علامة (✓) أو (✗):`;
     return `السؤال ${ord}: أجب عن الأسئلة الآتية:`;
   }
   if (kind === 'options') return `Question ${n}: Choose the correct answer:`;
-  if (kind === 'truefalse') return `Question ${n}: Write (True) or (False):`;
+  if (kind === 'truefalse') return `Question ${n}: Put a tick (✓) or a cross (✗):`;
   return `Question ${n}: Answer the following:`;
 }
 
@@ -1164,8 +1164,21 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
         spacing: { before: 0, after: 0, line: 250 },
         children: mathRuns(question.text || '', { size: 20, bold: true, color: P.ink }),
       })];
-      // علامات صح/خطأ جوه نفس الكارت عشان مايتفصلوش عن السؤال بين صفحتين
+      // صح/خطأ: قوس واحد في آخر العبارة، والطالب يحط جواه ✓ أو ✗ (وفي نموذج الإجابة بنحطها إحنا)
       if (b.kind === 'truefalse') {
+        const isTrue = String(question.tf_answer || question.model_answer || '').trim() === 'true';
+        const mark = withAnswers ? (isTrue ? '\u2713' : '\u2717') : ' ';
+        bandChildren[0] = new Paragraph({
+          bidirectional: isRtl,
+          alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
+          spacing: { before: 0, after: 0, line: 250 },
+          children: [
+            ...mathRuns(question.text || '', { size: 20, bold: true, color: P.ink }),
+            ...mathRuns(`    ( ${mark} )`, { size: 20, bold: true, color: withAnswers ? color : P.ink }),
+          ],
+        });
+      }
+      if (false) {
         const isTrue = String(question.tf_answer || question.model_answer || '').trim() === 'true';
         // قوس فاضي الطالب يحط فيه العلامة: ( ) صح    ( ) خطأ — وفي نموذج الإجابة (✓) على الصح
         const box = (v) => (withAnswers && isTrue === v ? '\u2713' : ' ');
