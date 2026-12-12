@@ -365,12 +365,87 @@ async function syncProgress(requestId, client) {
   else await db.q(sql, [requestId]);
 }
 
+/** تطبيع نص السؤال لمقارنة التكرار (تشكيل، همزات، علامات ترقيم، مسافات). */
+function normalizeQuestionText(text) {
+  return String(text || '')
+    .replace(/[\u064B-\u0652\u0640]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+/** مشاكل ورقة الأسئلة: سؤال مكرر، أو إجابة صحيحة ناقصة/برّه الاختيارات. */
+function questionIssues(questions = []) {
+  const issues = [];
+  const seen = new Map();
+  questions.forEach((q, i) => {
+    const position = Number(q.position) || i + 1;
+    const norm = normalizeQuestionText(q.text);
+    if (!norm) {
+      issues.push({ position, kind: 'empty_text' });
+      return;
+    }
+    if (seen.has(norm)) issues.push({ position, kind: 'duplicate', of: seen.get(norm) });
+    else seen.set(norm, position);
+
+    let options = q.options;
+    if (typeof options === 'string') {
+      try { options = JSON.parse(options); } catch (e) { options = []; }
+    }
+    if (!Array.isArray(options)) options = [];
+    if (q.answer_kind === 'options') {
+      if (options.filter((o) => String(o == null ? '' : o).trim()).length < 2) {
+        issues.push({ position, kind: 'no_options' });
+      } else if (q.correct_index == null || !Number.isInteger(Number(q.correct_index))
+        || Number(q.correct_index) < 0 || Number(q.correct_index) >= options.length) {
+        issues.push({ position, kind: 'no_answer' });
+      }
+    }
+    if (q.answer_kind === 'truefalse'
+      && !['true', 'false'].includes(String(q.model_answer == null ? '' : q.model_answer).trim())) {
+      issues.push({ position, kind: 'no_answer' });
+    }
+  });
+  return issues;
+}
+
+/** رسالة عربية واضحة للمدرس عن مشاكل الورقة. */
+function questionIssuesMessage(issues = []) {
+  const parts = issues.slice(0, 6).map((it) => {
+    if (it.kind === 'duplicate') return `السؤال ${it.position} مكرر (نفس السؤال ${it.of})`;
+    if (it.kind === 'no_answer') return `السؤال ${it.position} إجابته الصحيحة ناقصة أو مش من ضمن الاختيارات`;
+    if (it.kind === 'no_options') return `السؤال ${it.position} اختياراته ناقصة`;
+    return `السؤال ${it.position} نصه فاضي`;
+  });
+  return `الورقة فيها ${issues.length} مشكلة: ${parts.join('، ')}.`;
+}
+
 /** إضافة سؤال لطلب — نفس المسار اللي لوحة الأدمن بتستخدمه. */
 async function addQuestionToRequest({ requestId, item, text, marks, options, correctIndex, modelAnswer, client }) {
   const run = client
     ? { one: async (sql, params) => (await client.query(sql, params)).rows[0] || null }
     : db;
+  const existing = client
+    ? (await client.query('select position, text, options, correct_index, answer_kind, model_answer from questions where request_id = $1', [requestId])).rows
+    : await db.q('select position, text, options, correct_index, answer_kind, model_answer from questions where request_id = $1', [requestId]);
   const next = await run.one('select coalesce(max(position), 0) + 1 as p from questions where request_id = $1', [requestId]);
+  // كل ورقة بتتفحص قبل الحفظ: سؤال مكرر أو إجابة صحيحة ناقصة/برّه الاختيارات = مرفوض
+  const candidate = {
+    position: next.p,
+    text,
+    options,
+    correct_index: correctIndex,
+    answer_kind: item.answer_kind,
+    model_answer: modelAnswer,
+  };
+  const mine = questionIssues([...existing, candidate]).filter((it) => it.position === candidate.position);
+  if (mine.length) {
+    const code = mine.some((it) => it.kind === 'duplicate') ? 'duplicate_question' : 'invalid_answer';
+    throw Object.assign(new Error(code), { code, issues: mine, message: questionIssuesMessage(mine) });
+  }
   const row = await run.one(
     `insert into questions (request_id, position, question_type_id, type_name, answer_kind, text, options, correct_index, model_answer, marks)
      values ($1, $2, $3, $4, $5, $6, $7::jsonb, $8, $9, $10) returning *`,
@@ -391,6 +466,13 @@ function templateForRequest(bundle) {
 
 async function deliverRequestCore({ bundle, mode = 'full', note = null, files = [], adminUserId = null, reissue = false }) {
   const { request, items, questions, teacher } = bundle;
+  // ممنوع تسليم ورقة فيها سؤال مكرر أو إجابة صحيحة ناقصة/برّه الاختيارات
+  const paperIssues = questionIssues(questions || []);
+  if (paperIssues.length) {
+    throw Object.assign(new Error('questions_invalid'), {
+      code: 'questions_invalid', issues: paperIssues, message: questionIssuesMessage(paperIssues),
+    });
+  }
   const registeredRows = await db.q(
     'select question_type_id, type_name, count(*)::int as n from questions where request_id = $1 group by 1, 2',
     [request.id]
@@ -720,7 +802,13 @@ app.post('/admin/requests/:id/questions', adminOnly, auth.requireCsrf, async (re
     modelAnswer = String(req.body.model_answer || '').trim() || null;
   }
 
-  await addQuestionToRequest({ requestId: id, item, text, marks, options, correctIndex, modelAnswer });
+  try {
+    await addQuestionToRequest({ requestId: id, item, text, marks, options, correctIndex, modelAnswer });
+  } catch (err) {
+    const flash = err.code === 'duplicate_question' ? 'question_duplicate'
+      : (err.code === 'invalid_answer' ? 'question_invalid_answer' : 'invalid_input');
+    return res.redirect(`/admin/requests/${id}?flash=${flash}`);
+  }
 
   res.redirect(`/admin/requests/${id}?flash=question_added`);
 });
@@ -828,7 +916,9 @@ app.post('/admin/requests/:id/deliver', adminOnly,
         ? 'delivery_no_credits'
         : err.code === 'pdf_required'
           ? 'delivery_pdf_required'
-          : (err.code === 'incomplete_questions' ? 'delivery_incomplete' : 'invalid_input');
+          : err.code === 'questions_invalid'
+            ? 'delivery_questions_invalid'
+            : (err.code === 'incomplete_questions' ? 'delivery_incomplete' : 'invalid_input');
       return res.redirect(`/admin/requests/${id}?flash=${flash}`);
     }
 
@@ -2041,15 +2131,26 @@ app.post('/api/requests/:id/questions', async (req, res) => {
     prepared.push({ item, text: q.text, marks: q.marks, options, correctIndex, modelAnswer });
   }
 
-  const added = await db.tx(async (client) => {
-    if (replace) await client.query('delete from questions where request_id = $1', [id]);
-    const rows = [];
-    for (const p of prepared) {
-      const row = await addQuestionToRequest({ ...p, requestId: id, client });
-      rows.push({ id: row.id, position: row.position, type_name: row.type_name, marks: row.marks });
-    }
-    return rows;
-  });
+  let added;
+  try {
+    added = await db.tx(async (client) => {
+      if (replace) await client.query('delete from questions where request_id = $1', [id]);
+      const rows = [];
+      for (const p of prepared) {
+        const row = await addQuestionToRequest({ ...p, requestId: id, client });
+        rows.push({ id: row.id, position: row.position, type_name: row.type_name, marks: row.marks });
+      }
+      return rows;
+    });
+  } catch (err) {
+    // فحص الورقة رفض السؤال (مكرر أو إجابة صحيحة ناقصة) — بنرجّع سبب واضح
+    return res.status(400).json({
+      ok: false,
+      error: err.code || 'invalid_input',
+      message: err.message || 'الورقة فيها مشكلة.',
+      issues: err.issues || [],
+    });
+  }
 
   await syncProgress(id);
   res.json({ ok: true, added, replaced: replace, request_id: id });

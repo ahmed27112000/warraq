@@ -785,8 +785,9 @@ function brandedFooter({ brand }) {
   const pageCell = cell([
     new TextRun({ children: [PageNumber.CURRENT], size: 18, bold: true, color: '1F1F1F', font: FONT }),
   ], 14, P.yellow, AlignmentType.CENTER);
+  // التليفون متغيّر من بيانات المدرس — لو مش متسجّل بنحط شرطة خفيفة بدل ما يبقى فاضي
   const phoneCell = cell(
-    mathRuns(phone, { size: 16, bold: true, color: 'FFFFFF' }),
+    mathRuns(phone || '—', { size: 16, bold: true, color: phone ? 'FFFFFF' : 'E8DCF2' }),
     34, P.purple, isRtl ? AlignmentType.LEFT : AlignmentType.RIGHT,
   );
   const spacerCell = new TableCell({
