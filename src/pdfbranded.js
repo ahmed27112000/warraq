@@ -246,13 +246,14 @@ class Renderer {
       opts.forEach((opt, i) => {
         const cx = this.isRtl ? tx + textW - colW * (i + 1) : tx + colW * i;
         const cy = ty;
-        const r = 2.3 * MM;
+        const r = 2.6 * MM;
         const circleX = this.isRtl ? cx + colW - r : cx + r;
         doc.circle(circleX, cy + r, r).lineWidth(0.3).strokeColor(COLORS.option).stroke();
-        this.text(letters[i] || String(i + 1), circleX - r, cy + r - 4, { size: 8, bold: true, color: COLORS.option, width: r * 2, align: 'center' });
+        this.text(letters[i] || String(i + 1), circleX - r, cy + r - 4.2, { size: 8.5, bold: true, color: COLORS.option, width: r * 2, align: 'center' });
         const label = String(opt);
-        const lx = this.isRtl ? cx : cx + r * 2 + 2 * MM;
-        const lw = colW - r * 2 - 3 * MM;
+        const gap = 2 * MM;
+        const lx = this.isRtl ? cx : cx + r * 2 + gap;
+        const lw = colW - r * 2 - gap * 2;
         this.richText(label, lx, cy + 1, { size: 10, color: withAnswers && Number(q.correct_index) === i ? COLORS.option : COLORS.ink, width: lw, align: this.isRtl ? 'right' : 'left' });
       });
     }
@@ -295,10 +296,17 @@ class Renderer {
 async function renderBrandedPdf({ request = {}, brand = {}, questions = [], withAnswers = false } = {}) {
   const isRtl = String(brand.lang || '').toLowerCase() !== 'en';
   const doc = new PDFDocument({ size: 'A4', margin: 0, autoFirstPage: true, bufferPages: true });
-  doc.registerFont('ar', path.join(FONT_DIR, 'DejaVuSans.ttf'));
-  doc.registerFont('arB', path.join(FONT_DIR, 'DejaVuSans-Bold.ttf'));
-  doc.registerFont('lat', path.join(FONT_DIR, 'Cairo-Regular.ttf'));
-  doc.registerFont('latB', path.join(FONT_DIR, 'Cairo-Bold.ttf'));
+  // Amiri هو الأساس (نسخ فيه presentation forms وبيرسم صح في pdfkit)، وDejaVu احتياطي لو الملف مش موجود
+  const pick = (first, fallback) => {
+    const a = path.join(FONT_DIR, first);
+    if (fs.existsSync(a)) return a;
+    const b = path.join(FONT_DIR, fallback);
+    return fs.existsSync(b) ? b : a;
+  };
+  doc.registerFont('ar', pick('Amiri-Regular.ttf', 'DejaVuSans.ttf'));
+  doc.registerFont('arB', pick('Amiri-Bold.ttf', 'DejaVuSans-Bold.ttf'));
+  doc.registerFont('lat', pick('Amiri-Regular.ttf', 'DejaVuSans.ttf'));
+  doc.registerFont('latB', pick('Amiri-Bold.ttf', 'DejaVuSans-Bold.ttf'));
 
   const r = new Renderer(doc, { isRtl, brand });
   r.header();

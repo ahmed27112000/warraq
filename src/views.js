@@ -305,6 +305,8 @@ const FLASH = {
   account_blocked: ['err', 'استقبال الطلبات موقوف لحسابك مؤقتًا. كلّم الأدمن.'],
   requests_closed: ['err', 'استقبال الطلبات متوقف حاليًا من إدارة المنصة.'],
   delivery_no_credits: ['err', 'رصيد المدرس مش كافي لتسليم الطلب ده. لازم شحن الأول.'],
+  delivery_reissued: ['ok', 'تمت إعادة التسليم: السيرفر ولّد Word + PDF من الأسئلة المسجلة واستبدل النسخ المولّدة القديمة.'],
+  delivery_reissue_failed: ['err', 'إعادة التسليم ماكملتش — راجع الطلب وحاول تاني.'],
   delivery_pdf_required: ['err', 'التسليم لازم يطلع Word + PDF مع بعض. نزّل الـPDF من صفحة الطباعة (زرار تحميل PDF) وارفعه مع التسليم.'],
   invalid_input: ['err', 'راجع البيانات المدخلة وحاول تاني.'],
   slogan_required: ['err', 'السلوجان مطلوب — اكتب سلوجان المدرس (حتى 40 حرف) قبل الحفظ.'],
@@ -1585,6 +1587,16 @@ function requestPage({ req, items = [], lessonFiles, resultFiles, referenceFiles
       <div class="head-actions">${rendering && (rendering.queued || rendering.generating) ? '<span class="badge badge-progress"><i></i>جاري تجهيز الملفات</span> ' : ''}${statusBadge(req.status)}${stopBadge(req)}${isAdmin && req.archived_at ? ' <span class="badge badge-rejected"><i></i>مؤرشف</span>' : ''}</div>
     </section>`;
 
+  const reissueCard = isAdmin && !active && ['delivered', 'completed'].includes(req.status) && hasQuestions ? `
+    <section class="card">
+      <div class="card-head"><h2>إعادة التسليم</h2></div>
+      <p class="muted small">بيعيد توليد نسختي Word + PDF من الأسئلة المسجلة بنفس القالب، ويستبدل النسخ المولّدة القديمة. أي ملف رفعته بإيدك بيفضل زي ما هو.</p>
+      <form method="post" action="/admin/requests/${req.id}/reissue">
+        <input type="hidden" name="_csrf" value="${esc(csrf)}">
+        <button class="btn btn-ghost" type="submit">إعادة تسليم وتوليد الملفات</button>
+      </form>
+    </section>` : '';
+
   const body = `
     ${headBlock}
 
@@ -1741,6 +1753,7 @@ function requestPage({ req, items = [], lessonFiles, resultFiles, referenceFiles
         </section>
         ${isAdmin ? stopCard : ''}
         ${isAdmin ? deliverForm : ''}
+        ${isAdmin ? reissueCard : ''}
         ${isAdmin ? adminActions : teacherActions}
       </aside>
     </div>`;

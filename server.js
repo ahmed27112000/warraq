@@ -581,7 +581,8 @@ async function deliverRequestCore({ bundle, mode = 'full', note = null, files = 
         const genLabel2 = (withAnswers) => `${request.title} - ${withAnswers ? 'بالحل' : 'بدون حل'}`;
         const generatedOnly = oldFiles.rows.filter((r) => {
           const n = String(r.original_name || '');
-          return n === `${genLabel2(false)}.docx` || n === `${genLabel2(true)}.docx`;
+          return n === `${genLabel2(false)}.docx` || n === `${genLabel2(true)}.docx`
+            || n === `${genLabel2(false)}.pdf` || n === `${genLabel2(true)}.pdf`;
         });
         for (const row of generatedOnly) {
           await client.query('delete from files where id = $1', [row.id]);
@@ -962,6 +963,32 @@ app.post('/admin/requests/:id/deliver', adminOnly,
 
     res.redirect(`/admin/requests/${id}?flash=request_delivered`);
   });
+
+// إعادة تسليم طلب مسلّم: بيعيد توليد Word + PDF من الأسئلة المسجلة بنفس القالب
+app.post('/admin/requests/:id/reissue', adminOnly, auth.requireCsrf, async (req, res) => {
+  const id = Number(req.params.id);
+  const bundle = await loadRequestBundle(id);
+  if (!bundle || !['delivered', 'completed'].includes(bundle.request.status)) {
+    return res.redirect(`/admin/requests/${id}?flash=no_change`);
+  }
+  try {
+    await deliverRequestCore({
+      bundle,
+      mode: 'full',
+      note: null,
+      files: [],
+      adminUserId: req.user.id,
+      reissue: true,
+    });
+  } catch (err) {
+    console.error('reissue failed:', err && err.message);
+    const flash = err.code === 'insufficient_credits'
+      ? 'delivery_no_credits'
+      : (err.code === 'incomplete_questions' ? 'delivery_incomplete' : 'delivery_reissue_failed');
+    return res.redirect(`/admin/requests/${id}?flash=${flash}`);
+  }
+  res.redirect(`/admin/requests/${id}?flash=delivery_reissued`);
+});
 
 app.post('/admin/requests/:id/archive', adminOnly, auth.requireCsrf, async (req, res) => {
   const row = await db.one('select id, archived_at from requests where id = $1', [Number(req.params.id)]);
