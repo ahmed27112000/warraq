@@ -2305,6 +2305,26 @@ const PAPER_CSS = `
         background: #d4a32c; color: #3a2a05; font-weight: 700;
         border-radius: 1.2mm; padding: .7mm 3mm;
       }
+      /* قواعد بتغلب ستايل اللوحة القديم (app.css) جوه صفحة الورقة */
+      .pdf-page .pdf-title {
+        display: flex; flex-direction: row; align-items: stretch; gap: 0;
+        margin: 0; padding: 0; border: 0; background: #fff; height: 13mm;
+      }
+      .pdf-page .pdf-title .pdf-flag { width: 24mm; background: #C8102E; flex: 0 0 auto; height: 100%; }
+      .pdf-page .pdf-title strong {
+        flex: 1; display: flex; align-items: center; justify-content: center;
+        color: #C8102E; font-size: 15pt; font-weight: 700; white-space: nowrap;
+        border-top: .7mm solid #C8102E; border-bottom: .7mm solid #C8102E; padding: 0 4mm;
+      }
+      .pdf-page .pdf-info {
+        display: flex; flex-direction: row; justify-content: space-between; gap: 4mm;
+        background: #F4EFF8; margin: 4mm 10mm 0; padding: 2.2mm 4mm; font-size: 9.5pt; color: #3b2b47;
+      }
+      .pdf-page .pdf-body { padding: 0 10mm; row-gap: 3.5mm; }
+      .pdf-page .pdf-sec { display: flex; flex-direction: row; align-items: stretch; margin: 0 0 2.5mm; }
+      .pdf-page .pdf-card { display: flex; flex-direction: row; align-items: stretch; flex: 1; background: #FBEDE8; }
+      .pdf-page .pdf-q-num { width: 10mm; display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 700; font-size: 10.5pt; }
+      .pdf-page .pdf-foot { display: flex; flex-direction: row; background: transparent; }
       .pdf-ltr .pdf-head, .pdf-ltr .pdf-foot, .pdf-ltr .pdf-chips { direction: ltr; }
       .pdf-end-rule { background: #d4a32c; opacity: .55; }
       .pdf-end-text { color: #4a1e6e; }
