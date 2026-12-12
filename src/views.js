@@ -2170,8 +2170,8 @@ const PAPER_CSS = `
       .nary-math { font-family: 'Cambria Math', 'STIX Two Math', 'Latin Modern Math', 'DejaVu Serif', serif; font-size: 1.05em; margin: 0 0.12em; vertical-align: -0.3em; }
       .nary-math munderover > mo, .nary-math msubsup > mo { font-size: 1.75em; line-height: 1; }
       .nary-math mn { font-size: 0.72em; }
-      /* نفس شكل الوورد: خيار واحد في كل سطر */
-      .pdf-opts { grid-template-columns: 1fr !important; }
+      /* نفس شكل الوورد: اختيارين في السطر عشان الورقة تتملي */
+      .pdf-opts { grid-template-columns: 1fr 1fr !important; }
       .frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: -0.42em; line-height: 1; margin: 0 0.12em; }
       .frac-num { padding: 0 0.18em 0.04em; border-bottom: 1px solid currentColor; }
       .frac-den { padding: 0.04em 0.18em 0; }
