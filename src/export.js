@@ -445,6 +445,7 @@ function optionGrid(options, { letters, mark = null } = {}) {
           bidirectional: true,
           alignment: AlignmentType.RIGHT,
           spacing: { after: 0, line: 240 },
+          keepNext: true,
           children: [...mathRuns(`${letters[j] || j + 1}) ${isCorrect ? '\u2713 ' : ''}${options[j]}`, {
             size: 22, bold: isCorrect, color: '111111',
           })],
@@ -558,6 +559,8 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
     children.push(new Paragraph({
       bidirectional: true,
       alignment: AlignmentType.RIGHT,
+      keepNext: true,
+      pageBreakBefore: startsNewPage(index),
       spacing: { after: 55, line: 275 },
       children: [
         new TextRun({
@@ -575,6 +578,17 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
       const letters = brand.letters || OPTION_LETTERS;
       if (options.length) {
         children.push(optionGrid(options, { letters, mark: question.correct_index }));
+      } else if (question.answer_kind === 'truefalse') {
+        const isTrue = String(question.tf_answer || question.model_answer || '').trim() === 'true';
+        const mark = (v) => (isTrue === v ? '\u2713 ' : '');
+        children.push(new Paragraph({
+          bidirectional: true,
+          alignment: AlignmentType.RIGHT,
+          keepNext: true,
+          spacing: { after: 40, line: 260 },
+          indent: { right: 240 },
+          children: [...mathRuns(`(   ) ${mark(true)}${lb(brand).true}        (   ) ${mark(false)}${lb(brand).false}`, { size: 22, color: '111111' })],
+        }));
       }
     } else if (options.length) {
       const letters = brand.letters || OPTION_LETTERS;
