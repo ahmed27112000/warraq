@@ -559,8 +559,14 @@ async function deliverRequestCore({ bundle, mode = 'full', note = null, files = 
     if (reissuing) {
       await db.tx(async (client) => {
         const oldFiles = await client.query("select * from files where request_id = $1 and kind = 'result'", [request.id]);
-        await client.query("delete from files where request_id = $1 and kind = 'result'", [request.id]);
-        for (const row of oldFiles.rows) {
+        const genLabel2 = (withAnswers) => `${request.title} - ${withAnswers ? 'بالحل' : 'بدون حل'}`;
+        const generatedOnly = oldFiles.rows.filter((r) => {
+          const n = String(r.original_name || '');
+          return n === `${genLabel2(false)}.docx` || n === `${genLabel2(true)}.docx`
+            || n === `${genLabel2(false)}.pdf` || n === `${genLabel2(true)}.pdf`;
+        });
+        for (const row of generatedOnly) {
+          await client.query('delete from files where id = $1', [row.id]);
           await storage.remove(row.storage_path).catch(() => {});
         }
         await insertFileRows(client, request.id, uploaded);
@@ -668,7 +674,16 @@ async function refreshResultFiles(requestId, actorId) {
   const layout = templateForRequest(bundle);
   const fp = questionsFingerprint(request, questions, layout);
   const results = bundle.resultFiles || [];
-  if (request.results_fingerprint === fp && results.length >= 2) return false;
+  // الملفات اللي ولّدها النظام بنفسه بس هي اللي بتتستبدل —
+  // أي PDF المدرس/الأدمن رفعه مع التسليم بيفضل زي ما هو
+  const genLabel = (withAnswers) => `${request.title} - ${withAnswers ? 'بالحل' : 'بدون حل'}`;
+  const isGenerated = (f) => {
+    const n = String(f.original_name || '');
+    return n === `${genLabel(false)}.docx` || n === `${genLabel(true)}.docx`
+      || n === `${genLabel(false)}.pdf` || n === `${genLabel(true)}.pdf`;
+  };
+  const generatedResults = results.filter(isGenerated);
+  if (request.results_fingerprint === fp && generatedResults.length >= 2) return false;
 
   const brand = await brandFor(bundle.teacher, { subjectNameOverride: request.subject_name });
   const made = [];
@@ -699,9 +714,12 @@ async function refreshResultFiles(requestId, actorId) {
     });
     let old = [];
     await db.tx(async (client) => {
-      const rows = await client.query("select storage_path from files where request_id = $1 and kind = 'result'", [requestId]);
-      old = rows.rows.map((r) => r.storage_path);
-      await client.query("delete from files where request_id = $1 and kind = 'result'", [requestId]);
+      const rows = await client.query("select id, original_name, storage_path from files where request_id = $1 and kind = 'result'", [requestId]);
+      const doomed = rows.rows.filter((r) => isGenerated(r));
+      old = doomed.map((r) => r.storage_path);
+      for (const r of doomed) {
+        await client.query('delete from files where id = $1', [r.id]);
+      }
       await insertFileRows(client, requestId, made);
       await client.query('update requests set results_fingerprint = $1 where id = $2', [fp, requestId]);
     });

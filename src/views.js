@@ -2221,9 +2221,9 @@ const PAPER_CSS = `
         background: #F4EFF8; margin: 4mm 10mm 0; padding: 2.2mm 4mm;
         font-size: 9.5pt; color: #3b2b47;
       }
-      .pdf-info-cell { display: inline-flex; align-items: baseline; gap: 1.5mm; }
+      .pdf-info-cell { display: inline-flex; align-items: baseline; gap: 1.5mm; min-width: 0; white-space: nowrap; }
       .pdf-info-cell b { font-weight: 700; }
-      .pdf-dots { display: inline-block; width: 22mm; border-bottom: .3mm dotted #9a93a8; height: 3mm; }
+      .pdf-dots { display: inline-block; width: 16mm; min-width: 8mm; border-bottom: .3mm dotted #9a93a8; height: 3mm; }
       .pdf-sec { display: flex; align-items: stretch; margin: 0 0 2.5mm; }
       .pdf-sec-num {
         width: 10mm; display: flex; align-items: center; justify-content: center;
