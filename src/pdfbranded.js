@@ -106,6 +106,29 @@ class Renderer {
     return doc.heightOfString(shape(str, this.isRtl), { width, lineGap: 0 });
   }
 
+  /** سطر فيه رموز (✓ ✗): العربي بخط Amiri والرموز بخط DejaVu، بترتيب RTL. */
+  symbolLine(str, x, y, { size = 10.5, bold = true, color = COLORS.ink, width = 0, align = 'right' } = {}) {
+    const { doc } = this;
+    // "(✓)" أو "(✗)" بتترسم كلها بخط DejaVu، والأقواس معكوسة عشان تطلع زي العربي
+    const parts = String(str || '')
+      .split(/(\(\s*[\u2713\u2717]\s*\)|[\u2713\u2717])/)
+      .filter((t) => t && t.length)
+      .map((t) => (/[\u2713\u2717]/.test(t) ? `)${t.replace(/[()]/g, '')}(` : t));
+    const runs = parts.map((t) => ({ s: t, font: /[\u2713\u2717]/.test(t) ? 'sym' : (bold ? 'arB' : 'ar') }));
+    const widths = runs.map((r) => {
+      doc.font(r.font).fontSize(size);
+      return doc.widthOfString(r.s);
+    });
+    const total = widths.reduce((a, b) => a + b, 0);
+    let cx = align === 'right' ? x + width - total : (align === 'center' ? x + (width - total) / 2 : x);
+    runs.forEach((r, i) => {
+      doc.font(r.font).fontSize(size).fillColor(color);
+      doc.text(r.s, cx, y, { lineBreak: false, features: [] });
+      cx += widths[i];
+    });
+    return total;
+  }
+
   /** شريط الهيدر: بنفسجي + الجلوب + اسم المدرس | المادة — السلوجان */
   header() {
     const { doc } = this;
@@ -183,7 +206,7 @@ class Renderer {
     doc.rect(barX, y, barW, h).fill(color);
     doc.rect(numX, y, numW, h).lineWidth(0.5 * MM).strokeColor('#111111').stroke();
     this.text(String(index + 1), numX, y + (h - 12) / 2, { size: 11, bold: true, width: numW, align: 'center' });
-    this.richText(sectionTitle(kind, index, this.isRtl), barX + 3 * MM, y + (h - 11) / 2 + 1, {
+    this.symbolLine(sectionTitle(kind, index, this.isRtl), barX + 3 * MM, y + (h - 11) / 2 + 1, {
       size: 10.5, bold: true, color: '#FFFFFF', width: barW - 6 * MM, align: this.isRtl ? 'right' : 'left',
     });
     this.y = y + h + 2.5 * MM;
@@ -234,7 +257,7 @@ class Renderer {
       const mark = withAnswers ? (String(q.tf_answer || q.model_answer || '').toLowerCase() === 'false' ? '✗' : '✓') : '     ';
       const bw = 16 * MM;
       const bx = this.isRtl ? tx + textW - used - bw : tx + used + 1 * MM;
-      doc.font('lat').fontSize(10.5).fillColor(COLORS.ink);
+      doc.font('sym').fontSize(10.5).fillColor(COLORS.ink);
       doc.text(`( ${mark} )`, bx, ty, { lineBreak: false, width: bw, features: [] });
     }
     ty += qLines + 2 * MM;
@@ -307,6 +330,8 @@ async function renderBrandedPdf({ request = {}, brand = {}, questions = [], with
   doc.registerFont('arB', pick('Amiri-Bold.ttf', 'DejaVuSans-Bold.ttf'));
   doc.registerFont('lat', pick('Amiri-Regular.ttf', 'DejaVuSans.ttf'));
   doc.registerFont('latB', pick('Amiri-Bold.ttf', 'DejaVuSans-Bold.ttf'));
+  // علامات ✓ ✗ مش موجودة في Amiri — بترسم من DejaVu
+  doc.registerFont('sym', pick('DejaVuSans.ttf', 'DejaVuSans.ttf'));
 
   const r = new Renderer(doc, { isRtl, brand });
   r.header();
