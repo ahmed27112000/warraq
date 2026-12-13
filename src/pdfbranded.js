@@ -218,6 +218,7 @@ class Renderer {
   /** شريط قسم: مربع رقم بحدود سودا + بار ملوّن */
   sectionHead(index, kind, color) {
     const { doc } = this;
+    this.currentSection = { gi: index, kind, color };
     const h = 10 * MM;
     const numW = 10 * MM;
     const y = this.y;
@@ -262,8 +263,7 @@ class Renderer {
     h += pad;
 
     if (this.y + h > this.page.h - this.margin - this.footerH) {
-      doc.addPage();
-      this.y = this.margin;
+      this.startPage();
     }
 
     const y = this.y;
@@ -318,8 +318,19 @@ class Renderer {
     this.y = y + h + 3.5 * MM;
   }
 
+  /** صفحة جديدة: نفس الهيدر والعنوان، وشريط القسم لو القسم مكمّل من الصفحة اللي فاتت. */
+  startPage() {
+    const { doc } = this;
+    doc.addPage();
+    this.header();
+    this.title(this.docTitle || '');
+    if (this.currentSection) {
+      this.sectionHead(this.currentSection.gi, this.currentSection.kind, this.currentSection.color);
+    }
+  }
+
   /** فوتر: اسم المدرس | رقم الصفحة | التليفون */
-  footer() {
+  footer(pageNo = 1, totalPages = 1) {
     const { doc } = this;
     const h = this.footerH;
     const y = this.page.h - h;
@@ -335,7 +346,8 @@ class Renderer {
 
     this.text(this.brand.name || '', nameX + 6 * MM, y + (h - 10) / 2, { size: 9, bold: true, color: '#FFFFFF', width: nameW - 12 * MM, align: this.isRtl ? 'right' : 'left' });
     this.text(this.brand.phone || '—', phoneX + 6 * MM, y + (h - 10) / 2, { size: 9, bold: true, color: '#FFFFFF', width: phoneW - 12 * MM, align: this.isRtl ? 'left' : 'right' });
-    this.text(String(doc.bufferedPageRange ? 1 : 1), pageX, y + (h - 10) / 2, { size: 9, bold: true, color: '#1F1F1F', width: pageW, align: 'center' });
+    const pageLabel = this.isRtl ? `${pageNo} من ${totalPages}` : `${pageNo} of ${totalPages}`;
+    this.text(pageLabel, pageX, y + (h - 10) / 2, { size: 9, bold: true, color: '#1F1F1F', width: pageW, align: 'center' });
   }
 }
 
@@ -357,6 +369,8 @@ async function renderBrandedPdf({ request = {}, brand = {}, questions = [], with
   doc.registerFont('sym', pick('DejaVuSans.ttf', 'DejaVuSans.ttf'));
 
   const r = new Renderer(doc, { isRtl, brand });
+  r.docTitle = request.title || '';
+  r.request = request;
   r.header();
   r.title(request.title || '');
   r.infoRow(request);
@@ -381,7 +395,7 @@ async function renderBrandedPdf({ request = {}, brand = {}, questions = [], with
   const range = doc.bufferedPageRange();
   for (let i = range.start; i < range.start + range.count; i += 1) {
     doc.switchToPage(i);
-    r.footer();
+    r.footer(i - range.start + 1, range.count);
   }
 
   const chunks = [];
