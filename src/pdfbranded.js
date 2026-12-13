@@ -277,7 +277,7 @@ class Renderer {
   }
 
   /** كارت سؤال: خلية رقم ملوّنة + نص + اختيارات + قوس صح/خطأ */
-  question(q, number, color, withAnswers) {
+  question(q, number, color, withAnswers, extra = 0, gapExtra = 0) {
     const { doc } = this;
     const x = this.margin;
     const w = this.page.w - this.margin * 2;
@@ -300,16 +300,19 @@ class Renderer {
     if (kind === 'text' && !withAnswers) h += 12 * MM;
     if (withAnswers && kind === 'text') h += 6 * MM;
     h += pad;
+    // مساحة زيادة بتتوزّع على الكارت (توسيط رأسي) عشان الصفحة تتفرد لآخرها
+    const padTop = pad + extra / 2;
+    h += extra;
 
     const y = this.y;
     const cellX = this.isRtl ? x + w - numW : x;
     doc.rect(cellX, y, numW, h).fill(color);
     const cardX = this.isRtl ? x : x + numW;
     doc.rect(cardX, y, w - numW, h).fill(COLORS.card);
-    this.text(String(number), cellX, y + pad, { size: 10.5, bold: true, color: '#FFFFFF', width: numW, align: 'center' });
+    this.text(String(number), cellX, y + padTop, { size: 10.5, bold: true, color: '#FFFFFF', width: numW, align: 'center' });
 
     const tx = this.isRtl ? x + pad : x + numW + pad;
-    let ty = y + pad;
+    let ty = y + padTop;
     const used = this.richText(qStr, tx, ty, { size: 10.5, bold: true, width: textW, align: this.isRtl ? 'right' : 'left' });
     if (kind === 'truefalse') {
       const mark = withAnswers ? (String(q.tf_answer || q.model_answer || '').toLowerCase() === 'false' ? '✗' : '✓') : '     ';
@@ -350,7 +353,7 @@ class Renderer {
       this.text(`✓ ${q.model_answer || ''}`, tx, ty, { size: 10, color });
     }
 
-    this.y = y + h + this.cardGap;
+    this.y = y + h + this.cardGap + gapExtra;
   }
 
   /** صفحة جديدة: نفس الهيدر والعنوان، وشريط القسم لو القسم مكمّل من الصفحة اللي فاتت. */
@@ -409,6 +412,13 @@ async function renderBrandedPdf({ request = {}, brand = {}, questions = [], with
 
   const palette = [COLORS.red, COLORS.blue, COLORS.green, '#B8860B'];
 
+  // ارتفاع المحتوى المتاح في صفحة، وشريط القسم اللي بيتكرر فوق صفحة مكمّلة
+  const capOf = (pageIndex, firstBlock) => {
+    let cap = r.capacity(pageIndex);
+    if (firstBlock && firstBlock.type === 'question') cap -= r.sectionBlockHeight();
+    return cap;
+  };
+
   // 1) نبني البلوكات (شريط قسم + كروت أسئلة) ونقيس ارتفاع كل واحد
   const buildBlocks = () => {
     const list = [];
@@ -438,13 +448,6 @@ async function renderBrandedPdf({ request = {}, brand = {}, questions = [], with
     const totalH = blocks.reduce((sum, b) => sum + b.h, 0);
     const pages = [];
     if (!blocks.length) return { pages, totalH };
-
-    // ارتفاع المحتوى المتاح في صفحة، وشريط القسم اللي بيتكرر فوق صفحة مكمّلة
-    const capOf = (pageIndex, firstBlock) => {
-      let cap = r.capacity(pageIndex);
-      if (firstBlock && firstBlock.type === 'question') cap -= r.sectionBlockHeight();
-      return cap;
-    };
 
     let i = 0;
     while (i < blocks.length) {
@@ -520,13 +523,40 @@ async function renderBrandedPdf({ request = {}, brand = {}, questions = [], with
   r.cardGap = bestGap;
   const pages = layout.pages;
 
+  // 4) فرد الصفحة: لو فيه مساحة فاضية في آخر صفحة بعد آخر كارت، بنكبّر الكروت
+  // بتوع الصفحة دي بالتساوي (بحد أقصى معقول) والباقي يروح في المسافات بينهم.
+  const MAX_CARD_STRETCH = 4 * MM;
+  const MAX_GAP_STRETCH = 6 * MM;
+  const stretchPlan = pages.map((items, idx) => {
+    const cap = capOf(idx, items[0]);
+    const used = items.reduce((sum, b) => sum + b.h, 0);
+    const qKeys = items.map((b, k) => (b.type === 'question' ? k : -1)).filter((k) => k >= 0);
+    const extras = new Map();
+    let left = Math.max(0, cap - used);
+    if (!qKeys.length || left <= 0) return { extras, gapExtra: 0, filled: used, cap };
+    const per = left / qKeys.length;
+    qKeys.forEach((k) => {
+      const b = items[k];
+      const e = Math.min(per, MAX_CARD_STRETCH, b.h * 0.4);
+      extras.set(k, e);
+      left -= e;
+    });
+    const gapCount = Math.max(0, qKeys.length - 1);
+    const gapExtra = gapCount ? Math.min(MAX_GAP_STRETCH, left / gapCount) : 0;
+    let filled = used + gapExtra * gapCount;
+    extras.forEach((e) => { filled += e; });
+    return { extras, gapExtra, filled, cap };
+  });
+
   if (typeof onLayout === 'function') {
     onLayout({
       pages: pages.map((items, idx) => ({
         page: idx + 1,
         questions: items.filter((b) => b.type === 'question').length,
         usedMm: Math.round(items.reduce((sum, b) => sum + b.h, 0) / MM),
-        capacityMm: Math.round(r.capacity(idx) / MM),
+        filledMm: Math.round(stretchPlan[idx].filled / MM),
+        capacityMm: Math.round(stretchPlan[idx].cap / MM),
+        fillPct: Math.round((stretchPlan[idx].filled / stretchPlan[idx].cap) * 100),
       })),
       totalPages: pages.length,
     });
@@ -542,9 +572,10 @@ async function renderBrandedPdf({ request = {}, brand = {}, questions = [], with
     if (first && first.type === 'question') {
       r.sectionHead(first.gi, first.kind, first.color);
     }
-    items.forEach((b) => {
+    const plan = stretchPlan[pageIndex];
+    items.forEach((b, k) => {
       if (b.type === 'section') r.sectionHead(b.gi, b.kind, b.color);
-      else r.question(b.q, b.number, b.color, withAnswers);
+      else r.question(b.q, b.number, b.color, withAnswers, plan.extras.get(k) || 0, plan.gapExtra || 0);
     });
   });
 
