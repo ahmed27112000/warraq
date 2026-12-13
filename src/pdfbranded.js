@@ -64,6 +64,7 @@ function sectionTitle(kind, index, isRtl) {
 class Renderer {
   constructor(doc, { isRtl, brand }) {
     this.doc = doc;
+    this.cardGap = 3.5 * MM;
     this.isRtl = isRtl;
     this.brand = brand || {};
     this.page = { w: doc.page.width, h: doc.page.height };
@@ -236,6 +237,45 @@ class Renderer {
     this.y = y + h + 2.5 * MM;
   }
 
+  /** عرض عمود نص السؤال جوه الكارت. */
+  textWidth() {
+    return this.page.w - this.margin * 2 - 10 * MM - 8 * MM;
+  }
+
+  /** ارتفاع كارت السؤال + الفاصل اللي بعده. */
+  questionHeight(q, withAnswers) {
+    const textW = this.textWidth();
+    const kind = kindOf(q);
+    const pad = 4 * MM;
+    let h = pad + this.richHeight(q.text || '', textW, 10.5) + 2 * MM;
+    if (kind === 'options') h += 7 * MM;
+    if (kind === 'text' && !withAnswers) h += 12 * MM;
+    if (withAnswers && kind === 'text') h += 6 * MM;
+    h += pad;
+    return h + this.cardGap;
+  }
+
+  /** ارتفاع شريط القسم + الفاصل اللي بعده. */
+  sectionBlockHeight() {
+    return 10 * MM + 2.5 * MM;
+  }
+
+  /** من أول الصفحة لحد أول محتوى (هيدر + شريط العنوان). */
+  topOffset() {
+    return 14 * MM + 2.2 * MM + 13 * MM;
+  }
+
+  /** بوكس البيانات (أول صفحة بس) + الفواصل حواليه. */
+  infoBlockHeight() {
+    return 4 * MM + 9 * MM + 4 * MM;
+  }
+
+  /** أقصى ارتفاع محتوى متاح في صفحة معيّنة. */
+  capacity(pageIndex) {
+    const extra = pageIndex === 0 ? this.infoBlockHeight() : 0;
+    return this.page.h - this.footerH - this.margin - this.topOffset() - extra - 2 * MM;
+  }
+
   /** كارت سؤال: خلية رقم ملوّنة + نص + اختيارات + قوس صح/خطأ */
   question(q, number, color, withAnswers) {
     const { doc } = this;
@@ -252,19 +292,14 @@ class Renderer {
     if (kind === 'text' && !withAnswers) body.push({ t: 'lines' });
     if (withAnswers && kind === 'text') body.push({ t: 'ans', s: q.model_answer || '' });
 
-    // حساب الارتفاع
-    let h = pad;
+    // الارتفاع محسوب برّه في questionHeight (تخطيط الصفحات بقى مسؤول عن تقسيمها)
     const qStr = q.text || '';
     const qLines = this.richHeight(qStr, textW, 10.5);
-    h += qLines + 2 * MM;
+    let h = pad + qLines + 2 * MM;
     if (kind === 'options') h += 7 * MM;
     if (kind === 'text' && !withAnswers) h += 12 * MM;
     if (withAnswers && kind === 'text') h += 6 * MM;
     h += pad;
-
-    if (this.y + h > this.page.h - this.margin - this.footerH) {
-      this.startPage();
-    }
 
     const y = this.y;
     const cellX = this.isRtl ? x + w - numW : x;
@@ -315,7 +350,7 @@ class Renderer {
       this.text(`✓ ${q.model_answer || ''}`, tx, ty, { size: 10, color });
     }
 
-    this.y = y + h + 3.5 * MM;
+    this.y = y + h + this.cardGap;
   }
 
   /** صفحة جديدة: نفس الهيدر والعنوان، وشريط القسم لو القسم مكمّل من الصفحة اللي فاتت. */
@@ -351,7 +386,7 @@ class Renderer {
   }
 }
 
-async function renderBrandedPdf({ request = {}, brand = {}, questions = [], withAnswers = false } = {}) {
+async function renderBrandedPdf({ request = {}, brand = {}, questions = [], withAnswers = false, onLayout = null } = {}) {
   const isRtl = String(brand.lang || '').toLowerCase() !== 'en';
   const doc = new PDFDocument({ size: 'A4', margin: 0, autoFirstPage: true, bufferPages: true });
   // Amiri هو الأساس (نسخ فيه presentation forms وبيرسم صح في pdfkit)، وDejaVu احتياطي لو الملف مش موجود
@@ -371,24 +406,110 @@ async function renderBrandedPdf({ request = {}, brand = {}, questions = [], with
   const r = new Renderer(doc, { isRtl, brand });
   r.docTitle = request.title || '';
   r.request = request;
-  r.header();
-  r.title(request.title || '');
-  r.infoRow(request);
 
-  let gi = -1;
-  let lastKind = null;
-  let counter = 0;
   const palette = [COLORS.red, COLORS.blue, COLORS.green, '#B8860B'];
-  questions.forEach((q) => {
-    const kind = kindOf(q);
-    if (kind !== lastKind) {
-      gi += 1;
-      lastKind = kind;
-      counter = 0;
-      r.sectionHead(gi, kind, palette[gi % palette.length]);
+
+  // 1) نبني البلوكات (شريط قسم + كروت أسئلة) ونقيس ارتفاع كل واحد
+  const buildBlocks = () => {
+    const list = [];
+    let sgi = -1;
+    let skind = null;
+    let num = 0;
+    questions.forEach((q) => {
+      const kind = kindOf(q);
+      if (kind !== skind) {
+        sgi += 1;
+        skind = kind;
+        num = 0;
+        list.push({ type: 'section', gi: sgi, kind, color: palette[sgi % palette.length], h: r.sectionBlockHeight() });
+      }
+      num += 1;
+      list.push({
+        type: 'question', q, number: num, gi: sgi, kind, color: palette[sgi % palette.length],
+        h: r.questionHeight(q, withAnswers),
+      });
+    });
+    return list;
+  };
+
+  // 2) توزيع متوازن: عدد الصفحات بيتحدد مرة واحدة، وكل صفحة تاخد نصيبها من الباقي
+  const paginate = (blocks) => {
+    const totalH = blocks.reduce((sum, b) => sum + b.h, 0);
+    const pages = [];
+    if (!blocks.length) return { pages, totalH };
+    let remainingPages = Math.max(1, Math.ceil(totalH / r.capacity(1)));
+    let i = 0;
+    let remainingH = totalH;
+    while (i < blocks.length) {
+      const cap = r.capacity(pages.length);
+      const target = Math.max(remainingH / Math.max(1, remainingPages), cap * 0.6);
+      const items = [];
+      let used = 0;
+      while (i < blocks.length) {
+        const b = blocks[i];
+        // بنكمّل لحد نصيب الصفحة، وبنسيب بلوك واحد بس لو مش هيدخل
+        if (items.length && (used >= target || used + b.h > cap)) break;
+        items.push(b);
+        used += b.h;
+        remainingH -= b.h;
+        i += 1;
+      }
+      if (!items.length) { // بلوك أطول من الصفحة — ينزل لوحده
+        items.push(blocks[i]);
+        used += blocks[i].h;
+        remainingH -= blocks[i].h;
+        i += 1;
+      }
+      pages.push(items);
+      remainingPages -= 1;
     }
-    counter += 1;
-    r.question(q, counter, palette[gi % palette.length], withAnswers);
+    return { pages, totalH };
+  };
+
+  // لو تقليل المسافة بين الكروت شوية بيوفّر صفحة كاملة، نعملها (مفيش صفحة شبه فاضية)
+  let blocks = buildBlocks();
+  let layout = paginate(blocks);
+  let bestGap = r.cardGap;
+  for (const gapMm of [3.0, 2.5, 2.0]) {
+    if (layout.pages.length <= 1) break;
+    r.cardGap = gapMm * MM;
+    const trialBlocks = buildBlocks();
+    const trial = paginate(trialBlocks);
+    if (trial.pages.length < layout.pages.length) {
+      blocks = trialBlocks;
+      layout = trial;
+      bestGap = r.cardGap;
+    }
+  }
+  r.cardGap = bestGap;
+  const pages = layout.pages;
+
+  if (typeof onLayout === 'function') {
+    onLayout({
+      pages: pages.map((items, idx) => ({
+        page: idx + 1,
+        questions: items.filter((b) => b.type === 'question').length,
+        usedMm: Math.round(items.reduce((sum, b) => sum + b.h, 0) / MM),
+        capacityMm: Math.round(r.capacity(idx) / MM),
+      })),
+      totalPages: pages.length,
+    });
+  }
+
+  // 3) الرسم: كل صفحة بهيدرها وعنوانها، وشريط القسم بيتكرر لو القسم مكمّل
+  pages.forEach((items, pageIndex) => {
+    if (pageIndex > 0) doc.addPage();
+    r.header();
+    r.title(r.docTitle);
+    if (pageIndex === 0) r.infoRow(r.request);
+    const first = items[0];
+    if (first && first.type === 'question') {
+      r.sectionHead(first.gi, first.kind, first.color);
+    }
+    items.forEach((b) => {
+      if (b.type === 'section') r.sectionHead(b.gi, b.kind, b.color);
+      else r.question(b.q, b.number, b.color, withAnswers);
+    });
   });
 
   // الفوتر على كل الصفحات
