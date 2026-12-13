@@ -432,37 +432,73 @@ async function renderBrandedPdf({ request = {}, brand = {}, questions = [], with
     return list;
   };
 
-  // 2) توزيع متوازن: عدد الصفحات بيتحدد مرة واحدة، وكل صفحة تاخد نصيبها من الباقي
+  // 2) التوزيع: كل صفحة تتعبّى لآخرها قبل ما نبدأ اللي بعدها، وبعدين نظبط الصفحة الأخيرة
+  // لو طلعت سؤال أو سؤالين بس، بنسحب من اللي قبلها لحد ما تبقى معقولة.
   const paginate = (blocks) => {
     const totalH = blocks.reduce((sum, b) => sum + b.h, 0);
     const pages = [];
     if (!blocks.length) return { pages, totalH };
-    let remainingPages = Math.max(1, Math.ceil(totalH / r.capacity(1)));
+
+    // ارتفاع المحتوى المتاح في صفحة، وشريط القسم اللي بيتكرر فوق صفحة مكمّلة
+    const capOf = (pageIndex, firstBlock) => {
+      let cap = r.capacity(pageIndex);
+      if (firstBlock && firstBlock.type === 'question') cap -= r.sectionBlockHeight();
+      return cap;
+    };
+
     let i = 0;
-    let remainingH = totalH;
     while (i < blocks.length) {
-      const cap = r.capacity(pages.length);
-      const target = Math.max(remainingH / Math.max(1, remainingPages), cap * 0.6);
+      const cap = capOf(pages.length, blocks[i]);
       const items = [];
       let used = 0;
       while (i < blocks.length) {
         const b = blocks[i];
-        // بنكمّل لحد نصيب الصفحة، وبنسيب بلوك واحد بس لو مش هيدخل
-        if (items.length && (used >= target || used + b.h > cap)) break;
+        if (b.type === 'section') {
+          // شريط القسم ماينفعش يخلص صفحة لوحده، لازم معاه أول سؤال فيه
+          const next = blocks[i + 1];
+          if (!next || used + b.h + next.h > cap) break;
+          items.push(b);
+          used += b.h;
+          i += 1;
+          continue;
+        }
+        if (used + b.h > cap) break;
         items.push(b);
         used += b.h;
-        remainingH -= b.h;
         i += 1;
       }
       if (!items.length) { // بلوك أطول من الصفحة — ينزل لوحده
         items.push(blocks[i]);
-        used += blocks[i].h;
-        remainingH -= blocks[i].h;
         i += 1;
       }
       pages.push(items);
-      remainingPages -= 1;
     }
+
+    // الصفحة الأخيرة لو فاضية شبه فاضية (سؤال/سؤالين) بنوزّع من اللي قبلها
+    const minQ = 3;
+    const minFill = 0.55;
+    while (pages.length > 1) {
+      const last = pages[pages.length - 1];
+      const prev = pages[pages.length - 2];
+      const capLast = capOf(pages.length - 1, last[0]);
+      const countQ = (list) => list.filter((b) => b.type === 'question').length;
+      const sumH = (list) => list.reduce((s, b) => s + b.h, 0);
+      if (countQ(last) >= minQ && sumH(last) >= capLast * minFill) break;
+      let moved = false;
+      while (prev.length > 1) {
+        const cand = prev[prev.length - 1];
+        if (cand.type === 'section') break; // مانسيبش شريط قسم في آخر الصفحة
+        if (sumH(last) + cand.h > capLast) break;
+        prev.pop();
+        last.unshift(cand);
+        moved = true;
+        if (countQ(last) >= minQ && sumH(last) >= capLast * minFill) break;
+        const capPrev = capOf(pages.length - 2, prev[0]);
+        if (countQ(prev) < minQ || sumH(prev) < capPrev * minFill) break;
+      }
+      if (!moved) break;
+    }
+
     return { pages, totalH };
   };
 
