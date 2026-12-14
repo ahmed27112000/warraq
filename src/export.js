@@ -1457,6 +1457,7 @@ function roundedShape({ widthPx, fill, lineColor, lineMm, children, padMm = 3, c
       textOptions: {
         margins: { top: padPt, bottom: padPt, left: padPt, right: padPt },
         verticalAnchor: 'ctr',
+        noAutoFit: true,
       },
       children,
     })],
@@ -1742,7 +1743,7 @@ function designOptions(options, { brand, letters, mark = null, color }) {
       return new TableCell({
         width: { size: Math.floor(100 / cols), type: WidthType.PERCENTAGE },
         borders: noBorders(),
-        margins: { top: 0, bottom: mmTw(1.2), left: mmTw(O.gapMm / 2), right: mmTw(O.gapMm / 2) },
+        margins: { top: 0, bottom: mmTw(0.6), left: mmTw(O.gapMm / 2), right: mmTw(O.gapMm / 2) },
         children: [O.boxed
           ? roundedShape({ widthPx: cellPx, fill: 'FFFFFF', lineColor: D.colors.border, lineMm: O.borderMm, padMm: 2.6, contentPt: O.sizePt * 1.5, children: [inner] })
           : inner],
@@ -1864,11 +1865,16 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
   // بين الأقسام كـspacer، زي ما الـPDF بيعمل بالظبط.
   let sectionGapTw = 0;
   try {
-    const m = measureDesignSheet({ request, brand, questions, withAnswers });
-    if (m.pages === 1 && m.sections > 1 && m.freeMm > 9) {
-      const perSectionMm = Math.min((m.freeMm - 5) / (m.sections - 1), 4);
-      // ٦مم مسافة أساسية ثابتة بين الأقسام + الزايد الموزّع (بحد أقصى ٤مم)
-      sectionGapTw = Math.round((5 + perSectionMm) * 56.6929);
+    // أكبر مسافة أساسية تخلي الورقة صفحة واحدة (٦مم → ٣مم)، وبعدين نوزّع الزايد لو فيه مكان
+    for (const mm of [6, 5, 4, 3]) {
+      const m2 = measureDesignSheet({ request, brand, questions, withAnswers, baseGap: mm * 2.8346 });
+      if (m2.pages === 1) {
+        let extra = 0;
+        if (m2.sections > 1 && m2.freeMm > 18) extra = Math.min((m2.freeMm - 10) / (m2.sections - 1), 4);
+        sectionGapTw = Math.round((mm + extra) * 56.6929);
+        break;
+      }
+      sectionGapTw = Math.round(3 * 56.6929);
     }
   } catch { /* القياس اختياري — من غيره الورقة عادي */ }
 
