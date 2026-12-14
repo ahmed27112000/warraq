@@ -648,6 +648,12 @@ async function deliverRequestCore({ bundle, mode = 'full', note = null, files = 
     });
   } catch (err) {
     await removeObjects(uploaded);
+    // بند 27: سبب الفشل يتسجل على الطلب عشان الأدمن (والمدرس) يشوفوا ليه الطلب واقف،
+    // مش يفضل «جاري التنفيذ» من غير تفسير. الحالة بتتساب زي ما هي عشان الحارس
+    // يقدر يرجّعه «جديد» ويعيد المحاولة تلقائيًا.
+    await db.q('update requests set qa_error = $1 where id = $2', [
+      String((err && (err.code || err.message)) || 'delivery_failed').slice(0, 300), request.id,
+    ]).catch(() => {});
     throw err;
   }
 
@@ -1824,15 +1830,11 @@ app.post('/teacher/requests', teacherOnly,
     const lessonTextFinal = lessonText || (sourceMode === 'content' && extractedText ? extractedText : null);
 
     let uploaded = [];
+    let requestId = null;
     try {
-      uploaded = await uploadFiles(lessonFiles, {
-        kind: 'lesson', prefix: `requests/new/lessons`, userId: teacher.id,
-      });
-      uploaded = uploaded.concat(await uploadFiles(referenceFiles, {
-        kind: 'reference', prefix: `requests/new/reference`, userId: teacher.id,
-      }));
-
-      const requestId = await db.tx(async (client) => {
+      // بند 27: الصف الأول — قبل رفع أي ملف. لو السيرفر وقع بعد كده، المدرس يلاقي طلبه
+      // موجود بحالته (draft) بدل ما شغله يضيع ويضطر يرفع تاني من الأول.
+      requestId = await db.tx(async (client) => {
         const out = await client.query(
           // الطلب بيتسجل «جاري التنفيذ» من لحظة الرفع — مفيش مرحلة انتظار خالص.
           // started_at بيفضل فاضي معناها «العامل لسه ماستلمش الطلب»؛ أول ما ينادي
@@ -1840,7 +1842,7 @@ app.post('/teacher/requests', teacherOnly,
           // لو العامل ماستلمهوش في مدة معقولة.
           `insert into requests (teacher_id, subject_id, title, duration_min, total_marks, credits_quoted, notes, credits_reserved,
              source_mode, ready_text, lesson_text, source_lang, source_lang_src, source_lang_estimated, source_text, status)
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'in_progress') returning id`,
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'draft') returning id`,
           [teacher.id, teacher.subject_id, title, duration, marks, cost, notes, cost, sourceMode,
             readyTextFinal, lessonTextFinal, sourceLang, sourceLangSrc, sourceLangEstimated, extractedText]
         );
@@ -1860,19 +1862,20 @@ app.post('/teacher/requests', teacherOnly,
           );
         }
 
-        // نقل الملفات من المجلد المؤقت لمجلد الطلب
-        const moved = [];
-        for (const file of uploaded) {
-          const folder = file.kind === 'reference' ? 'reference' : 'lessons';
-          const key = file.key.replace(`requests/new/${folder}`, `requests/${id}/${folder}`);
-          await storage.put(key, await storage.get(file.key), file.mime);
-          await storage.remove(file.key).catch(() => {});
-          moved.push({ ...file, key });
-        }
-        uploaded = moved;
-        await insertFileRows(client, id, uploaded);
         return id;
       });
+
+      // الملفات بترفع على مجلد الطلب مباشرة (مفيش مجلد مؤقت ولا نقل جوه transaction،
+      // والنقل القديم كان ممكن يخلي ملفات اتنقلت وصف الطلب مش موجود)
+      uploaded = await uploadFiles(lessonFiles, {
+        kind: 'lesson', prefix: `requests/${requestId}/lessons`, userId: teacher.id,
+      });
+      uploaded = uploaded.concat(await uploadFiles(referenceFiles, {
+        kind: 'reference', prefix: `requests/${requestId}/reference`, userId: teacher.id,
+      }));
+      await db.tx((client) => insertFileRows(client, requestId, uploaded));
+      // الحالة بتبقى in_progress بعد ما الملفات اتسجلت فعلًا
+      await db.q("update requests set status = 'in_progress' where id = $1 and status = 'draft'", [requestId]);
 
       // إشعار حدثي: الوكيل المسؤول عن التوليد يقوم على الطلب فورًا.
       // بيتبعت قبل رندر صفحات الـPDF عشان العامل يتصحّى في نفس ثانية الرفع؛
@@ -1901,8 +1904,23 @@ app.post('/teacher/requests', teacherOnly,
 
       return res.redirect(`/teacher/requests/${requestId}?flash=request_created${srcUnreadable ? '&warn=source_unreadable' : ''}`);
     } catch (err) {
-      await removeObjects(uploaded);
-      return res.redirect('/teacher/new?flash=invalid_input');
+      console.error('[upload] فشل رفع الطلب: %s', err && err.message);
+      await removeObjects(uploaded).catch(() => {});
+      // الطلب اتحفظ قبل الرفع، فهو موجود — بنعلّمه failed ونفك الحجز عشان رصيد المدرس
+      // ما يفضلش ماسك، والمدرس يشوف رسالة مفهومة بدل ما الطلب يختفي
+      if (requestId) {
+        await db.tx(async (client) => {
+          await client.query(
+            "update requests set status = 'failed', credits_reserved = 0 where id = $1 and status in ('draft','in_progress')",
+            [requestId]
+          );
+          await client.query(
+            'update users set reserved_credits = greatest(reserved_credits - $1, 0) where id = $2',
+            [cost, teacher.id]
+          );
+        }).catch(() => {});
+      }
+      return res.redirect(`/teacher/new?flash=upload_failed${requestId ? `&request=${requestId}` : ''}`);
     }
   });
 
@@ -2583,6 +2601,51 @@ app.use((err, req, res, next) => {
 const AUTO_START_CLAIM_MIN = Math.max(1, Number(process.env.AUTO_START_CLAIM_MIN || 10));
 const AUTO_START_STALL_MIN = Math.max(5, Number(process.env.AUTO_START_STALL_MIN || 90));
 
+
+/**
+ * بند 27: تنظيف الـdrafts المهجورة. مدرس بدأ رفع وسابه → الصف يفضل «draft» للأبد
+ * وبيزحم الأدمن وعنده. بعد ٢٤ ساعة من غير أي ملف: بنعلّمه failed ونفك الحجز.
+ * (لو فيه ملفات بنسيبه — ده رفع بدأ فعلًا وممكن يكمل.)
+ */
+const DRAFT_TTL_HOURS = Math.max(1, Number(process.env.DRAFT_TTL_HOURS || 24));
+
+async function reapAbandonedDrafts() {
+  const cleaned = [];
+  try {
+    const rows = await db.q(
+      `select r.id, r.teacher_id, r.credits_reserved
+         from requests r
+        where r.status = 'draft'
+          and r.created_at < now() - ($1::int * interval '1 hour')
+          and not exists (select 1 from files f where f.request_id = r.id)
+        limit 200`,
+      [DRAFT_TTL_HOURS]
+    );
+    for (const row of rows) {
+      // eslint-disable-next-line no-await-in-loop
+      await db.tx(async (client) => {
+        const upd = await client.query(
+          "update requests set status = 'failed' where id = $1 and status = 'draft'", [row.id]
+        );
+        if (upd.rowCount === 0) return;
+        const held = Number(row.credits_reserved || 0);
+        if (held > 0) {
+          await client.query(
+            'update users set reserved_credits = greatest(reserved_credits - $1, 0) where id = $2',
+            [held, row.teacher_id]
+          );
+        }
+        await client.query('update requests set credits_reserved = 0 where id = $1', [row.id]);
+      }).catch(() => {});
+      cleaned.push(row.id);
+    }
+    if (cleaned.length) console.warn('[drafts] اتقفلت مسودات مهجورة: %s', cleaned.map((i) => `#${i}`).join(', '));
+  } catch (err) {
+    console.warn('[drafts] فشل تنظيف المسودات:', err.code || '', err.message);
+  }
+  return cleaned;
+}
+
 async function reapStalledRequests() {
   const reverted = [];
   try {
@@ -2674,6 +2737,11 @@ async function ensureSchema() {
   const statements = [
     "alter table users add column if not exists is_test boolean not null default false",
     "alter table requests add column if not exists qa_error text",
+    // بند 27: الحالات الجديدة (draft/failed). لازم تتطبق هنا مش بس في schema.sql،
+    // لأن schema.sql بيشتغل وقت الإقلاع بس لو RUN_MIGRATIONS=true — ولو القيد فضل
+    // زي ما هو، أي رفع طلب جديد هيفشل. كل جملة في try/catch فمفيش خطر على الإقلاع.
+    'alter table requests drop constraint if exists requests_status_check',
+    "alter table requests add constraint requests_status_check check (status in ('draft','pending','in_progress','delivered','completed','rejected','failed'))",
   ];
   for (const sql of statements) {
     try {
@@ -2707,6 +2775,8 @@ async function boot() {
     setInterval(() => auth.cleanupSessions().catch(() => {}), 60 * 60 * 1000).unref();
     reapStalledRequests();
     setInterval(() => reapStalledRequests(), 2 * 60 * 1000).unref();
+    reapAbandonedDrafts().catch(() => {});
+    setInterval(() => reapAbandonedDrafts().catch(() => {}), 60 * 60 * 1000).unref();
     setTimeout(() => sweepStaleDeliveries().catch(() => {}), 90 * 1000).unref();
     setInterval(() => sweepStaleDeliveries().catch(() => {}), 30 * 60 * 1000).unref();
   });
