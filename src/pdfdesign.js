@@ -506,7 +506,7 @@ async function renderDesignPdf({ request = {}, brand = {}, questions = [], withA
     (tp.pageStats || []).forEach((st, i) => {
       const base = baseStats[i];
       if (st && base && base.items && st.items < base.items && gaps[i] > 0) {
-        gaps[i] = gaps[i] / 2;
+        gaps[i] = 0; // المسافة زحزحت سؤال لصفحة تانية → نلغيها للصفحة دي
         shrunk = true;
       }
     });
