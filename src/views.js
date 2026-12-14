@@ -2249,6 +2249,12 @@ const PAPER_CSS = `
       }
       /* ===== القالب المعتمد ===== */
       .pdf-head { display: flex; align-items: center; gap: 4mm; padding: 4mm 10mm; }
+      /* الصفحات بعد الأولى: هيدر مصغّر سطر واحد (اسم المدرس + المادة + السلوجان) */
+      .pdf-page.is-mini .pdf-head { padding: 1.4mm 10mm; gap: 2.5mm; }
+      .pdf-page.is-mini .pdf-globe { width: 6mm; height: 6mm; }
+      .pdf-page.is-mini .pdf-head .pdf-id strong { font-size: 10pt; }
+      .pdf-page.is-mini .pdf-head .pdf-id .pdf-sep,
+      .pdf-page.is-mini .pdf-head .pdf-id .pdf-subj { font-size: 8.5pt; }
       .pdf-globe { width: 9mm; height: 9mm; border-radius: 50%; background: #fff; flex: 0 0 auto; }
       .pdf-head .pdf-id { display: flex; flex-direction: row; align-items: center; gap: 2.5mm; flex: 1; min-width: 0; flex-wrap: nowrap; white-space: nowrap; overflow: hidden; }
       .pdf-head .pdf-id strong { color: #fff; font-size: 12.5pt; font-weight: 700; }
@@ -3220,6 +3226,7 @@ function printPage({ req, brand, questions, withAnswers, template, isAdmin, user
           function makePage(first) {
             var node = shell.cloneNode(true);
             if (!first) {
+              node.classList.add('is-mini');
               var t = node.querySelector('.pdf-title');
               if (t) t.parentNode.removeChild(t);
             }
