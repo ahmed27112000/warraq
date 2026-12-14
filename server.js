@@ -1673,8 +1673,10 @@ app.post('/admin/requests/:id/template-from-reference', adminOnly, auth.requireC
   const next = await db.one('select coalesce(max(sort_order), 0) + 1 as s from brand_templates');
 
   await db.q(
-    `insert into brand_templates (key, name, description, subject_id, sort_order, reference_file_id)
-     values ($1, $2, $3, $4, $5, $6)`,
+    // عيب #7: القالب المبني من تصميم مرجعي كان بيتحط نشط على طول، فكان بيظهر
+    // للمدرسين في صفحة «هويتي» قبل ما حد يراجعه. بيتعمل غير نشط لحد ما الأدمن يفعّله.
+    `insert into brand_templates (key, name, description, subject_id, sort_order, reference_file_id, is_active)
+     values ($1, $2, $3, $4, $5, $6, false)`,
     [key, name, description, request.subject_id, next.s, file ? file.id : null]
   );
 

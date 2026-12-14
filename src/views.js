@@ -1943,7 +1943,7 @@ function teacherDashboard({ teacher, requests, itemsByRequest = {}, stats, user,
       </div>
       <div class="end">
         <span class="chip ${chip.cls}">${chip.label}</span>
-        <div class="cr">${num(r.credits_quoted)} كر</div>
+        <div class="cr">${num(r.credits_quoted)} كريديت</div>
       </div>
     </div>`;
   }).join('');
