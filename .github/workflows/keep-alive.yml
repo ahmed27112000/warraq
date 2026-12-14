@@ -1,0 +1,28 @@
+# إبقاء الموقع صاحي: Render free tier بينام بعد فترة خمول، وأول زائر بعد النوم
+# بياخد وقت طويل أو بياخد 502. ضربة على /healthz كل 10 دقايق بتمنع النوم —
+# ومجانية بالكامل على GitHub Actions.
+name: keep-alive
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: ping /healthz
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -o /tmp/out.json -w '%{http_code}' --max-time 60 \
+              "https://warraq.onrender.com/healthz?nc=${GITHUB_RUN_ID}${i}")
+            echo "attempt $i → HTTP $code"
+            cat /tmp/out.json 2>/dev/null || true
+            echo
+            if [ "$code" = "200" ]; then exit 0; fi
+            sleep 20
+          done
+          echo "::warning::healthz لم يرد 200 في 3 محاولات"
+          exit 0

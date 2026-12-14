@@ -788,7 +788,12 @@ function adminDashboard({ requests, itemsByRequest = {}, stats, teachers, user, 
         <a class="btn btn-ghost btn-sm" href="/admin/requests/${r.id}">فتح</a>
       </td>
     </tr>`;
-  }).join('') : `<tr><td colspan="8" class="empty">مفيش طلبات في القسم ده لحد دلوقتي.</td></tr>`;
+  }).join('') : `<tr><td colspan="8" class="empty empty-state">
+      <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="9" y="7" width="30" height="34" rx="4"/><path d="M16 17h16M16 24h16M16 31h10"/></svg>
+      <div class="empty-title">مفيش طلبات في القسم ده لحد دلوقتي</div>
+      <div class="empty-sub">لما مدرس يبعت طلب جديد هتلاقيه هنا على طول.</div>
+      <a class="btn btn-ghost btn-sm" href="/admin">عرض كل الطلبات</a>
+    </td></tr>`;
 
   const teacherRows = teachers.map((t) => `
     <tr>
@@ -2064,7 +2069,6 @@ function newRequestPage({ teacher, types, user, csrf, flash, minPrice, accepting
         <div data-src-block="content">
           <label class="field"><span>نص الدرس (بديل عن الملف)</span>
             <textarea name="lesson_text" rows="6" maxlength="20000" placeholder="الزق محتوى الدرس هنا — الشرح أو الأسئلة اللي عايزها تتغطى."></textarea></label>
-          <p class="hint">لازم ملف درس أو نص — واحد منهم على الأقل. لو رفعت الملف مش لازم تلزق النص.</p>
         </div>
 
         <div data-src-block="ready" style="display:none">
@@ -2075,7 +2079,7 @@ function newRequestPage({ teacher, types, user, csrf, flash, minPrice, accepting
         </div>
 
         <label class="field"><span>اسم الدرس / الامتحان</span>
-          <input name="title" required maxlength="120" placeholder="مثال: امتحان على النهايات والاتصال"></label>
+          <input name="title" required maxlength="120" placeholder="مثال: امتحان على الوحدة الأولى — الموارد والأنشطة الاقتصادية"></label>
 
         <label class="field"><span>ملفات الدرس (PDF أو صور)</span>
           <span class="file-drop">
@@ -2084,6 +2088,7 @@ function newRequestPage({ teacher, types, user, csrf, flash, minPrice, accepting
             <input type="file" name="lessons" multiple accept=".pdf,.doc,.docx,.png,.jpg,.jpeg,.webp" data-max-files="5" class="file-native">
           </span>
           <small class="hint">لحد 5 ملفات، كل ملف 10 م.ب كحد أقصى — PDF أو Word أو صور. في وضع «أسئلة جاهزة» ارفع ورقة الأسئلة Word لو تقدر.</small>
+          <small class="hint">لازم ملف درس أو نص — واحد منهم على الأقل. لو رفعت الملف مش لازم تلزق النص.</small>
           <span class="file-picked" data-file-list></span>
         </label>
 
@@ -2159,7 +2164,7 @@ function accountPage({ user, csrf, flash }) {
       <div class="head-actions"><span class="pill">${user.role === 'admin' ? 'أدمن' : 'مدرس'}</span></div>
     </section>
 
-    <div class="two-col">
+    <div class="two-col two-col-stretch">
       <section class="card">
         <div class="card-head"><h2>تغيير كلمة السر</h2></div>
         <form method="post" action="/account/password" class="stack">

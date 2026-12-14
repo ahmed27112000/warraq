@@ -2816,6 +2816,12 @@ async function ensureSchema() {
     // زي ما هو، أي رفع طلب جديد هيفشل. كل جملة في try/catch فمفيش خطر على الإقلاع.
     'alter table requests drop constraint if exists requests_status_check',
     "alter table requests add constraint requests_status_check check (status in ('draft','pending','in_progress','delivered','completed','rejected','failed'))",
+    // عيب #7: القوالب التجريبية/المرجعية اللي اتعملت قبل الإصلاح لازم تتوقف —
+    // مش من حق مدرس يشوف «قالب تصميم مرجعي — تجريبي» في صفحة هويته.
+    `update brand_templates set is_active = false
+      where is_active = true
+        and (name ilike '%مرجعي%' or name ilike '%تجريبي%'
+             or coalesce(description, '') ilike '%مرجعي%' or coalesce(description, '') ilike '%تجريبي%')`,
     // بند 30: سجل حذف الطلبات
     `create table if not exists request_deletions (
        id bigserial primary key, request_id bigint not null, teacher_id bigint, title text,
