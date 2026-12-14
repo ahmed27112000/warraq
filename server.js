@@ -2592,6 +2592,51 @@ app.use((err, req, res, next) => {
 const AUTO_START_CLAIM_MIN = Math.max(1, Number(process.env.AUTO_START_CLAIM_MIN || 10));
 const AUTO_START_STALL_MIN = Math.max(5, Number(process.env.AUTO_START_STALL_MIN || 90));
 
+
+/**
+ * بند 27: تنظيف الـdrafts المهجورة. مدرس بدأ رفع وسابه → الصف يفضل «draft» للأبد
+ * وبيزحم الأدمن وعنده. بعد ٢٤ ساعة من غير أي ملف: بنعلّمه failed ونفك الحجز.
+ * (لو فيه ملفات بنسيبه — ده رفع بدأ فعلًا وممكن يكمل.)
+ */
+const DRAFT_TTL_HOURS = Math.max(1, Number(process.env.DRAFT_TTL_HOURS || 24));
+
+async function reapAbandonedDrafts() {
+  const cleaned = [];
+  try {
+    const rows = await db.q(
+      `select r.id, r.teacher_id, r.credits_reserved
+         from requests r
+        where r.status = 'draft'
+          and r.created_at < now() - ($1::int * interval '1 hour')
+          and not exists (select 1 from files f where f.request_id = r.id)
+        limit 200`,
+      [DRAFT_TTL_HOURS]
+    );
+    for (const row of rows) {
+      // eslint-disable-next-line no-await-in-loop
+      await db.tx(async (client) => {
+        const upd = await client.query(
+          "update requests set status = 'failed' where id = $1 and status = 'draft'", [row.id]
+        );
+        if (upd.rowCount === 0) return;
+        const held = Number(row.credits_reserved || 0);
+        if (held > 0) {
+          await client.query(
+            'update users set reserved_credits = greatest(reserved_credits - $1, 0) where id = $2',
+            [held, row.teacher_id]
+          );
+        }
+        await client.query('update requests set credits_reserved = 0 where id = $1', [row.id]);
+      }).catch(() => {});
+      cleaned.push(row.id);
+    }
+    if (cleaned.length) console.warn('[drafts] اتقفلت مسودات مهجورة: %s', cleaned.map((i) => `#${i}`).join(', '));
+  } catch (err) {
+    console.warn('[drafts] فشل تنظيف المسودات:', err.code || '', err.message);
+  }
+  return cleaned;
+}
+
 async function reapStalledRequests() {
   const reverted = [];
   try {
@@ -2716,6 +2761,8 @@ async function boot() {
     setInterval(() => auth.cleanupSessions().catch(() => {}), 60 * 60 * 1000).unref();
     reapStalledRequests();
     setInterval(() => reapStalledRequests(), 2 * 60 * 1000).unref();
+    reapAbandonedDrafts().catch(() => {});
+    setInterval(() => reapAbandonedDrafts().catch(() => {}), 60 * 60 * 1000).unref();
     setTimeout(() => sweepStaleDeliveries().catch(() => {}), 90 * 1000).unref();
     setInterval(() => sweepStaleDeliveries().catch(() => {}), 30 * 60 * 1000).unref();
   });
