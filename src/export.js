@@ -1463,9 +1463,9 @@ function plainRuns(text, { size = 26, bold = false, color = '0C2230', rtlText = 
     bold,
     size,
     color: String(color).replace('#', ''),
-    font: DESIGN_FONT,
+    font: { ascii: DESIGN_FONT, hAnsi: DESIGN_FONT, cs: DESIGN_FONT, eastAsia: DESIGN_FONT },
     rightToLeft: rtlText,
-    language: { value: 'ar-EG' },
+    language: { value: 'ar-EG', bidirectional: 'ar-EG' },
   })];
 }
 
@@ -1656,7 +1656,7 @@ function designSectionHead(index, color, text, brand, assets) {
       ...(S.underline ? [new Paragraph({
         alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
         keepNext: true,
-        spacing: { before: 0, after: 0 },
+        spacing: { before: 30, after: 0 },
         children: [new ShapeRun({
           type: 'rectangle',
           transformation: { width: underlinePx, height: Math.max(4, Math.round(mmPx(0.8))) },
@@ -1719,7 +1719,7 @@ function designOptions(options, { brand, letters, mark = null, color }) {
           ...(isCorrect ? plainRuns('\u2713 ', { size: O.sizePt * 2, bold: true, color }) : []),
           ...plainRuns(opt, { size: O.sizePt * 2, bold: isCorrect, color: isCorrect ? color : D.colors.ink }),
           new TextRun({ text: '\t', font: DESIGN_FONT, size: O.sizePt * 2 }),
-          ...plainRuns(letter, { size: O.sizePt * 2, bold: false, color: D.colors.gold }),
+          ...plainRuns(letter, { size: Math.round(O.sizePt * 2 * 0.98), bold: false, color: D.colors.gold }),
         ],
       });
       return new TableCell({

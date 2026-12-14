@@ -116,7 +116,7 @@ class DesignPdf {
     this.text(title, x + pad, ty, { size: T.sizePt, bold: true, color: this.color('accent'), width: w - pad * 2, align: 'center' });
     ty += titleH + 2;
     if (sub) this.text(sub, x + pad, ty, { size: T.subPt, color: this.color('muted'), width: w - pad * 2, align: 'center' });
-    this.y += boxH + 6 * MM;
+    this.y += boxH + 4.2 * MM;
   }
 
   infoRow() {
@@ -140,7 +140,7 @@ class DesignPdf {
       const value = item[1] || '..................';
       this.text(value, cx + 3 * MM + (this.isRtl ? 0 : labelW), y + (h - size * 1.25) / 2, { size, color: this.color('muted'), width: cw - 6 * MM - (this.isRtl ? 0 : labelW), align: this.isRtl ? 'left' : 'right' });
     });
-    this.y = y + h + 4 * MM;
+    this.y = y + h + 3 * MM;
   }
 
   sectionHead(index, kind, color, typeName) {
@@ -168,7 +168,7 @@ class DesignPdf {
       const lx = this.isRtl ? tx + textW - lineW : tx;
       doc.moveTo(lx, y + d - 1).lineTo(lx + lineW, y + d - 1).lineWidth(0.5 * MM).strokeColor(this.color('gold')).stroke();
     }
-    this.y = y + d + 1.2 * MM;
+    this.y = y + d + 0.8 * MM;
   }
 
   questionBlock(q, number, kind, color) {
@@ -184,7 +184,7 @@ class DesignPdf {
     if (prefix) this.text(prefix, this.isRtl ? x + w - prefixW : x, this.y, { size, bold: true, color: this.color('primary'), width: prefixW, align: this.isRtl ? 'right' : 'left', lineBreak: false });
     const tx = this.isRtl ? x : x + prefixW;
     this.text(text, tx, this.y, { size, bold: false, color: this.color('ink'), width: w - prefixW, align: this.isRtl ? 'right' : 'left' });
-    this.y += h + Q.gapMm * MM;
+    this.y += h + 0.7 * MM;
     if (kind === 'truefalse') {
       this.text('(    )', this.isRtl ? x : x + w - 10 * MM, this.y - h - 2, { size, bold: true, color: this.color('ink'), width: 10 * MM, align: 'center' });
     }
@@ -208,7 +208,7 @@ class DesignPdf {
         const letterW = this.width(letter, size, false);
         return { idx, opt, letter, letterW, th: this.height(opt, cw - 6 * MM - letterW, size, mark !== null && Number(mark) === idx) };
       });
-      rowH = Math.max(rowH, ...wrapped.map((r) => r.th + 4 * MM));
+      rowH = Math.max(O.heightMm * 0.62 * MM, ...wrapped.map((r) => r.th + 1.8 * MM));
       wrapped.forEach((r, j) => {
         const cx = this.isRtl ? x + w - cw * (j + 1) - gap * j : x + cw * j + gap * j;
         const y = this.y;
@@ -229,15 +229,15 @@ class DesignPdf {
     const A = this.design.answers;
     const x = this.margin;
     const w = this.page.w - this.margin * 2;
-    const lineGap = 4.2 * MM;
-    const h = count * lineGap + 3.5 * MM;
+    const lineGap = 2.0 * MM;
+    const h = count * lineGap + 3.0 * MM;
     doc.lineWidth(A.borderMm * MM).strokeColor(this.color('border')).roundedRect(x, this.y, w, h, radiusOf(w, h)).stroke();
     for (let i = 0; i < count; i += 1) {
-      const ly = this.y + 5 * MM + i * lineGap;
+      const ly = this.y + 4 * MM + i * lineGap;
       doc.moveTo(x + 3 * MM, ly).lineTo(x + w - 3 * MM, ly)
         .lineWidth(0.3).dash(1, { space: 2 }).strokeColor('#9AA6B2').stroke().undash();
     }
-    this.y += h + A.gapMm * MM;
+    this.y += h + 2 * MM;
   }
 
   newPage() {
