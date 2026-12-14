@@ -70,6 +70,42 @@ function visualToLogical(text) {
   return String(text || '').split('\n').map(visualToLogicalLine).join('\n');
 }
 
+
+// ---------------------------------------------------------------------------
+// كشف اتجاه نص الـPDF: بعض الملفات بتطلع من pdf-parse بترتيب منطقي سليم،
+// وبعضها (ملفات قديمة/بدون خريطة يونيكود) بيطلع بترتيب بصري مقلوب. قبل كده
+// كنا بنعكس كل حاجة → النص السليم كان بيتخرب (عيب #5: محتوى المدرس يطلع مقلوب).
+// بنقيس أي النسختين أقرب لعربي سليم ونمشي عليها.
+// ---------------------------------------------------------------------------
+const COMMON_AR = new Set([
+  'من', 'في', 'على', 'إلى', 'عن', 'أن', 'إن', 'هذا', 'هذه', 'التي', 'الذي', 'كان', 'مع', 'ما', 'لا',
+  'هو', 'هي', 'بين', 'بعد', 'قبل', 'كل', 'عند', 'حتى', 'أو', 'ثم', 'قد', 'كما', 'لكن', 'بها', 'به',
+  'له', 'لها', 'يوم', 'عام', 'مصر', 'درس', 'سؤال', 'اختر', 'أكمل', 'الدرجة', 'الاسم', 'الفصل',
+  'الطلاب', 'مستر', 'الدراسات', 'العلوم', 'التاريخ', 'اللغة', 'العربية', 'الصف', 'المادة',
+]);
+
+/** درجة «عربي سليم» لنص: كلمات شائعة + بادئة ال + طول معقول للكلمة. */
+function arabicScore(text) {
+  const tokens = String(text || '').split(/[^\u0600-\u06FF]+/).filter(Boolean);
+  if (!tokens.length) return 0;
+  let sum = 0;
+  tokens.forEach((t) => {
+    if (COMMON_AR.has(t)) sum += 3;
+    else if (t.startsWith('ال') && t.length > 3) sum += 2;
+    else if (t.length >= 2 && t.length <= 9) sum += 0.3;
+    if (t.length > 14) sum -= 1.5;
+  });
+  return sum / tokens.length;
+}
+
+/** نص PDF بترتيب منطقي: بنعكسه بس لو ده اللي بيخليه عربي سليم. */
+function normalizePdfText(text) {
+  const raw = String(text || '');
+  if (!AR_CHAR_RE.test(raw)) return raw;
+  const flipped = visualToLogical(raw);
+  return arabicScore(flipped) > arabicScore(raw) ? flipped : raw;
+}
+
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 
 function xmlToText(xml) {
@@ -129,7 +165,7 @@ async function extractText(buffer, mime, name = '') {
 
   try {
     let text = '';
-    if (kind === 'pdf') text = visualToLogical(await pdfText(buffer));
+    if (kind === 'pdf') text = normalizePdfText(await pdfText(buffer));
     else if (kind === 'docx') text = docxText(buffer);
     else if (kind === 'doc') text = docText(buffer);
     else return { ok: false, text: '', kind, lang: null, mixed: false, counts: { ar: 0, lat: 0 }, reason: 'unsupported_type' };
@@ -174,4 +210,4 @@ async function extractBundleLang(files = []) {
   return { lang, mixed, ok: okCount > 0, okCount, files: details, text: texts.join('\n\n').slice(0, 200000), counts: { ar, lat } };
 }
 
-module.exports = { extractText, extractBundleLang, langOfText, scriptCounts, docxText, xmlToText, visualToLogical };
+module.exports = { extractText, extractBundleLang, langOfText, scriptCounts, docxText, xmlToText, visualToLogical, normalizePdfText };
