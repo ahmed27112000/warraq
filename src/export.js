@@ -980,7 +980,8 @@ function brandedQuestionBand(number, color, brand, children, opts = {}) {
       alignment: AlignmentType.CENTER,
       // ارتفاع ثابت للخط: Cairo أطول من Plex وبيكبّر خلية الرقم
       spacing: { before: 0, after: 0, line: 312, lineRule: 'exact' },
-      children: [new TextRun({ text: toDigits(number, isRtl ? 'ar' : 'en'), bold: true, size: 26, color: 'FFFFFF', font: NUM_FONT })],
+      // word joiner بين الخانتين: «١٠» ما تتكسرش على سطرين في خلية الرقم الضيقة
+      children: [new TextRun({ text: toDigits(number, isRtl ? 'ar' : 'en').replace(/(?<=\d)(?=\d)/g, '\u2060'), bold: true, size: 26, color: 'FFFFFF', font: NUM_FONT })],
     })],
   });
   const textCell = new TableCell({

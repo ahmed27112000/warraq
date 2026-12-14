@@ -116,7 +116,7 @@ class Renderer {
   questionDisplay(q, kind, withAnswers) {
     const base = toDigits(cleanText(q.text || ''), this.isRtl ? 'ar' : 'en');
     if (kind !== 'truefalse' || withAnswers) return base;
-    return `${base}    (   )`;
+    return base;
   }
 
   /** ارتفاع سطور السؤال (نقاط) بنفس لفّنا اليدوي. */
@@ -415,7 +415,8 @@ class Renderer {
     doc.rect(cellX, y, numW, h).fill(color);
     const cardX = this.isRtl ? x : x + numW;
     doc.rect(cardX, y, w - numW, h).fill(COLORS.card);
-    this.text(toDigits(number, this.isRtl ? 'ar' : 'en'), cellX, y + padTop, { size: 12, bold: true, color: '#FFFFFF', width: numW, align: 'center', font: 'numB' });
+    // الرقم بيتكتب على سطر واحد مهما كان من خانتين: «١٠» ما تتكسرش «١» فوق «٠»
+    this.text(toDigits(number, this.isRtl ? 'ar' : 'en'), cellX, y + padTop, { size: 12, bold: true, color: '#FFFFFF', width: numW, align: 'center', font: 'numB', lineBreak: false });
 
     const tx = this.isRtl ? x + pad : x + numW + pad;
     let ty = y + padTop;
@@ -426,6 +427,19 @@ class Renderer {
         width: textW, align: this.isRtl ? 'right' : 'left', lineGap: 0, features: [], lineBreak: false,
       });
     });
+    if (kind === 'truefalse' && !withAnswers) {
+      // مربع صح/خطأ الفاضي: نفس حرف الورد (☐) بنفس الخط والمقاس، مش قوسين مرسومين
+      const lastLine = qLineArr[qLineArr.length - 1] || '';
+      doc.font('arB').fontSize(Q_SIZE);
+      const lastW = doc.widthOfString(shape(lastLine, this.isRtl));
+      const lastY = ty + (qLineArr.length - 1) * lineH;
+      doc.font('sym').fontSize(Q_SIZE * 1.15).fillColor(COLORS.ink);
+      const gw = doc.widthOfString('\u2610');
+      const gx = this.isRtl
+        ? Math.max(tx, tx + textW - lastW - gw - 1.5 * MM)
+        : Math.min(tx + textW - gw, tx + lastW + 1.5 * MM);
+      doc.text('\u2610', gx, lastY, { lineBreak: false, features: [] });
+    }
     if (kind === 'truefalse' && withAnswers) {
       // القوسين بعد آخر كلمة في آخر سطر، جوّه حدود المحتوى
       const mark = String(q.tf_answer || q.model_answer || '').toLowerCase() === 'false' ? '✗' : '✓';
