@@ -27,7 +27,7 @@ const { ShapeRun } = require('docx/shapes');
 const { measureMm } = require('./measure');
 const { TabStopType } = require('docx');
 const { isDefaultDesign } = require('./design-template');
-const { measureDesignSheet, isFillBlank, planForBothPages, mergePlans, designSafePlan } = require('./pdfdesign');
+const { measureDesignSheet, isFillBlank } = require('./pdfdesign');
 const { toDigits } = require('./digits');
 
 const { detectSheetLang, lettersFor, labelsFor } = require('./sheetlang');
@@ -2055,9 +2055,7 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
     // نفس منطق PDF: المسافة بين الأقسام من الفراغ الفاضي بسقف ٤مم (مفيش مسافة أساسية كبيرة)
     const m2 = measureDesignSheet({ request, brand, questions, withAnswers });
     // الخطة الحقيقية: توزيع الأسئلة على الصفحات من قياس الـPDF نفسه (مش تقدير)
-    if (Array.isArray(m2.plan) && m2.plan.length === questions.length) {
-      designPlan = designSafePlan(mergePlans(m2.plan, docxPagePlan({ brand, questions, withAnswers })) || m2.plan, D);
-    }
+    if (Array.isArray(m2.plan) && m2.plan.length === questions.length) designPlan = m2.plan;
     if (m2.sections > 1 && m2.freeMm > 4) {
       const slots = Math.max(1, m2.sections - 1);
       const extra = Math.min(m2.freeMm / (slots + 2), 4);
