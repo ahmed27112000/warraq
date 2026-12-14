@@ -9,7 +9,7 @@
 const fs = require('fs');
 const path = require('path');
 const PDFDocument = require('pdfkit');
-const { kindOf: sectionKindOf, sectionKey, sectionTitle } = require('./sections');
+const { kindOf: sectionKindOf, sectionKey, sectionTitle, cleanText } = require('./sections');
 
 
 const FONT_DIR = path.join(__dirname, '..', 'public', 'assets', 'fonts');
@@ -163,6 +163,20 @@ class Renderer {
     this.y = h + 2.2 * MM;
   }
 
+  /** هيدر مصغّر سطر واحد للصفحات بعد الأولى — الديزاين معمول لصفحة واحدة */
+  miniHeader() {
+    const { doc } = this;
+    const h = 8 * MM;
+    doc.rect(0, 0, this.page.w, h).fill(COLORS.purple);
+    doc.rect(0, h, this.page.w, 1.2 * MM).fill(COLORS.yellow);
+    const name = this.brand.name || '';
+    const sub = [this.brand.subject, this.brand.tagline].filter(Boolean).join(' — ');
+    const line = [name, sub].filter(Boolean).join(this.isRtl ? '  |  ' : '  |  ');
+    const w = this.page.w - this.margin * 2;
+    this.richText(line, this.margin, (h - 10) / 2 + 1, { size: 9.5, bold: true, color: '#FFFFFF', width: w, align: this.isRtl ? 'right' : 'left' });
+    this.y = h + 1.2 * MM;
+  }
+
   /** بانر العنوان: أحمر بعلمين على الجانبين */
   title(title) {
     const { doc } = this;
@@ -234,7 +248,7 @@ class Renderer {
     const textW = this.textWidth();
     const kind = kindOf(q);
     const pad = 4 * MM;
-    let h = pad + this.richHeight(q.text || '', textW, 10.5) + 2 * MM;
+    let h = pad + this.richHeight(cleanText(q.text || ''), textW, 10.5) + 2 * MM;
     if (kind === 'options') h += 7 * MM;
     if (kind === 'text' && !withAnswers) h += 12 * MM;
     if (withAnswers && kind === 'text') h += 6 * MM;
@@ -274,13 +288,13 @@ class Renderer {
     const kind = kindOf(q);
 
     const body = [];
-    body.push({ t: 'q', s: q.text || '' });
+    body.push({ t: 'q', s: cleanText(q.text || '') });
     if (kind === 'options') body.push({ t: 'opts', s: q.options || [] });
     if (kind === 'text' && !withAnswers) body.push({ t: 'lines' });
     if (withAnswers && kind === 'text') body.push({ t: 'ans', s: q.model_answer || '' });
 
     // الارتفاع محسوب برّه في questionHeight (تخطيط الصفحات بقى مسؤول عن تقسيمها)
-    const qStr = q.text || '';
+    const qStr = cleanText(q.text || '');
     const qLines = this.richHeight(qStr, textW, 10.5);
     let h = pad + qLines + 2 * MM;
     if (kind === 'options') h += 7 * MM;
@@ -511,6 +525,12 @@ async function renderBrandedPdf({ request = {}, brand = {}, questions = [], with
   }
   r.cardGap = bestGap;
   const pages = layout.pages;
+  // شريط قسم مايفضلش آخر صفحة لوحده: بينزل أول الصفحة اللي بعدها
+  for (let pi = 0; pi < pages.length - 1; pi += 1) {
+    while (pages[pi].length > 1 && pages[pi][pages[pi].length - 1].type === 'section') {
+      pages[pi + 1].unshift(pages[pi].pop());
+    }
+  }
 
   // 4) فرد الصفحة: لو فيه مساحة فاضية في آخر صفحة بعد آخر كارت، بنكبّر الكروت
   // بتوع الصفحة دي بالتساوي (بحد أقصى معقول) والباقي يروح في المسافات بينهم.
@@ -531,7 +551,9 @@ async function renderBrandedPdf({ request = {}, brand = {}, questions = [], with
       left -= e;
     });
     const gapCount = Math.max(0, qKeys.length - 1);
-    const gapExtra = gapCount ? Math.min(MAX_GAP_STRETCH, left / gapCount) : 0;
+    // آخر صفحة: نوزّع الفراغ الفاضل على المسافات (بحد أقصى أكبر) عشان ماتطلعش نصها أبيض
+    const gapCap = idx === pages.length - 1 ? 18 * MM : MAX_GAP_STRETCH;
+    const gapExtra = gapCount ? Math.min(gapCap, left / gapCount) : 0;
     let filled = used + gapExtra * gapCount;
     extras.forEach((e) => { filled += e; });
     return { extras, gapExtra, filled, cap };
@@ -554,9 +576,14 @@ async function renderBrandedPdf({ request = {}, brand = {}, questions = [], with
   // 3) الرسم: كل صفحة بهيدرها وعنوانها، وشريط القسم بيتكرر لو القسم مكمّل
   pages.forEach((items, pageIndex) => {
     if (pageIndex > 0) doc.addPage();
-    r.header();
-    r.title(r.docTitle);
-    if (pageIndex === 0) r.infoRow(r.request);
+    // الصفحة الأولى بالهيدر الكامل وبلوك العنوان؛ اللي بعدها هيدر سطر واحد ومن غير عنوان متكرر
+    if (pageIndex === 0) {
+      r.header();
+      r.title(r.docTitle);
+      r.infoRow(r.request);
+    } else {
+      r.miniHeader();
+    }
     const first = items[0];
     if (first && first.type === 'question') {
       r.sectionHead(first.gi, first.kind, first.color, first.typeName);
