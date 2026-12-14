@@ -12,7 +12,7 @@
 const {
   Document, Packer, Paragraph, TextRun, AlignmentType, PageBreak,
   Header, Footer, ImageRun, BorderStyle, PageNumber,
-  Table, TableRow, TableCell, WidthType, ShadingType, VerticalAlign,
+  Table, TableRow, TableCell, WidthType, ShadingType, VerticalAlign, HeightRule,
   Math: OmmlMath,
 } = require('docx');
 const path = require('path');
@@ -287,6 +287,9 @@ function buildHeader({ brand, template }) {
     shading: { type: ShadingType.CLEAR, fill: TK_PURPLE, color: 'auto' },
     margins: { top: 90, bottom: 90, left: 140, right: 140 },
     verticalAlign: VerticalAlign.CENTER,
+    // خط Cairo بيحجز نازلة كبيرة، فالنص بيقع في أعلى سطر الصندوق ويلزق في الحد العلوي.
+    // هامش علوي أكبر وسفلي أصغر بيسنّد النص في النص بالظبط من غير ما يتغيّر ارتفاع الصندوق (٩مم).
+    margins: { top: mmTw(2.8), bottom: mmTw(0.4), left: mmTw(1.6), right: mmTw(1.6) },
     children,
   });
 
@@ -1776,10 +1779,18 @@ function designInfoRow(request, brand) {
   const cells = items.map(([label, value]) => new TableCell({
     width: { size: Math.floor(100 / items.length), type: WidthType.PERCENTAGE },
     ...boxedCellProps({ fill: I.fill, lineColor: I.border, lineMm: 0.5, padMm: 1.6 }),
-    children: [new Paragraph({
+    verticalAlign: VerticalAlign.CENTER,
+    // خط Cairo بيحجز نازلة كبيرة فالنص بيقع في أعلى سطر الصندوق — هامش علوي أكبر وسفلي أصغر
+    // بيسنّده في النص من غير ما يتغيّر ارتفاع الصندوق (٩مم)
+    margins: { top: mmTw(1.6), bottom: mmTw(0.4), left: mmTw(1.6), right: mmTw(1.6) },
+    children: [
+      // فقرة فاصلة صغيرة: LibreOffice بيتجاهل هامش الخلية العلوي وvAlign هنا، فبنرفع النص
+      // لتحت بفقرة فاضية بارتفاع محسوب (٤pt) بدل ما يلزق في الحد العلوي
+      new Paragraph({ spacing: { before: 0, after: 0, line: 120, lineRule: 'exact' }, children: [new TextRun({ text: '', size: 4 })] }),
+      new Paragraph({
         bidirectional: isRtl,
         alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
-        spacing: { before: 0, after: 0 },
+        spacing: { before: 0, after: 0, line: 240, lineRule: 'exact' },
         children: [
           ...plainRuns(label, { size: I.sizePt * 2, bold: true, color: D.colors.ink }),
           // الأرقام العربية الهندية في Cairo بترسم أصغر من النص — بنكبّرها عشان تتساوى معاه
@@ -1800,7 +1811,8 @@ function designInfoRow(request, brand) {
     visuallyRightToLeft: isRtl,
     borders: noBorders(),
     // نفس ارتفاع صندوق البيانات في الـPDF (info.heightMm) — كان في الورد بيطلع أقصر وأفطس
-    rows: [new TableRow({ height: { value: mmTw(I.heightMm), rule: 'exact' }, children: spaced })],
+    // exact كان بيقصّ أعلى النص العربي (Cairo أطول من Plex) — atLeast بيسيب الصف يكبر
+    rows: [new TableRow({ height: { value: mmTw(I.heightMm), rule: HeightRule.ATLEAST }, children: spaced })],
   });
 }
 
