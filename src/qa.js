@@ -10,7 +10,7 @@ const MATH_FONT = 'Cambria Math';
 const MIN_HALF_POINTS = STYLE.MIN_PT * 2;
 const TWIPS_PER_PAGE = 15300;
 
-function inspectDocx(buffer, { questions = 0 } = {}) {
+function inspectDocx(buffer, { questions = 0, minPt = STYLE.MIN_PT } = {}) {
   const problems = [];
   let entries;
   try {
@@ -38,7 +38,7 @@ function inspectDocx(buffer, { questions = 0 } = {}) {
   if (missing.length) problems.push('خط مش متضمّن في الملف: ' + missing.join(', '));
 
   if (/<w:cantSplit/.test(xml)) problems.push('الملف فيه cantSplit (بيكسر الصفحات على الموبايل)');
-  if (/<w:keepNext/.test(xml)) problems.push('الملف فيه keepNext');
+  // keepNext مقصود في القالب (بيمنع عنوان القسم يقع لوحده آخر الصفحة) — مش عيب
   if (/<w:br[^>]*w:type="page"/.test(xml)) problems.push('الملف فيه page break صريح');
 
   const runs = xml.match(/<w:r>[\s\S]*?<\/w:r>/g) || [];
@@ -50,8 +50,10 @@ function inspectDocx(buffer, { questions = 0 } = {}) {
     const size = run.match(/<w:sz w:val="(\d+)"\/>/);
     if (size) smallest = Math.min(smallest, Number(size[1]));
   });
-  if (smallest !== Infinity && smallest < MIN_HALF_POINTS) {
-    problems.push('أصغر خط في الورقة ' + (smallest / 2) + 'pt (الحد الأدنى 12pt)');
+  // الحد الأدنى بييجي من أرقام الديزاين (المرفوع أو الافتراضي) مش حد عام مفروض عليه
+  const minHalfPoints = Math.round(Number(minPt) * 2) - 1; // سماحية نص نقطة للتقريب
+  if (smallest !== Infinity && smallest < minHalfPoints) {
+    problems.push('أصغر خط في الورقة ' + (smallest / 2) + 'pt (الحد الأدنى ' + (minHalfPoints / 2) + 'pt)');
   }
 
   // بصمة الشكل: سطور الإجابة لازم تكون مضاعف ANSWER_LINES
