@@ -787,7 +787,7 @@ function brandedFooter({ brand, pageLabel = null }) {
 
   const nameCell = cell(
     mathRuns(isRtl ? name : String(name).toUpperCase(), { size: 24, bold: true, color: 'FFFFFF' }),
-    36, P.purple, isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
+    34, P.purple, isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
   );
   // نفس صيغة الـPDF: «1 من 1»
   const pageCell = cell((pageLabel ? [
@@ -802,11 +802,11 @@ function brandedFooter({ brand, pageLabel = null }) {
     new TextRun({ children: [PageNumber.CURRENT], size: 24, bold: true, color: '1F1F1F', font: FONT }),
     new TextRun({ text: ' of ', size: 24, bold: true, color: '1F1F1F', font: FONT }),
     new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 24, bold: true, color: '1F1F1F', font: FONT }),
-  ]), 14, P.yellow, AlignmentType.CENTER);
+  ]), 40, P.yellow, AlignmentType.CENTER);
   // التليفون متغيّر من بيانات المدرس — لو مش متسجّل بنحط شرطة خفيفة بدل ما يبقى فاضي
   const phoneCell = cell(
-    phone ? mathRuns(phone, { size: 24, bold: true, color: 'FFFFFF' }) : [new TextRun({ text: '', size: 2 })],
-    34, P.purple, isRtl ? AlignmentType.LEFT : AlignmentType.RIGHT,
+    phone ? mathRuns(phone, { size: 24, bold: true, color: 'FFFFFF' }) : [new TextRun({ text: '—', size: 24, bold: true, color: 'FFFFFF' })],
+    26, P.purple, isRtl ? AlignmentType.LEFT : AlignmentType.RIGHT,
   );
   const spacerCell = new TableCell({
     width: { size: 24, type: WidthType.PERCENTAGE },
@@ -814,13 +814,16 @@ function brandedFooter({ brand, pageLabel = null }) {
     children: [new Paragraph({ spacing: { before: 0, after: 0, line: 20, lineRule: 'exact' }, children: [new TextRun({ text: '', size: 2 })] })],
   });
 
+  // نفس نسب الـPDF بالظبط: الاسم 34%، الصفحة 40%، التليفون 26%
   const order = isRtl
-    ? [nameCell, pageCell, spacerCell, phoneCell]
-    : [phoneCell, spacerCell, pageCell, nameCell];
+    ? [nameCell, pageCell, phoneCell]
+    : [phoneCell, pageCell, nameCell];
 
   return new Footer({
     children: [new Table({
-      width: { size: 100, type: WidthType.PERCENTAGE },
+      // الفوتر بعرض الورقة بالكامل زي الـPDF: بنطلّعه برّه هوامش الصفحة (420tw يمين + 420tw شمال)
+      width: { size: 11906, type: WidthType.DXA },
+      indent: { size: -420, type: WidthType.DXA },
       visuallyRightToLeft: isRtl,
       borders: noBorders(),
       rows: [new TableRow({  children: order })],
