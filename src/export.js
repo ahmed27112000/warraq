@@ -1768,6 +1768,17 @@ function designOptions(options, { brand, letters, mark = null, color }) {
       cells.push(new TableCell({ width: { size: Math.floor(100 / cols), type: WidthType.PERCENTAGE }, borders: noBorders(), children: [new Paragraph({ children: [new TextRun({ text: '', size: 2 })] })] }));
     }
     rows.push(new TableRow({ children: cells }));
+    // صف فاصل رفيع بين صفوف الاختيارات عشان الصناديق متبقاش شبكة ملزوقة
+    if (O.boxed && i + cols < options.length) {
+      rows.push(new TableRow({
+        children: [new TableCell({
+          columnSpan: cols,
+          borders: noBorders(),
+          margins: { top: 0, bottom: 0, left: 0, right: 0 },
+          children: [new Paragraph({ spacing: { before: 0, after: 0, line: 110, lineRule: 'exact' }, children: [new TextRun({ text: '', size: 2 })] })],
+        })],
+      }));
+    }
   }
   return new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },

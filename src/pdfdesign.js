@@ -49,7 +49,45 @@ class DesignPdf {
 
   color(key) { return hex(this.design.colors[key], '#000000'); }
 
+  // النص المخلوط (عربي + لاتيني) بيتقسم لقطع وكل قطعة بتترسم باتجاهها
+  mixedSegments(str) {
+    const parts = String(str == null ? '' : str).match(/[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]+|[^\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]+/g);
+    return parts || [];
+  }
+
+  hasBoth(str) {
+    const s = String(str == null ? '' : str);
+    return /[\u0600-\u06FF]/.test(s) && /[A-Za-z]/.test(s);
+  }
+
+  textMixed(str, x, y, { size = 10, bold = false, color = '#000000', width = 0, align = 'right' } = {}) {
+    const { doc } = this;
+    const segs = this.mixedSegments(str);
+    doc.font(bold ? 'arB' : 'ar').fontSize(size).fillColor(color);
+    const widths = segs.map((t) => doc.widthOfString(t));
+    const total = widths.reduce((a, b) => a + b, 0);
+    // الترتيب البصري: لو الاتجاه RTL بنبلّد القطع، ولو LTR بنسيبها زي ما هي
+    // القطع بترتيبها المنطقي في سطر LTR، وبالعكس في سطر RTL محاذي لليمين
+    const order = (this.isRtl && align === 'right') ? segs.map((t, i) => i).reverse() : segs.map((t, i) => i);
+    let cx = align === 'right' ? x + width - total : (align === 'center' ? x + (width - total) / 2 : x);
+    order.forEach((i) => {
+      doc.text(segs[i], cx, y, { lineBreak: false, features: [] });
+      cx += widths[i];
+    });
+    return total;
+  }
+
   text(str, x, y, { size = 10, bold = false, color = '#000000', width = 0, align = 'right', lineBreak = true } = {}) {
+    // لو النص فيه عربي + لاتيني وبيدخل في سطر واحد: بنرسمه قطعة قطعة عشان اللاتيني ميتعكسش
+    if (lineBreak && this.hasBoth(str) && width > 0) {
+      const { doc } = this;
+      doc.font(bold ? 'arB' : 'ar').fontSize(size);
+      const flat = String(str).replace(/\s+/g, ' ').trim();
+      if (doc.widthOfString(flat) <= width) {
+        this.textMixed(flat, x, y, { size, bold, color, width, align });
+        return doc.heightOfString(flat, { width, lineGap: 0 });
+      }
+    }
     const { doc } = this;
     doc.font(bold ? 'arB' : 'ar').fontSize(size).fillColor(color);
     doc.text(shape(str, this.isRtl), x, y, { width, align, lineGap: 0, features: [], lineBreak });
