@@ -23,7 +23,7 @@ const sheetlang = require('./src/sheetlang');
 const { notifyNewRequest, notifyQaFailure, notifyQaReplaced } = require('./src/notify');
 const views = require('./src/views');
 const { buildExamDocx } = require('./src/export');
-const { inspectDocx } = require('./src/qa');
+const { inspectDocx, designMinPt } = require('./src/qa');
 const { normalizeDesign, isDefaultDesign } = require('./src/design-template');
 const { renderDesignPdf } = require('./src/pdfdesign');
 
@@ -538,7 +538,7 @@ async function deliverRequestCore({ bundle, mode = 'full', note = null, files = 
             request, brand, questions, withAnswers, template: layout,
           });
           // حارس ما بعد التوليد: ملف فيه خط غلط أو cantSplit أو خط صغير = مايتسلّمش
-          const qa = inspectDocx(buffer, { questions: questions.length });
+          const qa = inspectDocx(buffer, { questions: questions.length, minPt: designMinPt(brand) });
           if (!qa.ok) {
             console.warn('[qa] فشل فحص الطلب %d: %s', request.id, qa.problems.join(' | '));
             await db.q('update requests set qa_error = $1 where id = $2', [qa.problems.join(' | '), request.id]).catch(() => {});

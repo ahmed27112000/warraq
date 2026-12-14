@@ -10,7 +10,20 @@ const MATH_FONT = 'Cambria Math';
 const MIN_HALF_POINTS = STYLE.MIN_PT * 2;
 const TWIPS_PER_PAGE = 15300;
 
-function inspectDocx(buffer, { questions = 0, minPt = STYLE.MIN_PT } = {}) {
+/** أقل مقاس خط في الديزاين نفسه (المرفوع أو الافتراضي) — الحارس بيحترمه بدل حد عام */
+function designMinPt(brand) {
+  const D = (brand && brand.design) || {};
+  const vals = [
+    D.question && D.question.sizePt,
+    D.options && D.options.sizePt,
+    D.section && D.section.sizePt,
+    D.info && D.info.sizePt,
+    D.header && D.header.sizePt,
+  ].map((v) => Number(v)).filter((v) => v > 0);
+  return vals.length ? Math.min(...vals) : 10;
+}
+
+function inspectDocx(buffer, { questions = 0, minPt = 10 } = {}) {
   const problems = [];
   let entries;
   try {
@@ -71,4 +84,4 @@ function inspectDocx(buffer, { questions = 0, minPt = STYLE.MIN_PT } = {}) {
   return { ok: problems.length === 0, problems, estPages, smallest };
 }
 
-module.exports = { inspectDocx, FONT, MIN_HALF_POINTS };
+module.exports = { designMinPt, inspectDocx, FONT, MIN_HALF_POINTS };

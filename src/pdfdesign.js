@@ -346,7 +346,7 @@ function isFillBlank(q) {
   return /أكمل|اكمل|fill/i.test(name);
 }
 
-function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, extraGap, baseGap, density, gaps }) {
+function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, extraGap, baseGap, density, gaps, forceBreak }) {
   const sectionGap = baseGap == null ? 0 : baseGap;
   const r = new DesignPdf(doc, { brand });
   if (density) r.density = density;
@@ -383,7 +383,11 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
     // المسافة الزايدة بتتوزع بين الأقسام (مش أول قسم) عشان الورقة تتفرش على طول الصفحة
     if (gi > 0) r.y += sectionGap + extraGap;
     const yHeadBefore = r.y;
-    r.ensure(20 * MM);
+    // العنوان لازم ينزل مع أول سؤال — مش يقع لوحده آخر الصفحة
+    const firstH = group.items.length
+      ? Math.min(40 * MM, r.height(group.items[0].text || '', r.page.w - r.margin * 2 - 8 * MM, r.design.question.sizePt, false) + 14 * MM)
+      : 0;
+    r.ensure(20 * MM + firstH);
     if (r.y < yHeadBefore) { // كسر صفحة عند بداية القسم
       pageStats[pageIdx] = { items: itemsOnPage, free: pageLimit() - yHeadBefore };
       pageIdx += 1;
@@ -410,6 +414,13 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
       }
       blockH += 1.0 * MM * den;
       if (gaps && gaps[pageIdx] && itemsOnPage > 0) r.y += gaps[pageIdx];
+      // فصل مفروض (توازن الصفحات): السؤال ده يبدأ صفحة جديدة
+      if (forceBreak && forceBreak.has(qGlobal) && itemsOnPage > 0) {
+        pageStats[pageIdx] = { items: itemsOnPage, free: pageLimit() - r.y };
+        pageIdx += 1;
+        itemsOnPage = 0;
+        r.newPage();
+      }
       const yBefore = r.y;
       r.ensure(blockH);
       const yAfterEnsure = r.y;
@@ -489,6 +500,24 @@ async function renderDesignPdf({ request = {}, brand = {}, questions = [], withA
     density = d; probe = pr; probePages = pg;
     if (pg === 1) break;
   }
+  // توازن الصفحات: لو صفحة أولى مليانة وآخر صفحة فيها فراغ كبير، بننقل آخر سؤال
+  // من الصفحة الأولى للي بعدها — عشان مفيش صفحة مليانة وصفحة نصها أبيض
+  let forceBreak = new Set();
+  if (probePages > 1 && probe && Array.isArray(probe.pageStats) && probe.pageStats.length > 1) {
+    const st = probe.pageStats;
+    const first = st[0];
+    const last = st[st.length - 1];
+    const onFirst = (probe.plan || []).map((pg, i) => (pg === 0 ? i : -1)).filter((i) => i >= 0);
+    if (first && last && first.free < 20 * MM && last.free > 45 * MM && onFirst.length > 2) {
+      forceBreak.add(onFirst[onFirst.length - 1]);
+      const pd2 = makeDesignDoc();
+      pd2.on('data', () => {});
+      probe = paintDesignSheet(pd2, { ...opts, extraGap: 0, baseGap, density, forceBreak });
+      probePages = pd2.bufferedPageRange().count;
+      pd2.end();
+    }
+  }
+
   // خطة المسافات: الفراغ الفاضل في كل صفحة بيتوزّع بالتساوي بين أسئلتها،
   // وبنقلّلها لو اتسببت إن سؤال يتزحزح لصفحة تانية (يعني عدد أسئلة الصفحة قل)
   const baseStats = (probe && probe.pageStats) ? probe.pageStats : [];
@@ -503,7 +532,7 @@ async function renderDesignPdf({ request = {}, brand = {}, questions = [], withA
   for (let attempt = 0; attempt < 4 && gaps.some((g) => g > 0); attempt += 1) {
     const testDoc = makeDesignDoc();
     testDoc.on('data', () => {});
-    const tp = paintDesignSheet(testDoc, { ...opts, extraGap: 0, baseGap, density, gaps });
+    const tp = paintDesignSheet(testDoc, { ...opts, extraGap: 0, baseGap, density, gaps, forceBreak });
     testDoc.end();
     let shrunk = false;
     (tp.pageStats || []).forEach((st, i) => {
@@ -526,7 +555,7 @@ async function renderDesignPdf({ request = {}, brand = {}, questions = [], withA
   for (let attempt = 0; attempt < 3 && extraGap > 0; attempt += 1) {
     const checkDoc = makeDesignDoc();
     checkDoc.on('data', () => {});
-    paintDesignSheet(checkDoc, { ...opts, extraGap, baseGap, density });
+    paintDesignSheet(checkDoc, { ...opts, extraGap, baseGap, density, forceBreak });
     const pages = checkDoc.bufferedPageRange().count;
     checkDoc.end();
     if (pages === probePages) break;
@@ -538,7 +567,7 @@ async function renderDesignPdf({ request = {}, brand = {}, questions = [], withA
   const chunks = [];
   doc.on('data', (c) => chunks.push(c));
   const done = new Promise((resolve, reject) => { doc.on('end', () => resolve(Buffer.concat(chunks))); doc.on('error', reject); });
-  const { r } = paintDesignSheet(doc, { ...opts, extraGap, baseGap, density, gaps });
+  const { r } = paintDesignSheet(doc, { ...opts, extraGap, baseGap, density, gaps, forceBreak });
 
   const total = doc.bufferedPageRange().count;
   for (let i = 0; i < total; i += 1) {
