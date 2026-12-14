@@ -2326,7 +2326,8 @@ const PAPER_CSS = `
         width: 4.6mm; height: 4.6mm; border-radius: 50%; border: .3mm solid #1F4E79;
         color: #1F4E79; font-size: 8pt; font-weight: 700; vertical-align: middle;
       }
-      .pdf-opt { white-space: nowrap; }
+      /* الخيارات الطويلة بتلتف على سطرين بدل ما تتراكب على اللي جنبها */
+      .pdf-opt { white-space: normal; overflow-wrap: anywhere; flex: 1 1 calc(50% - 3mm); min-width: 0; }
       .pdf-opt.is-correct { color: #4a1e6e; font-weight: 700; }
       .pdf-answer { padding-inline-start: 9mm; font-size: 9.5pt; }
       .pdf-answer b { color: #4a1e6e; }
