@@ -1237,11 +1237,9 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
     }],
   });
 
-  const out = await Packer.toBuffer(doc)
-    .then((buf) => postProcess(buf, { mathSize: 20, fontFamily: 'cairo' }))
+  return Packer.toBuffer(doc)
+    .then((buf) => postProcess(buf, { mathSize: 20 }))
     .then((buf) => (brand && brand.lang === 'en' ? forceLtrDocx(buf) : buf));
-  setFont(previousFont);
-  return out;
 }
 
 async function buildExamDocx({ request, brand = {}, questions = [], withAnswers = false, template = 'sheet' }) {
