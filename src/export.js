@@ -1589,6 +1589,8 @@ function designTitleBlock(request, brand) {
   });
 }
 
+function isNumericValue(v) { return /^[\s\u00A0\u0660-\u06690-9.,]+$/.test(String(v || '')); }
+
 function designInfoRow(request, brand) {
   const { isRtl } = brandedNames(brand);
   const D = brand.design;
@@ -1618,7 +1620,8 @@ function designInfoRow(request, brand) {
         spacing: { before: 0, after: 0 },
         children: [
           ...plainRuns(label, { size: I.sizePt * 2, bold: true, color: D.colors.ink }),
-          ...plainRuns(value, { size: I.sizePt * 2, color: D.colors.muted }),
+          // الأرقام العربية الهندية في Cairo بترسم أصغر من النص — بنكبّرها عشان تتساوى معاه
+          ...plainRuns(value, { size: I.sizePt * 2 * (isNumericValue(value) ? 1.28 : 1), color: D.colors.muted }),
         ],
       })],
     })],
