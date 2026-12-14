@@ -1407,3 +1407,15 @@ pre.src-text {
 .d.dark .sheet {
   --muted: #657787; --mut: #657787; --ink: #1b2027; --ink2: #39404a; --h1: #1b2027;
 }
+
+/* عيب #17: كروت صفحة الحساب بارتفاعات مختلفة كانت بتسيب فراغ كبير */
+.two-col-stretch { align-items: stretch; }
+
+/* عيب #18: حالة «مفيش طلبات» — أيقونة وعنوان وزر بدل نص لوحده */
+.empty-state.empty-state { text-align: center; padding: 26px 14px; border-style: dashed; }
+.empty-state svg {
+  width: 42px; height: 42px; display: block; margin: 0 auto 10px;
+  fill: none; stroke: var(--muted, #98a2b3); stroke-width: 1.6; stroke-linecap: round;
+}
+.empty-state .empty-title { font-weight: 700; font-size: 15px; color: var(--ink); margin-bottom: 4px; }
+.empty-state .empty-sub { color: var(--muted); font-size: 13px; margin-bottom: 12px; }
