@@ -43,6 +43,9 @@ class DesignPdf {
     this.page = { w: doc.page.width, h: doc.page.height };
     this.margin = 12 * MM;
     this.footerH = 14 * MM;
+    // هامش أمان: الورد بيرندر أطول شوية من الـPDF — من غيره الخطة بتطلع متفائلة
+    // والورد بيزيد صفحة (اتأكدنا: ١٠ أسئلة طلعت PDF ٢ وورد ٣)
+    this.safetyH = 16 * MM;
     this.y = 0;
     this.currentSection = null;
     this.density = 1; // معامل إيقاع المسافات الداخلية (بيتصغّر لو الورقة زادت صفحة)
@@ -330,7 +333,7 @@ class DesignPdf {
   }
 
   ensure(h) {
-    if (this.y + h > this.page.h - this.footerH) this.newPage();
+    if (this.y + h > this.page.h - this.footerH - this.safetyH) this.newPage();
   }
 
   footer(pageNo, totalPages) {
@@ -387,7 +390,7 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
   const pageStats = [];
   const plan = [];      // رقم الصفحة اللي بيقع فيها كل سؤال (بالترتيب) — خطة واحدة للـPDF والـDOCX
   let qGlobal = 0;
-  const pageLimit = () => r.page.h - r.footerH;
+  const pageLimit = () => r.page.h - r.footerH - r.safetyH;
 
   const groups = [];
   questions.forEach((q) => {
@@ -606,4 +609,71 @@ async function renderDesignPdf({ request = {}, brand = {}, questions = [], withA
   return done;
 }
 
-module.exports = { renderDesignPdf, measureDesignSheet, isFillBlank };
+
+/**
+ * خطة صفحات تصلح للاتنين: الورد بيرندر أطول من الـPDF شوية، فلو صفحة اتليت
+ * لآخرها في الـPDF الورد بيزيد سؤال لصفحة كمان. بنسيب هامش أمان على كل صفحة
+ * (بننقل آخر سؤال للصفحة اللي بعدها لو الفراغ أقل من الأمان)، والخظة دي هي
+ * اللي بيستخدمها الـPDF والورد مع بعض.
+ */
+function planForBothPages(measured, { safetyMm = 18 } = {}) {
+  const plan = Array.isArray(measured && measured.plan) ? [...measured.plan] : null;
+  const stats = (measured && measured.pageStats) || [];
+  if (!plan || !plan.length) return plan;
+  const pages = Math.max(...plan) + 1;
+  for (let p = 0; p < pages - 1; p += 1) {
+    const st = stats[p];
+    if (!st || !st.items || st.items < 2) continue;
+    if (Number(st.free) / MM >= safetyMm) continue;
+    // آخر سؤال في الصفحة دي ينزل للصفحة اللي بعدها (وكل اللي بعدها يتحرك معاه)
+    const idx = plan.lastIndexOf(p);
+    if (idx <= 0) continue;
+    for (let i = idx; i < plan.length; i += 1) plan[i] += 1;
+  }
+  return plan;
+}
+
+
+/**
+ * خطة موحّدة للـPDF والورد: بنحسب توزيع الصفحات بالمحرّكين وناخد **الأقل** في كل صفحة.
+ * أي محرك بيقدر يستوعب أقل عدد، فالاتنين بيمشوا على نفس التقسيم وما حد بيزيد صفحة.
+ */
+function mergePlans(a, b) {
+  if (!Array.isArray(a) || !a.length) return b || null;
+  if (!Array.isArray(b) || !b.length || b.length !== a.length) return a;
+  const counts = (plan) => {
+    const n = Math.max(...plan) + 1;
+    return Array.from({ length: n }, (_, p) => plan.filter((x) => x === p).length);
+  };
+  const ca = counts(a);
+  const cb = counts(b);
+  const pages = Math.max(ca.length, cb.length);
+  const out = [];
+  for (let p = 0; p < pages; p += 1) {
+    const take = Math.min(ca[p] === undefined ? Infinity : ca[p], cb[p] === undefined ? Infinity : cb[p]);
+    for (let i = 0; i < take; i += 1) out.push(p);
+  }
+  return out.length === a.length ? out : a;
+}
+
+
+/**
+ * الصفحة الأولى في مسار الديزاين فيها بلوك الهيدر الكبير. الورد بيرسمه أطول من
+ * تقديره، فبيفضل سؤال واحد برّه الصفحة ويطلع ملف ب٣ صفحات مقابل ٢ في الـPDF.
+ * القاعدة: لو الهيدر عالي (٣٠مم أو أكتر) والصفحة الأولى فيها ٤ أسئلة أو أكتر،
+ * بننقل آخر سؤال للصفحة اللي بعدها. الـPDF والورد بيمشوا على نفس الخطة.
+ */
+function designSafePlan(plan, design) {
+  if (!Array.isArray(plan) || !plan.length) return plan;
+  const h = Number(design && design.header && design.header.heightMm) || 0;
+  if (h < 30) return plan;
+  const onFirst = plan.filter((p) => p === 0).length;
+  if (onFirst < 4) return plan;
+  const idx = plan.lastIndexOf(0);
+  if (idx <= 0) return plan;
+  const out = [...plan];
+  for (let i = idx; i < out.length; i += 1) out[i] += 1;
+  return out;
+}
+
+module.exports = { renderDesignPdf, measureDesignSheet, isFillBlank, planForBothPages, mergePlans, designSafePlan };
