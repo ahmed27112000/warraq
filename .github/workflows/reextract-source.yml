@@ -1,0 +1,41 @@
+# إصلاح نص المصدر المقلوب للطلبات القديمة (عيب #5).
+# تشغيل يدوي من تبويب Actions: workflow_dispatch، وحدد apply=true عشان يكتب فعلًا.
+# من غير apply=true بيعمل معاينة بس ويطبع كام طلب هيتغير.
+name: reextract-source
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: 'اكتب التغييرات فعلاً (true) ولا معاينة بس (false)'
+        required: true
+        default: 'false'
+
+jobs:
+  reextract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PGHOST: aws-1-eu-west-1.pooler.supabase.com
+      PGPORT: '5432'
+      PGUSER: postgres.kupbjizowcbrqyygvwzb
+      PGDATABASE: postgres
+      PGSSLMODE: require
+      PGPASSWORD: ${{ secrets.PGPASSWORD }}
+      DATABASE_URL: postgres://postgres.kupbjizowcbrqyygvwzb@aws-1-eu-west-1.pooler.supabase.com:5432/postgres
+      SUPABASE_URL: https://kupbjizowcbrqyygvwzb.supabase.co
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      STORAGE_BUCKET: exam-files
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - run: npm ci --omit=dev || npm install --omit=dev
+      - name: Re-extract source text
+        run: |
+          set -euo pipefail
+          if [ "${{ inputs.apply }}" = "true" ]; then
+            node scripts/reextract-source.js --apply
+          else
+            node scripts/reextract-source.js
+          fi
