@@ -580,3 +580,8 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
 .wq .q-edit[open] > summary { opacity: .6; }
 .wq .q-edit-form { margin: 10px 0 6px; padding: 12px; border: 1px solid var(--bord); border-radius: 12px; background: var(--card); }
 .wq .q-edit-form textarea { width: 100%; }
+
+/* رسائل التحقق تحت الحقل بدل tooltip المتصفح */
+.wq .field-err { display: block; margin-top: 5px; font: 600 12px/1.5 'IBM Plex Sans Arabic', sans-serif; color: #c0392b; }
+html.dark .wq .field-err { color: #ff8b7e; }
+.wq .field.has-err input, .wq .field.has-err textarea, .wq .field.has-err select { border-color: #c0392b !important; }

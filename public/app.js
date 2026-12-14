@@ -504,4 +504,61 @@
     form.addEventListener('change', queue);
     window.addEventListener('pagehide', save);
   })();
+
+  /* --------------------------- رسائل تحقق عربية تحت الحقل --------------------------- */
+  (function arabicValidation() {
+    const MSG = {
+      valueMissing: 'الحقل ده مطلوب.',
+      typeMismatch: 'الصيغة مش صح — راجع اللي كتبته.',
+      tooShort: 'النص قصير أوي.',
+      patternMismatch: 'الصيغة مش صح — راجع اللي كتبته.',
+      rangeUnderflow: 'الرقم أقل من المسموح.',
+      rangeOverflow: 'الرقم أكبر من المسموح.',
+      badInput: 'القيمة مش رقم صحيح.',
+      fileMissing: 'لازم تختار ملف.',
+    };
+    const messageFor = (el) => {
+      const v = el.validity || {};
+      const key = Object.keys(MSG).find((k) => v[k]);
+      if (key) return MSG[key];
+      const custom = String(el.getAttribute('data-err') || '').trim();
+      return custom || 'راجع الحقل ده.';
+    };
+    const clear = (el) => {
+      const wrap = el.closest('.field') || el.parentElement;
+      if (wrap) {
+        wrap.classList.remove('has-err');
+        const old = wrap.querySelector('.field-err');
+        if (old) old.remove();
+      }
+      el.removeAttribute('aria-invalid');
+    };
+    const show = (el, msg) => {
+      clear(el);
+      const wrap = el.closest('.field') || el.parentElement;
+      if (!wrap) return;
+      wrap.classList.add('has-err');
+      const tag = document.createElement('span');
+      tag.className = 'field-err';
+      tag.textContent = msg;
+      wrap.appendChild(tag);
+      el.setAttribute('aria-invalid', 'true');
+    };
+    document.querySelectorAll('form').forEach((form) => {
+      // بنوقف رسائل المتصفح الإنجليزية ونحط رسايلنا
+      form.setAttribute('novalidate', 'novalidate');
+      form.addEventListener('input', (e) => { if (e.target && e.target.form === form) clear(e.target); });
+      form.addEventListener('submit', (e) => {
+        const fields = [...form.querySelectorAll('input, textarea, select')]
+          .filter((el) => el.willValidate && !el.disabled && el.type !== 'hidden');
+        const bad = fields.filter((el) => !el.checkValidity());
+        if (!bad.length) return;
+        e.preventDefault();
+        e.stopPropagation();
+        bad.forEach((el) => show(el, messageFor(el)));
+        if (bad[0].focus) bad[0].focus();
+      }, true);
+    });
+  })();
+
 })();

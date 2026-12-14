@@ -166,6 +166,10 @@ function flashFrom(req, fallback = '') {
     const have = Number(req.query.have) || 0;
     return `insufficient_credits|${need}|${have}`;
   }
+  // تحذير قراءة الملف المرفوع بيوصل مع flash=request_created
+  if (req.query.warn === 'source_unreadable') {
+    return code ? `${code}+source_unreadable` : 'source_unreadable';
+  }
   return code;
 }
 
@@ -1761,6 +1765,12 @@ app.post('/teacher/requests', teacherOnly,
       )
       : { lang: null, mixed: false, ok: false, okCount: 0, files: [], text: '', counts: { ar: 0, lat: 0 } };
 
+    // كل الملفات طلعت من غير نص (سكان/صور): بنسجّل الحالة عشان الصفحة تحذّر
+    // المدرس والأدمن إن الملف محتاج قراءة يدوية — بدل ما يتبعت في سكوت
+    const srcUnreadable = (lessonFiles.length + referenceFiles.length) > 0
+      && !(srcInfo.files || []).some((f) => f.ok && String(f.text || '').trim().length > 20)
+      && !String(lessonText || '').trim() && !String(readyText || '').trim();
+
     const notesLang = sheetlang.langFromNotes(notes);
     const sourceLang = notesLang || srcInfo.lang || null;
     const sourceLangSrc = notesLang ? 'notes' : (srcInfo.lang ? 'file' : null);
@@ -1850,7 +1860,7 @@ app.post('/teacher/requests', teacherOnly,
         console.warn('[pdf-pages] تخطي الرندر للطلب %d: %s', requestId, err.message);
       }
 
-      return res.redirect(`/teacher/requests/${requestId}?flash=request_created`);
+      return res.redirect(`/teacher/requests/${requestId}?flash=request_created${srcUnreadable ? '&warn=source_unreadable' : ''}`);
     } catch (err) {
       await removeObjects(uploaded);
       return res.redirect('/teacher/new?flash=invalid_input');

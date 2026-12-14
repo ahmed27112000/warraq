@@ -304,6 +304,8 @@ const FLASH = {
   insufficient_credits: ['err', 'رصيدك المتاح مش كافي. الطلب محتاج {1} كريديت والمتاح عندك {2} كريديت.'],
   ready_empty: ['err', 'اختارت «أسئلة جاهزة» — الزق نص الأسئلة أو ارفع ملفها الأول.'],
   content_empty: ['err', 'الطلب محتاج محتوى — ارفع ملف الدرس أو الزق نص المحتوى الأول.'],
+  source_unreadable: ['err', 'مقدرناش نقرأ الملف اللي رفعته (يمكن سكان أو صور). ارفع نسخة فيها نص (Word أو PDF نصي) أو الزق المحتوى في الخانة.'],
+  question_edited: ['ok', 'نص السؤال اتعدّل.'],
   delivery_incomplete: ['err', 'التسليم الكامل محتاج كل الأسئلة مسجلة الأول — كمّل الأسئلة الناقصة أو استخدم التسليم الجزئي.'],
   account_blocked: ['err', 'استقبال الطلبات موقوف لحسابك مؤقتًا. كلّم الأدمن.'],
   requests_closed: ['err', 'استقبال الطلبات متوقف حاليًا من إدارة المنصة.'],
@@ -359,10 +361,21 @@ function flashBlock(code) {
   if (!code) return '';
   const parts = String(code).split('|');
   const base = parts.shift();
-  if (!FLASH[base]) return '';
-  const [kind, raw] = FLASH[base];
-  const text = parts.reduce((acc, val, i) => acc.split(`{${i + 1}}`).join(val), raw);
-  return `<div class="flash flash-${kind}" role="status">${esc(text)}</div>`;
+  const extra = String(base || '').split('+').filter(Boolean);
+  const main = extra.shift() || '';
+  const blocks = [];
+  if (FLASH[main]) {
+    const [kind, raw] = FLASH[main];
+    const text = parts.reduce((acc, val, i) => acc.split(`{${i + 1}}`).join(val), raw);
+    blocks.push(`<div class="flash flash-${kind}" role="status">${esc(text)}</div>`);
+  }
+  // تحذيرات إضافية بتيجي مع نفس الـflash (زي ملف مش مقروء)
+  extra.forEach((code2) => {
+    if (!FLASH[code2]) return;
+    const [kind2, raw2] = FLASH[code2];
+    blocks.push(`<div class="flash flash-${kind2}" role="status">${esc(raw2)}</div>`);
+  });
+  return blocks.join('');
 }
 
 function statusBadge(status) {
