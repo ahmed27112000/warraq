@@ -1794,7 +1794,7 @@ function designInfoRow(request, brand) {
   ];
   const cells = items.map(([label, value]) => new TableCell({
     width: { size: Math.floor(100 / items.length), type: WidthType.PERCENTAGE },
-    ...boxedCellProps({ fill: I.fill, lineColor: I.border, lineMm: 0.35, padMm: 1.6 }),
+    ...boxedCellProps({ fill: I.fill, lineColor: I.border, lineMm: 0.5, padMm: 1.6 }),
     children: [new Paragraph({
         bidirectional: isRtl,
         alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
@@ -1807,8 +1807,9 @@ function designInfoRow(request, brand) {
     })],
   }));
   // الصف في الأصل تلات صناديق منفصلة (زي الـPDF) — خلية فاصلة رقيقة بين كل صندوقين
+  // الفاصل بين الصناديق بعرض gapMm زي الـPDF بالظبط (مش نسبة ٢٪)
   const gapCell = () => new TableCell({
-    width: { size: 2, type: WidthType.PERCENTAGE },
+    width: { size: mmTw(I.gapMm), type: WidthType.DXA },
     borders: noBorders(),
     children: [new Paragraph({ spacing: { before: 0, after: 0 }, children: [new TextRun({ text: '', size: 2 })] })],
   });
@@ -1817,7 +1818,8 @@ function designInfoRow(request, brand) {
     width: { size: 100, type: WidthType.PERCENTAGE },
     visuallyRightToLeft: isRtl,
     borders: noBorders(),
-    rows: [new TableRow({ children: spaced })],
+    // نفس ارتفاع صندوق البيانات في الـPDF (info.heightMm) — كان في الورد بيطلع أقصر وأفطس
+    rows: [new TableRow({ height: { value: mmTw(I.heightMm), rule: 'atLeast' }, children: spaced })],
   });
 }
 
