@@ -24,6 +24,7 @@ const { notifyNewRequest, notifyQaFailure, notifyQaReplaced } = require('./src/n
 const views = require('./src/views');
 const { buildExamDocx } = require('./src/export');
 const { inspectDocx } = require('./src/qa');
+const { normalizeDesign } = require('./src/design-template');
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -211,6 +212,8 @@ async function brandFor(teacherRow, { subjectNameOverride } = {}) {
     template: (!teacherRow.template_key || teacherRow.template_key === 'classic') ? 'branded' : teacherRow.template_key,
     phone: teacherRow.phone || '',
     logo,
+    // قالب الديزاين: نفس القالب بيروح للـDOCX والـPDF. لو مفيش ديزاين → المعتمد.
+    design: normalizeDesign(teacherRow.design_template || null),
   };
 }
 

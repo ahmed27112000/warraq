@@ -1061,6 +1061,9 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
 
   // تجميع الأسئلة في أقسام حسب النوع مع الحفاظ على الترتيب
   // كل نوع سؤال في قسمه: التجميع على نوع السؤال نفسه مش على شكل الإجابة
+  const palette = (brand.design && brand.design.colors && Array.isArray(brand.design.colors.sections))
+    ? brand.design.colors.sections
+    : P.sections;
   const groups = [];
   questions.forEach((q) => {
     const key = sectionKey(q);
@@ -1116,14 +1119,14 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
       // القسم اللي اتقسم على صفحتين: بنعيد شريط القسم في أول الصفحة الجديدة
       // عشان الصفحة ما تبدأش بسؤال من غير عنوان القسم
       if (started.has(b.index)) {
-        const c = P.sections[b.index % P.sections.length];
+        const c = palette[b.index % palette.length];
         body.push(brandedSectionHead(b.index, c, brandedSectionTitle(b.kind, b.index, brand, b.typeName), brand));
         body.push(spacerTwips(STYLE.SECTION_GAP_TWIPS));
         usedH += headBlockH;
       }
     }
     if (pendingHead) {
-      const c = P.sections[pendingHead.index % P.sections.length];
+      const c = palette[pendingHead.index % palette.length];
       body.push(brandedSectionHead(pendingHead.index, c, brandedSectionTitle(pendingHead.kind, pendingHead.index, brand, pendingHead.typeName), brand));
       body.push(spacerTwips(STYLE.SECTION_GAP_TWIPS));
       usedH += headBlockH;
@@ -1134,13 +1137,13 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
     usedH += b.h;
     remainingH -= b.h;
     if (b.type === 'head') {
-      const color = P.sections[b.index % P.sections.length];
+      const color = palette[b.index % palette.length];
       body.push(brandedSectionHead(b.index, color, brandedSectionTitle(b.kind, b.index, brand, b.typeName), brand));
       body.push(spacerTwips(STYLE.SECTION_GAP_TWIPS));
       return;
     }
     {
-      const color = P.sections[b.index % P.sections.length];
+      const color = palette[b.index % palette.length];
       const question = b.q;
       const bandChildren = [new Paragraph({
         bidirectional: isRtl,
@@ -1189,7 +1192,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
             children: mathRuns(`\u2713 ${answer}`, { size: STYLE.OPTION_PT * 2, color }),
           }));
         } else {
-          brandedAnswerLines(STYLE.ANSWER_LINES, brand).forEach((p) => bandChildren.push(p));
+          brandedAnswerLines((brand.design && brand.design.answers && brand.design.answers.lines) || STYLE.ANSWER_LINES, brand).forEach((p) => bandChildren.push(p));
         }
       }
 
