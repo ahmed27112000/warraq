@@ -304,9 +304,7 @@ class DesignPdf {
     doc.addPage();
     this.header();
     this.titleBlock(this.request);
-    if (this.currentSection) {
-      this.sectionHead(this.currentSection.gi, this.currentSection.kind, this.currentSection.color, this.currentSection.typeName);
-    }
+    // عنوان القسم مايتكررش في أول الصفحة الجديدة — بيظهر مرة واحدة بس
   }
 
   ensure(h) {
@@ -377,9 +375,21 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
     r.currentSection = { gi, kind: group.kind, color, typeName: group.typeName };
     group.items.forEach((q, qi) => {
       const textH = r.height(q.text || '', r.page.w - r.margin * 2 - 8 * MM, r.design.question.sizePt, false);
-      let blockH = textH + 5 * MM;
-      if (group.kind === 'options') blockH += Math.ceil((q.options || []).length / r.design.options.columns) * (r.design.options.heightMm * MM + 1.5 * MM);
-      if (group.kind === 'text') blockH += withAnswers ? 8 * MM : (r.design.answers.lines * 4.2 * MM + 9 * MM);
+      // التقدير محسوب من نفس معادلات الرسم الحقيقية (questionBlock/optionsBlock/answerBox)
+      // عشان مايكسرش الصفحة بدري ويسيب فراغ في آخر الصفحة
+      const O = r.design.options;
+      let blockH = textH + 0.9 * MM;
+      if (group.kind === 'options') {
+        const cols = O.columns;
+        const rows = Math.ceil((q.options || []).length / cols);
+        const colW = (r.page.w - r.margin * 2 - O.gapMm * MM * (cols - 1)) / cols;
+        const longest = (q.options || []).reduce((a, b) => (String(b).length > String(a).length ? b : a), '');
+        const optH = Math.max(O.heightMm * 0.62 * MM, r.height(String(longest), colW - 6 * MM, O.sizePt, false) + 1.8 * MM);
+        blockH += rows * (optH + 1.4 * MM) + 2.4 * MM;
+      } else if (group.kind === 'text') {
+        blockH += withAnswers ? 9 * MM : (r.design.answers.lines * 4.2 * MM + 5.0 * MM);
+      }
+      blockH += 1.0 * MM;
       r.ensure(blockH);
       r.questionBlock(q, qi + 1, group.kind, color);
       if (group.kind === 'options') r.optionsBlock(q.options || [], { letters, color, mark: withAnswers ? q.correct_index : null });
