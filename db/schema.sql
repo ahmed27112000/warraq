@@ -199,6 +199,7 @@ alter table public.users add column if not exists template_key   text;
 alter table public.users add column if not exists allow_self_branding boolean not null default true;
 alter table public.users add column if not exists reference_path text;
 alter table public.users add column if not exists reference_mime text;
+alter table public.users add column if not exists design_template jsonb;
 
 create table if not exists public.brand_templates (
   id          bigserial primary key,

@@ -24,7 +24,8 @@ const { notifyNewRequest, notifyQaFailure, notifyQaReplaced } = require('./src/n
 const views = require('./src/views');
 const { buildExamDocx } = require('./src/export');
 const { inspectDocx } = require('./src/qa');
-const { normalizeDesign } = require('./src/design-template');
+const { normalizeDesign, isDefaultDesign } = require('./src/design-template');
+const { renderDesignPdf } = require('./src/pdfdesign');
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -559,16 +560,15 @@ async function deliverRequestCore({ bundle, mode = 'full', note = null, files = 
           // نسخة PDF من السيرفر نفسه (مولّد أصلي بنفس القالب) — وLibreOffice احتياطي لو حصل خطأ
           let pdf = null;
           try {
-            pdf = await renderBrandedPdf({
-              request: {
-                title: request.title,
-                duration_min: request.duration_min,
-                total_marks: request.total_marks,
-              },
-              brand,
-              questions,
-              withAnswers,
-            });
+            const pdfRequest = {
+              title: request.title,
+              subtitle: request.subtitle || '',
+              duration_min: request.duration_min,
+              total_marks: request.total_marks,
+            };
+            pdf = isDefaultDesign(brand.design)
+              ? await renderBrandedPdf({ request: pdfRequest, brand, questions, withAnswers })
+              : await renderDesignPdf({ request: pdfRequest, brand, questions, withAnswers });
           } catch (err) {
             console.error('branded pdf failed, falling back to libreoffice:', err && err.message);
             pdf = null;

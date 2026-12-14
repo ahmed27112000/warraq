@@ -1,0 +1,339 @@
+'use strict';
+
+/**
+ * مولّد PDF لقالب الديزاين المخصص — بيرسم نفس أرقام القالب (مليمتر) اللي الـDOCX بيستخدمها،
+ * فالاتنين بيطلعوا من نفس المصدر: نفس الهيدر، نفس بلوك العنوان، نفس صناديق البيانات،
+ * نفس رؤوس الأقسام، نفس شبكة الاختيارات، ونفس صندوق سطور الإجابة.
+ *
+ * مفيش LibreOffice على السيرفر، فده مولّد أصلي بـpdfkit.
+ */
+
+const path = require('node:path');
+const fs = require('node:fs');
+const PDFDocument = require('pdfkit');
+const { kindOf: sectionKindOf, sectionKey, sectionTitle } = require('./sections');
+const STYLE = require('./paper-style');
+
+const FONT_DIR = path.join(__dirname, '..', 'public', 'assets', 'fonts');
+const MM = 72 / 25.4;
+
+function shape(text, rtl = true) {
+  const src = String(text == null ? '' : text);
+  if (!rtl) return src;
+  if (!/[\u0600-\u06FF]/.test(src)) return src;
+  return src.replace(/[0-9\u0660-\u0669A-Za-z][0-9\u0660-\u0669A-Za-z.%+\-]*/g, (m) => m.split('').reverse().join(''));
+}
+
+const hex = (c, fallback = '#000000') => {
+  const s = String(c || '').trim();
+  return /^#[0-9a-fA-F]{6}$/.test(s) ? s : fallback;
+};
+
+class DesignPdf {
+  constructor(doc, { brand }) {
+    this.doc = doc;
+    this.brand = brand || {};
+    this.design = this.brand.design;
+    this.isRtl = String(this.brand.lang || 'ar').toLowerCase() !== 'en';
+    this.page = { w: doc.page.width, h: doc.page.height };
+    this.margin = 12 * MM;
+    this.footerH = 14 * MM;
+    this.y = 0;
+    this.currentSection = null;
+  }
+
+  color(key) { return hex(this.design.colors[key], '#000000'); }
+
+  text(str, x, y, { size = 10, bold = false, color = '#000000', width = 0, align = 'right', lineBreak = true } = {}) {
+    const { doc } = this;
+    doc.font(bold ? 'arB' : 'ar').fontSize(size).fillColor(color);
+    doc.text(shape(str, this.isRtl), x, y, { width, align, lineGap: 0, features: [], lineBreak });
+    return doc.heightOfString(shape(str, this.isRtl), { width, lineGap: 0 });
+  }
+
+  height(str, width, size, bold = false) {
+    const { doc } = this;
+    doc.font(bold ? 'arB' : 'ar').fontSize(size);
+    return doc.heightOfString(shape(str, this.isRtl), { width, lineGap: 0 });
+  }
+
+  width(str, size, bold = false) {
+    const { doc } = this;
+    doc.font(bold ? 'arB' : 'ar').fontSize(size);
+    return doc.widthOfString(shape(str, this.isRtl));
+  }
+
+  header() {
+    const { doc } = this;
+    const H = this.design.header;
+    const h = H.heightMm * MM;
+    const stripe = H.stripeMm * MM;
+    doc.rect(0, 0, this.page.w, h).fill(this.color('primary'));
+    doc.rect(0, h, this.page.w, stripe).fill(this.color('gold'));
+
+    const badge = H.badgeMm * MM;
+    const bx = this.page.w - this.margin - badge;
+    const by = (h - badge) / 2;
+    doc.circle(bx + badge / 2, by + badge / 2, badge / 2).fill(hex(H.badgeColor, this.color('gold')));
+    const letter = String(H.badgeText || (this.brand.name || '').trim().charAt(0) || '');
+    if (letter) {
+      const size = badge * 0.5;
+      doc.font('arB').fontSize(size).fillColor('#FFFFFF');
+      const w = doc.widthOfString(letter);
+      doc.text(letter, bx + (badge - w) / 2, by + badge / 2 - size * 0.62, { lineBreak: false });
+    }
+
+    const textW = this.page.w - this.margin * 2 - badge - 6 * MM;
+    const name = this.brand.name || '';
+    const sub = (H.showTagline && this.brand.tagline) ? this.brand.tagline : (this.brand.subject || '');
+    const nameH = this.height(name, textW, H.namePt, true);
+    const blockH = nameH + (sub ? H.subPt * 1.5 : 0);
+    let ty = (h - blockH) / 2;
+    this.text(name, this.margin, ty, { size: H.namePt, bold: true, color: '#FFFFFF', width: textW, align: 'left' });
+    ty += nameH + 1;
+    if (sub) this.text(sub, this.margin, ty, { size: H.subPt, color: '#D9E8E5', width: textW, align: 'left' });
+    this.y = h + stripe;
+  }
+
+  titleBlock(request) {
+    const { doc } = this;
+    const T = this.design.title;
+    const x = this.margin;
+    const w = this.page.w - this.margin * 2;
+    const pad = T.paddingMm * MM;
+    const title = (request && request.title) || (this.isRtl ? 'امتحان' : 'Exam');
+    const sub = (request && (request.subtitle || request.note)) || '';
+    const titleH = this.height(title, w - pad * 2, T.sizePt, true);
+    const subH = sub ? this.height(sub, w - pad * 2, T.subPt) : 0;
+    const boxH = titleH + subH + (sub ? 2 : 0) + pad * 2;
+    if (T.box) {
+      doc.lineWidth(T.borderMm * MM).strokeColor(this.color('accent')).rect(x, this.y, w, boxH).stroke();
+    }
+    let ty = this.y + pad;
+    this.text(title, x + pad, ty, { size: T.sizePt, bold: true, color: this.color('accent'), width: w - pad * 2, align: 'center' });
+    ty += titleH + 2;
+    if (sub) this.text(sub, x + pad, ty, { size: T.subPt, color: this.color('muted'), width: w - pad * 2, align: 'center' });
+    this.y += boxH + 6 * MM;
+  }
+
+  infoRow() {
+    const { doc } = this;
+    const I = this.design.info;
+    const x = this.margin;
+    const w = this.page.w - this.margin * 2;
+    const gap = I.gapMm * MM;
+    const cw = (w - gap * 2) / 3;
+    const h = I.heightMm * MM;
+    const labels = this.isRtl
+      ? [['الاسم:', null], ['الفصل:', null], ['الدرجة:', this.brand.marks ? String(this.brand.marks) : null]]
+      : [['Name:', null], ['Class:', null], ['Marks:', this.brand.marks ? String(this.brand.marks) : null]];
+    const y = this.y;
+    labels.forEach((item, i) => {
+      const cx = this.isRtl ? x + w - cw * (i + 1) - gap * i : x + cw * i + gap * i;
+      doc.lineWidth(0.35 * MM).strokeColor(hex(I.border)).rect(cx, y, cw, h).fillAndStroke(hex(I.fill), hex(I.border));
+      const size = I.sizePt;
+      const labelW = this.width(item[0], size, true);
+      this.text(item[0], cx + 3 * MM, y + (h - size * 1.25) / 2, { size, bold: true, color: this.color('ink'), width: cw - 6 * MM, align: this.isRtl ? 'right' : 'left' });
+      const value = item[1] || '..................';
+      this.text(value, cx + 3 * MM + (this.isRtl ? 0 : labelW), y + (h - size * 1.25) / 2, { size, color: this.color('muted'), width: cw - 6 * MM - (this.isRtl ? 0 : labelW), align: this.isRtl ? 'left' : 'right' });
+    });
+    this.y = y + h + 6 * MM;
+  }
+
+  sectionHead(index, kind, color, typeName) {
+    const { doc } = this;
+    const S = this.design.section;
+    const d = S.circleMm * MM;
+    const x = this.margin;
+    const w = this.page.w - this.margin * 2;
+    const y = this.y;
+    const cx = this.isRtl ? x + w - d / 2 : x + d / 2;
+    doc.circle(cx, y + d / 2, d / 2).fill(color);
+    const size = S.sizePt;
+    doc.font('arB').fontSize(size).fillColor('#FFFFFF');
+    const num = String(index + 1);
+    const nw = doc.widthOfString(num);
+    doc.text(num, cx - nw / 2, y + d / 2 - size * 0.62, { lineBreak: false });
+
+    const text = typeName || sectionTitle(kind, index, typeName, this.isRtl);
+    const textW = w * 0.62;
+    const tx = this.isRtl ? x : x + d + 6 * MM;
+    const th = this.height(text, textW, size, true);
+    this.text(text, tx, y + (d - th) / 2, { size, bold: true, color: this.color('primary'), width: textW, align: this.isRtl ? 'right' : 'left' });
+    if (S.underline) {
+      const lineW = textW;
+      const lx = this.isRtl ? tx + textW - lineW : tx;
+      doc.moveTo(lx, y + d - 1).lineTo(lx + lineW, y + d - 1).lineWidth(0.5 * MM).strokeColor(this.color('gold')).stroke();
+    }
+    this.y = y + d + S.gapMm * MM;
+  }
+
+  questionBlock(q, number, kind, color) {
+    const { doc } = this;
+    const Q = this.design.question;
+    const x = this.margin;
+    const w = this.page.w - this.margin * 2;
+    const size = Q.sizePt;
+    const prefix = kind === 'truefalse' ? '' : `${number}) `;
+    const prefixW = prefix ? this.width(prefix, size, true) : 0;
+    const text = q.text || '';
+    const h = this.height(text, w - prefixW, size, false);
+    if (prefix) this.text(prefix, this.isRtl ? x + w - prefixW : x, this.y, { size, bold: true, color: this.color('primary'), width: prefixW, align: this.isRtl ? 'right' : 'left', lineBreak: false });
+    const tx = this.isRtl ? x : x + prefixW;
+    this.text(text, tx, this.y, { size, bold: false, color: this.color('ink'), width: w - prefixW, align: this.isRtl ? 'right' : 'left' });
+    this.y += h + Q.gapMm * MM;
+    if (kind === 'truefalse') {
+      this.text('(    )', this.isRtl ? x : x + w - 10 * MM, this.y - h - 2, { size, bold: true, color: this.color('ink'), width: 10 * MM, align: 'center' });
+    }
+  }
+
+  optionsBlock(options, { letters, color, mark = null }) {
+    const { doc } = this;
+    const O = this.design.options;
+    const cols = O.columns;
+    const x = this.margin;
+    const w = this.page.w - this.margin * 2;
+    const gap = O.gapMm * MM;
+    const cw = (w - gap * (cols - 1)) / cols;
+    const size = O.sizePt;
+    for (let i = 0; i < options.length; i += cols) {
+      let rowH = O.heightMm * MM;
+      const slice = options.slice(i, i + cols);
+      const wrapped = slice.map((opt, j) => {
+        const idx = i + j;
+        const letter = `${letters[idx] || idx + 1}) `;
+        const letterW = this.width(letter, size, true);
+        return { idx, opt, letter, letterW, th: this.height(opt, cw - 6 * MM - letterW, size, mark !== null && Number(mark) === idx) };
+      });
+      rowH = Math.max(rowH, ...wrapped.map((r) => r.th + 4 * MM));
+      wrapped.forEach((r, j) => {
+        const cx = this.isRtl ? x + w - cw * (j + 1) - gap * j : x + cw * j + gap * j;
+        const y = this.y;
+        doc.lineWidth(O.borderMm * MM).strokeColor(this.color('border')).rect(cx, y, cw, rowH).stroke();
+        const isCorrect = mark !== null && Number(mark) === r.idx;
+        const ink = isCorrect ? color : this.color('ink');
+        if (this.isRtl) {
+          this.text(r.letter, cx + 3 * MM, y + 2 * MM, { size, bold: true, color: ink, width: cw - 6 * MM, align: 'right' });
+          this.text(r.opt, cx + 3 * MM, y + 2 * MM, { size, bold: isCorrect, color: ink, width: cw - 6 * MM - r.letterW, align: 'right' });
+        } else {
+          this.text(r.letter, cx + 3 * MM, y + 2 * MM, { size, bold: true, color: ink, width: cw - 6 * MM, align: 'left' });
+          this.text(r.opt, cx + 3 * MM + r.letterW, y + 2 * MM, { size, bold: isCorrect, color: ink, width: cw - 6 * MM - r.letterW, align: 'left' });
+        }
+      });
+      this.y += rowH + 1.5 * MM;
+    }
+    this.y += 2 * MM;
+  }
+
+  answerBox(count) {
+    const { doc } = this;
+    const A = this.design.answers;
+    const x = this.margin;
+    const w = this.page.w - this.margin * 2;
+    const lineGap = 4.6 * MM;
+    const h = count * lineGap + 5 * MM;
+    doc.lineWidth(A.borderMm * MM).strokeColor(this.color('border')).rect(x, this.y, w, h).stroke();
+    for (let i = 0; i < count; i += 1) {
+      const ly = this.y + 5 * MM + i * lineGap;
+      doc.moveTo(x + 3 * MM, ly).lineTo(x + w - 3 * MM, ly)
+        .lineWidth(0.3).dash(1, { space: 2 }).strokeColor('#9AA6B2').stroke().undash();
+    }
+    this.y += h + A.gapMm * MM;
+  }
+
+  newPage() {
+    const { doc } = this;
+    doc.addPage();
+    this.header();
+    this.titleBlock(this.request);
+    if (this.currentSection) {
+      this.sectionHead(this.currentSection.gi, this.currentSection.kind, this.currentSection.color, this.currentSection.typeName);
+    }
+  }
+
+  ensure(h) {
+    if (this.y + h > this.page.h - this.footerH) this.newPage();
+  }
+
+  footer(pageNo, totalPages) {
+    const { doc } = this;
+    const F = this.design.footer;
+    const y = this.page.h - 10 * MM;
+    doc.moveTo(this.margin, y).lineTo(this.page.w - this.margin, y).lineWidth(0.3 * MM).strokeColor(this.color('border')).stroke();
+    const size = F.sizePt;
+    this.text(this.brand.name || '', this.margin, y + 2 * MM, { size, color: this.color('muted'), width: (this.page.w - this.margin * 2) / 2, align: 'left' });
+    if (F.pageNumbers) {
+      const label = this.isRtl ? `صفحة ${pageNo} من ${totalPages}` : `Page ${pageNo} of ${totalPages}`;
+      this.text(label, this.page.w / 2, y + 2 * MM, { size, color: this.color('muted'), width: (this.page.w - this.margin * 2) / 2, align: 'right' });
+    }
+  }
+}
+
+async function renderDesignPdf({ request = {}, brand = {}, questions = [], withAnswers = false } = {}) {
+  const isRtl = String(brand.lang || 'ar').toLowerCase() !== 'en';
+  const doc = new PDFDocument({ size: 'A4', margin: 0, autoFirstPage: true, bufferPages: true });
+  doc.registerFont('ar', path.join(FONT_DIR, 'IBMPlexSansArabic-Regular.ttf'));
+  doc.registerFont('arB', path.join(FONT_DIR, 'IBMPlexSansArabic-Bold.ttf'));
+  const chunks = [];
+  doc.on('data', (c) => chunks.push(c));
+  const done = new Promise((resolve, reject) => { doc.on('end', () => resolve(Buffer.concat(chunks))); doc.on('error', reject); });
+
+  const r = new DesignPdf(doc, { brand });
+  r.request = request;
+  r.header();
+  r.titleBlock(request);
+  r.infoRow();
+
+  const letters = brand.letters || (isRtl ? ['أ', 'ب', 'ج', 'د', 'هـ', 'و'] : ['A', 'B', 'C', 'D', 'E', 'F']);
+  const palette = (brand.design.colors.sections && brand.design.colors.sections.length)
+    ? brand.design.colors.sections
+    : [brand.design.colors.primary];
+
+  const groups = [];
+  questions.forEach((q) => {
+    const key = sectionKey(q);
+    const kind = sectionKindOf(q);
+    const last = groups[groups.length - 1];
+    if (last && last.key === key) last.items.push(q);
+    else groups.push({ key, kind, typeName: String(q.type_name || '').trim(), items: [q] });
+  });
+
+  groups.forEach((group, gi) => {
+    const color = palette[gi % palette.length];
+    r.ensure(30 * MM);
+    r.sectionHead(gi, group.kind, color, group.typeName);
+    r.currentSection = { gi, kind: group.kind, color, typeName: group.typeName };
+    group.items.forEach((q, qi) => {
+      const textH = r.height(q.text || '', r.page.w - r.margin * 2 - 8 * MM, r.design.question.sizePt, false);
+      let blockH = textH + 6 * MM;
+      if (group.kind === 'options') blockH += Math.ceil((q.options || []).length / r.design.options.columns) * (r.design.options.heightMm * MM + 1.5 * MM);
+      if (group.kind === 'text') blockH += withAnswers ? 8 * MM : (r.design.answers.lines * 8 * MM + 8 * MM);
+      r.ensure(blockH);
+      r.questionBlock(q, qi + 1, group.kind, color);
+      if (group.kind === 'options') r.optionsBlock(q.options || [], { letters, color, mark: withAnswers ? q.correct_index : null });
+      else if (group.kind === 'text') {
+        if (withAnswers) {
+          const ans = String(q.model_answer || '');
+          const size = STYLE.OPTION_PT;
+          const h = r.height(`✓ ${ans}`, r.page.w - r.margin * 2, size);
+          r.text(`✓ ${ans}`, r.margin, r.y, { size, color, width: r.page.w - r.margin * 2, align: isRtl ? 'right' : 'left' });
+          r.y += h + 4 * MM;
+        } else {
+          r.answerBox(r.design.answers.lines);
+        }
+      }
+      r.y += 2 * MM;
+    });
+    r.y += 2 * MM;
+  });
+
+  const total = doc.bufferedPageRange().count;
+  for (let i = 0; i < total; i += 1) {
+    doc.switchToPage(i);
+    r.footer(i + 1, total);
+  }
+  doc.end();
+  return done;
+}
+
+module.exports = { renderDesignPdf };

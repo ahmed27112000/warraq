@@ -3,6 +3,8 @@
  * قالب الديزاين: نفس القالب بيحرّك الـDOCX والـPDF مع بعض.
  * الافتراضي هو الشكل المعتمد الحالي؛ وأي ديزاين مرفوع بيتحوّل لقيم هنا.
  * قواعد المسافات والأحجام في paper-style.js تفضل حاكمة ومش جزء من القالب.
+ *
+ * كل المقاسات بالمليمتر (mm) — الاتنين بيقروا نفس الأرقام، فمفيش نسختين.
  */
 const STYLE = require('./paper-style');
 
@@ -12,32 +14,120 @@ const DEFAULT_DESIGN = {
   colors: {
     primary: '#6B2D8E',      // شريط الهيدر
     accent: '#C8102E',       // عنوان الورقة
+    gold: '#F2B233',         // شريط تحت الهيدر
     ink: '#0C2230',
     band: '#F7EFE7',
+    border: '#CFD8DD',
+    muted: '#7A8B96',
     sections: ['#C8102E', '#1F6FB2', '#1E8449', '#B8860B'],
   },
-  header: { showLogo: true, showTagline: true, nameFirst: true },
-  info: { fields: ['name', 'class', 'marks'] },
-  section: { style: 'bar', numbered: true },
-  options: { columns: 4, letters: 'circle' },
-  answers: { lines: STYLE.ANSWER_LINES },
-  footer: { pageNumbers: true },
+  header: {
+    style: 'band',           // band = شريط ملوّن بعرض الصفحة
+    heightMm: 38,
+    stripeMm: 2.8,
+    badgeMm: 22,             // دايرة الشعار
+    badgeColor: '#E0A526',
+    badgeText: '',           // حرف جوه الدايرة (فاضي = أول حرف من الاسم)
+    namePt: 16,
+    subPt: 9.5,
+    showTagline: true,
+    align: 'start',          // start = ناحية بداية السطر (شمال في العربي)
+  },
+  title: {
+    box: true,               // برواز حوالين بلوك العنوان
+    borderMm: 0.7,
+    sizePt: 16,
+    subPt: 10,
+    paddingMm: 4,
+  },
+  info: {
+    style: 'boxes',          // boxes = 3 صناديق منفصلة
+    heightMm: 9,
+    gapMm: 4,
+    sizePt: 11,
+    fill: '#F4F8F8',
+    border: '#D8E2E1',
+    fields: ['name', 'class', 'marks'],
+  },
+  section: {
+    style: 'circle',         // circle = دايرة رقم + عنوان + خط ذهبي تحته
+    circleMm: 10,
+    sizePt: 13,
+    underline: true,
+    gapMm: 2.5,
+  },
+  question: { style: 'plain', sizePt: 13, gapMm: 1.5 },
+  options: {
+    columns: 2,
+    boxed: true,
+    borderMm: 0.4,
+    heightMm: 9,
+    gapMm: 3,
+    sizePt: 12,
+  },
+  answers: { lines: STYLE.ANSWER_LINES, box: true, borderMm: 0.4, gapMm: 4 },
+  footer: { style: 'line', pageNumbers: true, sizePt: 9 },
+};
+
+/** ديزاين «مدرسة النيل الخاصة» — متقاس من الصورة اللي أحمد رفعها. */
+const NILE_DESIGN = {
+  id: 'nile',
+  name: 'مدرسة النيل الخاصة',
+  colors: {
+    primary: '#0B5D57',
+    accent: '#0B5D57',
+    gold: '#E0A526',
+    ink: '#12242E',
+    band: '#F4F8F8',
+    border: '#CFD8DD',
+    muted: '#7A8B96',
+    sections: ['#0B5D57', '#0B5D57', '#0B5D57', '#0B5D57'],
+  },
+  header: {
+    style: 'band',
+    heightMm: 37.5,
+    stripeMm: 2.8,
+    badgeMm: 22,
+    badgeColor: '#E0A526',
+    badgeText: 'م',
+    namePt: 20,
+    subPt: 10,
+    showTagline: true,
+    align: 'start',
+  },
+  title: { box: true, borderMm: 0.7, sizePt: 17, subPt: 10, paddingMm: 4.5 },
+  info: {
+    style: 'boxes',
+    heightMm: 9,
+    gapMm: 4,
+    sizePt: 11,
+    fill: '#F4F8F8',
+    border: '#D8E2E1',
+    fields: ['name', 'class', 'marks'],
+  },
+  section: { style: 'circle', circleMm: 10, sizePt: 13, underline: true, gapMm: 2.5 },
+  question: { style: 'plain', sizePt: 13, gapMm: 1.5 },
+  options: { columns: 2, boxed: true, borderMm: 0.4, heightMm: 9, gapMm: 3, sizePt: 12 },
+  answers: { lines: 3, box: true, borderMm: 0.4, gapMm: 4 },
+  footer: { style: 'line', pageNumbers: true, sizePt: 9 },
 };
 
 function normalizeDesign(input) {
   const base = JSON.parse(JSON.stringify(DEFAULT_DESIGN));
   if (!input || typeof input !== 'object') return base;
   const out = { ...base, ...input };
-  out.colors = { ...base.colors, ...(input.colors || {}) };
-  out.header = { ...base.header, ...(input.header || {}) };
-  out.info = { ...base.info, ...(input.info || {}) };
-  out.section = { ...base.section, ...(input.section || {}) };
-  out.options = { ...base.options, ...(input.options || {}) };
-  out.answers = { ...base.answers, ...(input.answers || {}) };
-  out.footer = { ...base.footer, ...(input.footer || {}) };
+  ['colors', 'header', 'title', 'info', 'section', 'question', 'options', 'answers', 'footer'].forEach((k) => {
+    out[k] = { ...base[k], ...(input[k] || {}) };
+  });
   if (!Array.isArray(out.colors.sections) || !out.colors.sections.length) out.colors.sections = base.colors.sections;
   out.answers.lines = Math.max(1, Math.min(8, Number(out.answers.lines) || STYLE.ANSWER_LINES));
+  out.options.columns = Math.max(1, Math.min(4, Number(out.options.columns) || 2));
   return out;
 }
 
-module.exports = { DEFAULT_DESIGN, normalizeDesign };
+/** هل القالب ده هو المعتمد القديم؟ (ساعتها بنمشي على المسار القديم بالحرف) */
+function isDefaultDesign(design) {
+  return !design || design.id === 'default';
+}
+
+module.exports = { DEFAULT_DESIGN, NILE_DESIGN, normalizeDesign, isDefaultDesign };
