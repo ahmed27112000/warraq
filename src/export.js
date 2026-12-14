@@ -22,7 +22,7 @@ const { kindOf: sectionKindOf, sectionKey, sectionTitle, cleanText } = require('
 const STYLE = require('./paper-style');
 const BS = require('./branded-style');
 const { postProcess } = require('./docxpost');
-const { prepareBadges } = require('./design-assets');
+const { prepareBadges, tfBoxPng } = require('./design-assets');
 const { ShapeRun } = require('docx/shapes');
 const { measureMm } = require('./measure');
 const { TabStopType, LeaderType } = require('docx');
@@ -2030,6 +2030,12 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
   const latinFirst2 = (nm2.match(/[A-Za-z]/) || [''])[0];
   const letter = String(isRtl ? (D.header.badgeText || nm2.charAt(0) || '') : (latinFirst2 || nm2.charAt(0) || ''));
   const assets = await prepareBadges(D, { numbers: groups.map((g, i) => toDigits(i + 1, brand.lang === 'en' ? 'en' : 'ar')), letter });
+  // مربع صح/خطأ: نفس المستطيل المدوّر اللي الـPDF بيرسمه، بس كصورة عشان Word ماعندوش أشكال في النص
+  const tfBox = {
+    empty: await tfBoxPng({ color: D.colors.ink }).catch(() => null),
+    check: await tfBoxPng({ color: D.colors.ink, mark: '\u2713' }).catch(() => null),
+    cross: await tfBoxPng({ color: D.colors.ink, mark: '\u2717' }).catch(() => null),
+  };
 
   const body = [];
   body.push(designTitleBlock(request, brand));
@@ -2092,10 +2098,18 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
           alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
           keepLines: true,
           pageBreakBefore: breakOnQuestion,
+          // ارتفاع السطر لازم يستوعب صورة مربع صح/خطأ (١٤pt) — قبل كده كانت بتتقصّ
           spacing: { before: 0, after: 0, line: 250 },
           children: [
             ...plainRuns(cleanText(q.text), { size: STYLE.QUESTION_PT * 2, color: D.colors.ink }),
-            ...plainRuns(`    ( ${mark} )`, { size: STYLE.QUESTION_PT * 2, bold: true, color: withAnswers ? color : D.colors.ink }),
+            ...plainRuns('  ', { size: STYLE.QUESTION_PT * 2 }),
+            // مربع صح/خطأ: حرف مربع حقيقي بخط DejaVu (اللي بيرسمه) بدل «( )»
+            new TextRun({
+              text: withAnswers ? (isTrue ? '\u2611' : '\u2612') : '\u2610',
+              size: Math.round(STYLE.QUESTION_PT * 2 * 1.15),
+              color: String(D.colors.ink).replace('#', ''),
+              font: { ascii: 'DejaVu Sans', hAnsi: 'DejaVu Sans', cs: 'DejaVu Sans' },
+            }),
           ],
         }));
       } else {

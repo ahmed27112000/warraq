@@ -77,4 +77,36 @@ async function prepareBadges(design, { numbers = [], letter = '' } = {}) {
   return out;
 }
 
-module.exports = { badgePng, prepareBadges, FONT_DIR: path.dirname(FONT_BOLD) };
+
+/** مربع صح/خطأ: مستطيل مدوّر مرسوم (نفس اللي الـPDF بيرسمه) — Word ماعندوش مستطيلات في النص. */
+async function tfBoxPng({ color = '#12242E', mark = '', wMm = 9, hMm = 5, scale = 6 } = {}) {
+  const key = `tf-${color}-${mark}-${wMm}-${hMm}-${scale}`;
+  if (cache.has(key)) return cache.get(key);
+  const promise = (async () => {
+    const W = wMm * 2.83465; const H = hMm * 2.83465;
+    const doc = new PDFDocument({ size: [W, H], margin: 0 });
+    const chunks = [];
+    doc.on('data', (c) => chunks.push(c));
+    const done = new Promise((res, rej) => { doc.on('end', () => res(Buffer.concat(chunks))); doc.on('error', rej); });
+    doc.rect(0, 0, W, H).fill('#FFFFFF');
+    doc.lineWidth(1).strokeColor(color).roundedRect(0.5, 0.5, W - 1, H - 1, 2.3).stroke();
+    if (mark) {
+      try { doc.registerFont('m', FONT_LATIN); } catch { doc.registerFont('m', 'Helvetica-Bold'); }
+      doc.font('m').fontSize(H * 0.62).fillColor(color);
+      const mw = doc.widthOfString(mark, { lineBreak: false });
+      const mh = doc.heightOfString(mark, { lineBreak: false });
+      doc.text(mark, (W - mw) / 2, (H - mh) / 2 + H * 0.04, { lineBreak: false });
+    }
+    doc.end();
+    const buf = await done;
+    // eslint-disable-next-line global-require
+    const { pdf } = require('pdf-to-img');
+    const img = await pdf(buf, { scale });
+    for await (const page of img) return Buffer.from(page);
+    throw new Error('tf box render produced no page');
+  })();
+  cache.set(key, promise);
+  try { return await promise; } catch (e) { cache.delete(key); throw e; }
+}
+
+module.exports = { badgePng, prepareBadges, tfBoxPng, FONT_DIR: path.dirname(FONT_BOLD) };
