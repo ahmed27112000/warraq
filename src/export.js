@@ -703,7 +703,7 @@ function brandedHeader({ brand }) {
   const { isRtl, name, subject, tag } = brandedNames(brand);
   const P = BRANDED[isRtl ? 'ar' : 'en'];
   const head = isRtl ? name : String(name).toUpperCase();
-  const sub = [subject, tag].filter(Boolean).join(' — ');
+  const sub = subject; // الهيدر: اسم المدرس | المادة بس
   const text = [head, isRtl ? sub : String(sub).toUpperCase()].filter(Boolean).join('  |  ');
   const mark = logoRun(brand) || globeRun();
 
