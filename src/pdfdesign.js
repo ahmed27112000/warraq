@@ -78,7 +78,7 @@ class DesignPdf {
     return total;
   }
 
-  text(str, x, y, { size = 10, bold = false, color = '#000000', width = 0, align = 'right', lineBreak = true } = {}) {
+  text(str, x, y, { size = 10, bold = false, color = '#000000', width = 0, align = 'right', lineBreak = true, digits = false } = {}) {
     // لو النص فيه عربي + لاتيني وبيدخل في سطر واحد: بنرسمه قطعة قطعة عشان اللاتيني ميتعكسش
     if (lineBreak && this.hasBoth(str) && width > 0) {
       const { doc } = this;
@@ -90,7 +90,7 @@ class DesignPdf {
       }
     }
     const { doc } = this;
-    doc.font(bold ? 'arB' : 'ar').fontSize(size).fillColor(color);
+    doc.font(digits ? 'digits' : (bold ? 'arB' : 'ar')).fontSize(size).fillColor(color);
     doc.text(shape(str, this.isRtl), x, y, { width, align, lineGap: 0, features: [], lineBreak });
     return doc.heightOfString(shape(str, this.isRtl), { width, lineGap: 0 });
   }
@@ -101,9 +101,9 @@ class DesignPdf {
     return doc.heightOfString(shape(str, this.isRtl), { width, lineGap: 0 });
   }
 
-  width(str, size, bold = false) {
+  width(str, size, bold = false, digits = false) {
     const { doc } = this;
-    doc.font(bold ? 'arB' : 'ar').fontSize(size);
+    doc.font(digits ? 'digits' : (bold ? 'arB' : 'ar')).fontSize(size);
     return doc.widthOfString(shape(str, this.isRtl));
   }
 
@@ -201,7 +201,7 @@ class DesignPdf {
     const size = S.sizePt;
     const num = this.dg(index + 1);
     const numSize = size * 1.5;
-    doc.font('arB').fontSize(numSize).fillColor('#FFFFFF');
+    doc.font('digits').fontSize(numSize).fillColor('#FFFFFF');
     const nw = doc.widthOfString(num);
     const nh = doc.heightOfString(num);
     doc.text(num, cx - nw / 2, y + (d - nh) / 2, { lineBreak: false });
@@ -228,12 +228,12 @@ class DesignPdf {
     const size = Q.sizePt;
     const closeParen = this.isRtl ? '\u0028' : ')'; // في RTL القوس بيتعكس في الرسم، فبنكتب المقابل
     const prefix = kind === 'truefalse' ? '' : `${this.dg(number)}${closeParen} `;
-    const prefixW = prefix ? this.width(prefix, size * 1.25, true) : 0;
+    const prefixW = prefix ? this.width(prefix, size * 1.25, true, true) : 0;
     const text = cleanText(q.text);
     const h = this.height(text, w - prefixW, size, false);
     if (prefix) {
       const pSize = size * 1.25; // الأرقام الهندية في Cairo بترسم أصغر من النص
-      this.text(prefix, this.isRtl ? x + w - this.width(prefix, pSize, true) : x, this.y - size * 0.22, { size: pSize, bold: true, color: this.color('primary'), width: this.width(prefix, pSize, true), align: this.isRtl ? 'right' : 'left', lineBreak: false });
+      this.text(prefix, this.isRtl ? x + w - this.width(prefix, pSize, true, true) : x, this.y - size * 0.22, { size: pSize, bold: true, color: this.color('primary'), width: this.width(prefix, pSize, true, true), align: this.isRtl ? 'right' : 'left', lineBreak: false, digits: true });
     }
     const tx = this.isRtl ? x : x + prefixW;
     this.text(text, tx, this.y, { size, bold: false, color: this.color('ink'), width: w - prefixW, align: this.isRtl ? 'right' : 'left' });
@@ -333,6 +333,8 @@ function makeDesignDoc() {
   const doc = new PDFDocument({ size: 'A4', margin: 0, autoFirstPage: true, bufferPages: true });
   doc.registerFont('ar', path.join(FONT_DIR, 'Cairo-Regular.ttf'));
   doc.registerFont('arB', path.join(FONT_DIR, 'Cairo-Bold.ttf'));
+  // خط الأرقام: Plex بيرسم ٥ بذيل واضح، وCairo بيرسمها دايرة مقفولة زي ٠
+  doc.registerFont('digits', path.join(FONT_DIR, 'IBMPlexSansArabic-Bold.ttf'));
   return doc;
 }
 
