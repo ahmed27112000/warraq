@@ -64,3 +64,24 @@ function optionFontPt(options, cols, usableMm = 182) {
   return Math.max(8, Math.round(pt * 2) / 2);
 }
 module.exports.optionFontPt = optionFontPt;
+/**
+ * باليتة القالب الأساسي — مصدر واحد للـPDF والورد.
+ * قبل كده كان لكل مسار جدول ألوان خاص، فالأشرطة وخلفية الكارت والفوتر كانوا
+ * مختلفين بين الملفين. أي لون جديد يتضاف هنا بس.
+ */
+const PALETTE = {
+  purple: '#6B2D8E',
+  yellow: '#F2B233',
+  red: '#C8102E',
+  blue: '#1F6FB2',
+  green: '#1E8449',
+  gold: '#B8860B',
+  sections: ['#C8102E', '#1F6FB2', '#1E8449', '#B8860B'],
+  card: '#FBEDE8',
+  info: '#F4EFF8',
+  infoBorder: '#B9A7CB',
+  ink: '#111111',
+  muted: '#9A93A8',
+};
+module.exports.PALETTE = PALETTE;
+

@@ -657,18 +657,17 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
  */
 /* ------------- قالب «الورقة الملوّنة» (الافتراضي المعتمد من صاحب الشغل) ------------- */
 
-const BRANDED = {
-  ar: {
-    purple: '6B2D8E', yellow: 'F2B233', red: 'C8102E',
-    band: 'FBEDE8', infoBg: 'F4EFF8', infoBorder: 'B9A7CB',
-    sections: ['C8102E', '2E9FD4', '1F8A4C', '6B2D8E'], ink: '1F1F1F',
-  },
-  en: {
-    purple: '6B2D8E', yellow: 'F2B233', red: 'C8102E',
-    band: 'EFF2F7', infoBg: 'F4EFF8', infoBorder: 'B9A7CB',
-    sections: ['1F3B73', '1F8A4C', 'C8102E', '6B2D8E'], ink: '1F1F1F',
-  },
-};
+// نفس باليتة الـPDF بالظبط (branded-style.PALETTE) — مفيش جدول ألوان تاني هنا
+const hexOf = (c) => String(c || '').replace('#', '');
+const BRANDED = (() => {
+  const P = BS.PALETTE;
+  const one = {
+    purple: hexOf(P.purple), yellow: hexOf(P.yellow), red: hexOf(P.red),
+    band: hexOf(P.card), infoBg: hexOf(P.info), infoBorder: hexOf(P.infoBorder),
+    sections: P.sections.map(hexOf), ink: hexOf(P.ink),
+  };
+  return { ar: one, en: one };
+})();
 const AR_ORDINAL = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن'];
 
 const NO_B = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
@@ -805,7 +804,7 @@ function brandedFooter({ brand, pageLabel = null }) {
   ]), 40, P.yellow, AlignmentType.CENTER);
   // التليفون متغيّر من بيانات المدرس — لو مش متسجّل بنحط شرطة خفيفة بدل ما يبقى فاضي
   const phoneCell = cell(
-    phone ? mathRuns(phone, { size: 24, bold: true, color: 'FFFFFF' }) : [new TextRun({ text: '—', size: 24, bold: true, color: 'FFFFFF' })],
+    phone ? mathRuns(phone, { size: 24, bold: true, color: 'FFFFFF' }) : [new TextRun({ text: '', size: 24 })],
     26, P.purple, isRtl ? AlignmentType.LEFT : AlignmentType.RIGHT,
   );
   const spacerCell = new TableCell({
@@ -815,9 +814,8 @@ function brandedFooter({ brand, pageLabel = null }) {
   });
 
   // نفس نسب الـPDF بالظبط: الاسم 34%، الصفحة 40%، التليفون 26%
-  const order = isRtl
-    ? [nameCell, pageCell, phoneCell]
-    : [phoneCell, pageCell, nameCell];
+  // نفس ترتيب الـPDF في الاتجاهين: الاسم على جهة البداية، الصفحة في النص، التليفون على الطرف
+  const order = [nameCell, pageCell, phoneCell];
 
   return new Footer({
     children: [new Table({

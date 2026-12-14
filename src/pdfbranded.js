@@ -16,19 +16,6 @@ const { toDigits } = require('./digits');
 const FONT_DIR = path.join(__dirname, '..', 'public', 'assets', 'fonts');
 const GLOBE = path.join(__dirname, '..', 'public', 'assets', 'globe.png');
 
-const COLORS = {
-  purple: '#6B2D8E',
-  yellow: '#F2B233',
-  red: '#C8102E',
-  blue: '#1F6FB2',
-  green: '#1E8449',
-  ink: '#111111',
-  option: '#1F4E79',
-  card: '#FBEDE8',
-  cardAlt: '#EFF2F7',
-  info: '#F4EFF8',
-  muted: '#9A93A8',
-};
 
 const AR_ORD = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن'];
 const MM = 72 / 25.4;
@@ -36,6 +23,7 @@ const MM = 72 / 25.4;
 const MINI_GAP = 4 * MM;
 // كثافة القالب الافتراضي: مضبوطة على ١٠ أسئلة / ٦ أقسام في صفحة A4 واحدة (r13-v2)
 const BS = require('./branded-style');
+const COLORS = { ...BS.PALETTE, option: '#1F4E79', cardAlt: '#EFF2F7' };
 const PAD = BS.CARD_PAD_MM * MM;
 const OPTS_H = BS.OPT_ROW_MM * MM;
 const LINES_H = BS.ANS_BLOCK_MM * MM;
@@ -185,7 +173,11 @@ class Renderer {
     let cx = align === 'right' ? x + width - total : (align === 'center' ? x + (width - total) / 2 : x);
     runs.forEach((r, i) => {
       if (r.mark) {
-        this.mark(r.s.includes('\u2713') ? 'tick' : 'cross', cx + widths[i] / 2, y + size * 0.36, size * 0.30, color);
+        // العلامة بتترسم نص مش شكل متجهي: كده بتظهر في طبقة النص (نسخ/بحث/قارئ شاشة)
+        doc.font('sym').fontSize(size).fillColor(color);
+        const glyph = r.s.includes('\u2713') ? '\u2713' : '\u2717';
+        const gw = doc.widthOfString(glyph);
+        doc.text(glyph, cx + (widths[i] - gw) / 2, y, { lineBreak: false, features: [] });
       } else {
         doc.font(bold ? 'arB' : 'ar').fontSize(size).fillColor(color);
         doc.text(r.s, cx, y, { lineBreak: false, features: [] });
@@ -515,7 +507,10 @@ class Renderer {
     doc.rect(pageX, y, pageW, h).fill(COLORS.yellow);
 
     this.text(this.brand.name || '', nameX + 6 * MM, y + (h - 10) / 2, { size: 9, bold: true, color: '#FFFFFF', width: nameW - 12 * MM, align: this.isRtl ? 'right' : 'left' });
-    this.text(this.brand.phone || '—', phoneX + 6 * MM, y + (h - 10) / 2, { size: 9, bold: true, color: '#FFFFFF', width: phoneW - 12 * MM, align: this.isRtl ? 'left' : 'right' });
+    // من غير شرطة بديلة: خانة التليفون تفضل فاضية لو مش متسجّل
+    if (this.brand.phone) {
+      this.text(this.brand.phone, phoneX + 6 * MM, y + (h - 10) / 2, { size: 9, bold: true, color: '#FFFFFF', width: phoneW - 12 * MM, align: this.isRtl ? 'left' : 'right' });
+    }
     const pageLabel = this.isRtl
       ? `${toDigits(pageNo, 'ar')} من ${toDigits(totalPages, 'ar')}`
       : `${pageNo} of ${totalPages}`;
@@ -547,7 +542,7 @@ async function renderBrandedPdf({ request = {}, brand = {}, questions = [], with
   r.docTitle = request.title || '';
   r.request = request;
 
-  const palette = [COLORS.red, COLORS.blue, COLORS.green, '#B8860B'];
+  const palette = COLORS.sections;
 
   // ارتفاع المحتوى المتاح في صفحة، وشريط القسم اللي بيتكرر فوق صفحة مكمّلة
   const capOf = (pageIndex, firstBlock) => {
