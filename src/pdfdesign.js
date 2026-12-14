@@ -173,7 +173,7 @@ class DesignPdf {
     const subH = sub ? this.height(sub, w - pad * 2, T.subPt) : 0;
     const boxH = titleH + subH + (sub ? 2 : 0) + pad * 2;
     if (T.box) {
-      doc.lineWidth(T.borderMm * MM).strokeColor(this.color('accent')).roundedRect(x, this.y, w, boxH, radiusOf(w, boxH)).stroke();
+      doc.lineWidth(T.borderMm * MM).strokeColor(this.color('accent')).rect(x, this.y, w, boxH, radiusOf(w, boxH)).stroke();
     }
     let ty = this.y + pad;
     this.text(title, x + pad, ty, { size: T.sizePt, bold: true, color: this.color('accent'), width: w - pad * 2, align: 'center' });
@@ -198,7 +198,7 @@ class DesignPdf {
     const y = this.y;
     labels.forEach((item, i) => {
       const cx = this.isRtl ? x + w - cw * (i + 1) - gap * i : x + cw * i + gap * i;
-      doc.lineWidth(0.35 * MM).roundedRect(cx, y, cw, h, radiusOf(cw, h)).fillAndStroke(hex(I.fill), hex(I.border));
+      doc.lineWidth(0.35 * MM).rect(cx, y, cw, h, radiusOf(cw, h)).fillAndStroke(hex(I.fill), hex(I.border));
       const size = I.sizePt;
       const labelW = this.width(item[0], size, true);
       this.text(item[0], cx + 3 * MM, y + (h - size * 1.25) / 2, { size, bold: true, color: this.color('ink'), width: cw - 6 * MM, align: this.isRtl ? 'right' : 'left' });
@@ -268,7 +268,7 @@ class DesignPdf {
       const tw = Math.min(w - 4 * MM, this.width(text, size, false));
       const boxX = this.isRtl ? (x + w - tw - boxW - 1.5 * MM) : (x + tw + 1.5 * MM);
       const boxY = this.y - h - 0.9 * MM + 0.4 * MM;
-      doc.lineWidth(0.35 * MM).strokeColor(this.color('ink')).roundedRect(boxX, boxY, boxW, boxH, 0.8 * MM).stroke();
+      doc.lineWidth(0.35 * MM).strokeColor(this.color('ink')).rect(boxX, boxY, boxW, boxH).stroke();
     }
   }
 
@@ -294,7 +294,7 @@ class DesignPdf {
       wrapped.forEach((r, j) => {
         const cx = this.isRtl ? x + w - cw * (j + 1) - gap * j : x + cw * j + gap * j;
         const y = this.y;
-        doc.lineWidth(O.borderMm * MM).strokeColor(this.color('border')).roundedRect(cx, y, cw, rowH, radiusOf(cw, rowH)).stroke();
+        doc.lineWidth(O.borderMm * MM).strokeColor(this.color('border')).rect(cx, y, cw, rowH, radiusOf(cw, rowH)).stroke();
         const isCorrect = mark !== null && Number(mark) === r.idx;
         const ink = isCorrect ? color : this.color('ink');
         // الحرف في أقصى شمال الصندوق بلون ذهبي عادي، والنص على اليمين
@@ -318,7 +318,7 @@ class DesignPdf {
     const w = this.page.w - this.margin * 2;
     const lineGap = 4.2 * MM;
     const h = count * lineGap + 3.0 * MM;
-    doc.lineWidth(A.borderMm * MM).strokeColor(this.color('border')).roundedRect(x, this.y, w, h, radiusOf(w, h)).stroke();
+    doc.lineWidth(A.borderMm * MM).strokeColor(this.color('border')).rect(x, this.y, w, h, radiusOf(w, h)).stroke();
     for (let i = 0; i < count; i += 1) {
       const ly = this.y + 4 * MM + i * lineGap;
       doc.moveTo(x + 3 * MM, ly).lineTo(x + w - 3 * MM, ly)
