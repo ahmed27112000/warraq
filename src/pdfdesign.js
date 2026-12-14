@@ -239,14 +239,15 @@ class DesignPdf {
     this.y = y + d + 0.8 * MM;
   }
 
-  questionBlock(q, number, kind, color) {
+  questionBlock(q, number, kind, color, showNumber = true) {
     const { doc } = this;
     const Q = this.design.question;
     const x = this.margin;
     const w = this.page.w - this.margin * 2;
     const size = Q.sizePt;
     const closeParen = this.isRtl ? '\u0028' : ')'; // في RTL القوس بيتعكس في الرسم، فبنكتب المقابل
-    const prefix = kind === 'truefalse' ? '' : `${this.dg(number)}${closeParen} `;
+    // رقم السؤال بيتكتب مرة واحدة: في دايرة رأس القسم لو السؤال أول واحد في قسمه، وإلا في نص السؤال
+    const prefix = (kind === 'truefalse' || !showNumber) ? '' : `${this.dg(number)}${closeParen} `;
     const prefixW = prefix ? this.width(prefix, size * 1.25, true, true) : 0;
     const text = cleanText(q.text);
     const h = this.height(text, w - prefixW, size, false);
@@ -453,7 +454,7 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
       itemsOnPage += 1;
       plan[qGlobal] = pageIdx;
       qGlobal += 1;
-      r.questionBlock(q, qGlobal, group.kind, color); // ترقيم متصل على مستوى الورقة
+      r.questionBlock(q, qGlobal, group.kind, color, qi > 0); // أول سؤال في القسم رقمه في الدايرة
       if (group.kind === 'options') r.optionsBlock(q.options || [], { letters, color, mark: withAnswers ? q.correct_index : null });
       else if (group.kind === 'text') {
         if (withAnswers) {

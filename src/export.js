@@ -2098,7 +2098,8 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
           spacing: { before: 0, after: 0, line: 250 },
           children: [
             // ترقيم متصل على مستوى الورقة
-            ...plainRuns(`${toDigits(qIdx, brand.lang === 'en' ? 'en' : 'ar')}) `, { size: STYLE.QUESTION_PT * 2, bold: true, color: D.colors.primary }),
+            // أول سؤال في القسم رقمه في دايرة الرأس — مش بنكرره في النص
+            ...(qi > 0 ? plainRuns(`${toDigits(qIdx, brand.lang === 'en' ? 'en' : 'ar')}) `, { size: STYLE.QUESTION_PT * 2, bold: true, color: D.colors.primary }) : []),
             ...plainRuns(cleanText(q.text), { size: STYLE.QUESTION_PT * 2, color: D.colors.ink }),
           ],
         }));
