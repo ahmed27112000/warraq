@@ -264,8 +264,9 @@ class DesignPdf {
     if (kind === 'truefalse') {
       // المربع ملزوق في آخر كلمة من السؤال مش في الطرف التاني من الورقة
       // مربع ( ) ملزوق في آخر كلمة من السؤال: بنرسمه مستطيل مرسوم بدل نص الأقواس
-      const boxW = 9 * MM;
-      const boxH = 5 * MM;
+      // نفس مقاس مربع الورد بالظبط (مربع صغير مش مستطيل عريض)
+      const boxW = 2.9 * MM;
+      const boxH = 2.9 * MM;
       const tw = Math.min(w - 4 * MM, this.width(text, size, false));
       const boxX = this.isRtl ? (x + w - tw - boxW - 1.5 * MM) : (x + tw + 1.5 * MM);
       const boxY = this.y - h - 0.9 * MM + 0.4 * MM;
