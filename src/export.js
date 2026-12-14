@@ -1964,7 +1964,8 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
           pageBreakBefore: breakOnQuestion,
           spacing: { before: 0, after: 0, line: 250 },
           children: [
-            ...plainRuns(`${toDigits(qi + 1, brand.lang === 'en' ? 'en' : 'ar')}) `, { size: STYLE.QUESTION_PT * 2, bold: true, color: D.colors.primary }),
+            // ترقيم متصل على مستوى الورقة
+            ...plainRuns(`${toDigits(qIdx, brand.lang === 'en' ? 'en' : 'ar')}) `, { size: STYLE.QUESTION_PT * 2, bold: true, color: D.colors.primary }),
             ...plainRuns(cleanText(q.text), { size: STYLE.QUESTION_PT * 2, color: D.colors.ink }),
           ],
         }));

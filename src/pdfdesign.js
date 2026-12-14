@@ -433,7 +433,7 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
       itemsOnPage += 1;
       plan[qGlobal] = pageIdx;
       qGlobal += 1;
-      r.questionBlock(q, qi + 1, group.kind, color);
+      r.questionBlock(q, qGlobal, group.kind, color); // ترقيم متصل على مستوى الورقة
       if (group.kind === 'options') r.optionsBlock(q.options || [], { letters, color, mark: withAnswers ? q.correct_index : null });
       else if (group.kind === 'text') {
         if (withAnswers) {
