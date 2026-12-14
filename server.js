@@ -26,6 +26,7 @@ const { buildExamDocx } = require('./src/export');
 const { inspectDocx, designMinPt } = require('./src/qa');
 const { normalizeDesign, isDefaultDesign } = require('./src/design-template');
 const { renderDesignPdf } = require('./src/pdfdesign');
+const { docxPagePlan } = require('./src/export');
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -568,7 +569,7 @@ async function deliverRequestCore({ bundle, mode = 'full', note = null, files = 
             };
             pdf = isDefaultDesign(brand.design)
               ? await renderBrandedPdf({ request: pdfRequest, brand, questions, withAnswers })
-              : await renderDesignPdf({ request: pdfRequest, brand, questions, withAnswers });
+              : await renderDesignPdf({ request: pdfRequest, brand, questions, withAnswers, forcedPlan: docxPagePlan({ brand, questions, withAnswers }) });
           } catch (err) {
             console.error('branded pdf failed, falling back to libreoffice:', err && err.message);
             pdf = null;
@@ -966,6 +967,7 @@ app.get('/admin/requests/:id/print', adminOnly, async (req, res) => {
       brand,
       questions: bundle.questions,
       withAnswers: withAnswersPdf,
+      forcedPlan: docxPagePlan({ brand, questions: bundle.questions, withAnswers: withAnswersPdf }),
     });
     const label = `${bundle.request.title} - ${withAnswersPdf ? 'بالحل' : 'بدون حل'}.pdf`;
     res.setHeader('Content-Type', 'application/pdf');
@@ -1008,6 +1010,7 @@ app.get('/teacher/requests/:id/print', teacherOnly, async (req, res) => {
       brand,
       questions: bundle.questions,
       withAnswers: withAnswersPdf,
+      forcedPlan: docxPagePlan({ brand, questions: bundle.questions, withAnswers: withAnswersPdf }),
     });
     const label = `${bundle.request.title} - ${withAnswersPdf ? 'بالحل' : 'بدون حل'}.pdf`;
     res.setHeader('Content-Type', 'application/pdf');

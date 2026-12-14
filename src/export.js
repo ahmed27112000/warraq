@@ -1907,11 +1907,11 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
   // توزيع الفراغ: بنقيس الورقة بنفس مولّد الـPDF (نفس الأرقام) وبعدين نحط المسافة الزايدة
   // بين الأقسام كـspacer، زي ما الـPDF بيعمل بالظبط.
   let sectionGapTw = 0;
-  let designPlan = []; // خطة الصفحات من نفس مولّد الـPDF: صفحة كل سؤال بالترتيب
+  // خطة الصفحات: من قياس الـDOCX نفسه — وهي نفس الخطة اللي الـPDF بيمشي عليها
+  let designPlan = docxPagePlan({ brand, questions, withAnswers });
   try {
     // نفس منطق PDF: المسافة بين الأقسام من الفراغ الفاضي بسقف ٤مم (مفيش مسافة أساسية كبيرة)
     const m2 = measureDesignSheet({ request, brand, questions, withAnswers });
-    designPlan = Array.isArray(m2.plan) ? m2.plan : [];
     if (m2.sections > 1 && m2.freeMm > 4) {
       const slots = Math.max(1, m2.sections - 1);
       const extra = Math.min(m2.freeMm / (slots + 2), 4);
@@ -2011,7 +2011,11 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
     sections: [{
       properties: {
         page: {
-          margin: { top: 0, right: mmTw(12), bottom: mmTw(16), left: mmTw(12), header: 0, footer: mmTw(6) },
+          // الهيدر بياخد مساحته فوق، فالمحتوى بيبدأ تحته بدل ما يتراكب معاه في الصفحات بعد الأولى
+          margin: {
+            top: mmTw((Number(D.header && D.header.heightMm) || 26) + (Number(D.header && D.header.stripeMm) || 2) + 3),
+            right: mmTw(12), bottom: mmTw(16), left: mmTw(12), header: 0, footer: mmTw(6),
+          },
         },
       },
       headers: { default: designHeader({ brand, assets }) },
@@ -2028,4 +2032,65 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
 }
 
 
-module.exports = { buildExamDocx, cleanColor, answerText, LAYOUTS, buildDesignDoc };
+
+/**
+ * خطة صفحات الـDOCX: بتحسب ارتفاع كل سؤال بأرقام الـDOCX الحقيقية (سطور النص،
+ * صفوف الخيارات، سطور الإجابة، المسافات) وتوزّعها على صفحات بارتفاع آمن.
+ * الخطة دي هي المرجع للـPDF كمان، فالورقتين بيطلعوا بنفس التقسيم.
+ */
+const DOCX_PAGE_MM = 228; // ارتفاع آمن للصفحة جوه الـDOCX (أقل من مساحة الـPDF)
+function docxPagePlan({ brand = {}, questions = [], withAnswers = false } = {}) {
+  const D = brand.design || {};
+  const contentMm = 186;
+  const lineMm = (pt) => Number(pt || 12) * 0.352778 * 1.32;
+  const groups = [];
+  questions.forEach((q) => {
+    const key = sectionKey(q);
+    const last = groups[groups.length - 1];
+    if (last && last.key === key) last.items.push(q);
+    else groups.push({ key, items: [q] });
+  });
+  const plan = [];
+  let page = 0;
+  let y = 62; // هيدر + بلوك العنوان + صف البيانات
+  const textH = (text, size) => Math.max(1, Math.ceil(measureMm(String(text || ''), { font: 'cairo-r', size }) / (contentMm - 10))) * lineMm(size);
+  const qHeight = (q) => {
+    const kind = brandedKindOf(q);
+    const size = (D.question && D.question.sizePt) || 13;
+    let h = textH(q.text, size) + 1.2;
+    if (kind === 'options') {
+      const O = D.options || {};
+      const cols = Math.max(1, Math.min(4, Number(O.columns) || 2));
+      const opts = Array.isArray(q.options) ? q.options : [];
+      const cellMm = (contentMm - (Number(O.gapMm) || 3) * (cols - 1)) / cols;
+      const os = Number(O.sizePt) || 12;
+      for (let i = 0; i < opts.length; i += cols) {
+        const row = opts.slice(i, i + cols);
+        const lines = Math.max(1, ...row.map((o) => Math.ceil(measureMm(String(o || ''), { font: 'cairo-r', size: os }) / (cellMm - 8))));
+        h += lines * lineMm(os) + 3.2;
+      }
+    } else if (kind === 'text' && !withAnswers) {
+      const lines = Math.max(1, Number((D.answers && D.answers.lines) || 2));
+      h += lines * 8 + 2.5;
+    } else if (withAnswers) {
+      h += 9;
+    }
+    return h;
+  };
+  groups.forEach((g, gi) => {
+    const headH = 14;
+    const firstH = g.items.length ? qHeight(g.items[0]) : 0;
+    if (gi > 0 && y + headH + firstH > DOCX_PAGE_MM) { page += 1; y = 18; }
+    y += headH;
+    g.items.forEach((q) => {
+      const h = qHeight(q);
+      if (y + h > DOCX_PAGE_MM) { page += 1; y = 18; }
+      plan.push(page);
+      y += h + 2.7;
+    });
+    y += 2;
+  });
+  return plan;
+}
+
+module.exports = { buildExamDocx, cleanColor, answerText, LAYOUTS, buildDesignDoc, docxPagePlan };

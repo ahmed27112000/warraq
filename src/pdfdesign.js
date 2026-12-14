@@ -494,7 +494,7 @@ function measureDesignSheet({ request = {}, brand = {}, questions = [], withAnsw
   return { pages, freeMm, sections: probe.sections, plan: probe.plan || [] };
 }
 
-async function renderDesignPdf({ request = {}, brand = {}, questions = [], withAnswers = false } = {}) {
+async function renderDesignPdf({ request = {}, brand = {}, questions = [], withAnswers = false, forcedPlan = null } = {}) {
   const isRtl = String(brand.lang || 'ar').toLowerCase() !== 'en';
   // نفس مصدر الدرجة اللي الـDOCX بياخده (الطلب) — عشان الرقم يظهر في الاتنين
   if (!brand.marks && request && request.total_marks != null && request.total_marks !== '') {
@@ -522,7 +522,10 @@ async function renderDesignPdf({ request = {}, brand = {}, questions = [], withA
   // توازن الصفحات: لو صفحة أولى مليانة وآخر صفحة فيها فراغ كبير، بننقل آخر سؤال
   // من الصفحة الأولى للي بعدها — عشان مفيش صفحة مليانة وصفحة نصها أبيض
   let forceBreak = new Set();
-  if (probePages > 1 && probe && Array.isArray(probe.pageStats) && probe.pageStats.length > 1) {
+  // خطة واحدة للورقتين: لو الـDOCX حسب خطة، الـPDF بيمشي عليها بالظبط
+  if (Array.isArray(forcedPlan) && forcedPlan.length) {
+    forcedPlan.forEach((pg, i) => { if (i > 0 && pg !== forcedPlan[i - 1]) forceBreak.add(i); });
+  } else if (probePages > 1 && probe && Array.isArray(probe.pageStats) && probe.pageStats.length > 1) {
     const st = probe.pageStats;
     const first = st[0];
     const last = st[st.length - 1];
