@@ -303,6 +303,7 @@ class DesignPdf {
   }
 
   newPage() {
+    this.pageNo = (this.pageNo || 1) + 1;
     const { doc } = this;
     doc.addPage();
     this.header();
@@ -345,7 +346,7 @@ function isFillBlank(q) {
   return /أكمل|اكمل|fill/i.test(name);
 }
 
-function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, extraGap, baseGap, density }) {
+function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, extraGap, baseGap, density, gaps }) {
   const sectionGap = baseGap == null ? 0 : baseGap;
   const r = new DesignPdf(doc, { brand });
   if (density) r.density = density;
@@ -360,6 +361,12 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
     ? brand.design.colors.sections
     : [brand.design.colors.primary];
 
+  // توزيع الفراغ المتبقي في كل صفحة على المسافات بين الأسئلة (مسافات متساوية ومفيش فراغ كبير في الآخر)
+  let pageIdx = 0;
+  let itemsOnPage = 0;
+  const pageStats = [];
+  const pageLimit = () => r.page.h - r.footerH;
+
   const groups = [];
   questions.forEach((q) => {
     const key = sectionKey(q);
@@ -373,7 +380,13 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
     const color = palette[gi % palette.length];
     // المسافة الزايدة بتتوزع بين الأقسام (مش أول قسم) عشان الورقة تتفرش على طول الصفحة
     if (gi > 0) r.y += sectionGap + extraGap;
+    const yHeadBefore = r.y;
     r.ensure(20 * MM);
+    if (r.y < yHeadBefore) { // كسر صفحة عند بداية القسم
+      pageStats[pageIdx] = { items: itemsOnPage, free: pageLimit() - yHeadBefore };
+      pageIdx += 1;
+      itemsOnPage = 0;
+    }
     r.sectionHead(gi, group.kind, color, group.typeName);
     r.currentSection = { gi, kind: group.kind, color, typeName: group.typeName };
     group.items.forEach((q, qi) => {
@@ -394,7 +407,17 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
         blockH += withAnswers ? 9 * MM : (r.design.answers.lines * 4.2 * MM + 5.0 * MM);
       }
       blockH += 1.0 * MM * den;
+      if (gaps && gaps[pageIdx] && itemsOnPage > 0) r.y += gaps[pageIdx];
+      const yBefore = r.y;
       r.ensure(blockH);
+      const yAfterEnsure = r.y;
+      const brokeBefore = yAfterEnsure < yBefore;
+      if (brokeBefore) {
+        pageStats[pageIdx] = { items: itemsOnPage, free: pageLimit() - yBefore };
+        pageIdx += 1;
+        itemsOnPage = 0;
+      }
+      itemsOnPage += 1;
       r.questionBlock(q, qi + 1, group.kind, color);
       if (group.kind === 'options') r.optionsBlock(q.options || [], { letters, color, mark: withAnswers ? q.correct_index : null });
       else if (group.kind === 'text') {
@@ -409,10 +432,17 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
         }
       }
       r.y += 1.0 * MM;
+      // لو الرسم نفسه كسر صفحة (PDFKit بيكسر تلقائي)، بنسجّل الفراغ اللي كان فاضل
+      if (r.y < yAfterEnsure) {
+        pageStats[pageIdx] = { items: itemsOnPage, free: pageLimit() - yAfterEnsure };
+        pageIdx += 1;
+        itemsOnPage = 0;
+      }
     });
   });
 
-  return { r, sections: groups.length };
+  pageStats[pageIdx] = { items: itemsOnPage, free: pageLimit() - r.y };
+  return { r, sections: groups.length, pageStats };
 }
 
 /** يقيس الورقة من غير ما يرجّع ملف: عدد الصفحات والمساحة الفاضية في آخر صفحة (مم). */
@@ -455,8 +485,36 @@ async function renderDesignPdf({ request = {}, brand = {}, questions = [], withA
     density = d; probe = pr; probePages = pg;
     if (pg === 1) break;
   }
+  // خطة المسافات: الفراغ الفاضل في كل صفحة بيتوزّع بالتساوي بين أسئلتها،
+  // وبنقلّلها لو اتسببت إن سؤال يتزحزح لصفحة تانية (يعني عدد أسئلة الصفحة قل)
+  const baseStats = (probe && probe.pageStats) ? probe.pageStats : [];
+  let gaps = baseStats.map((st, i) => {
+    if (!st || !st.items || st.items < 2 || st.free <= 3 * MM) return 0;
+    // آخر صفحة: مفيش سؤال هيتزحزح بعدها، فالمسافة تقدر توصل لحد أكبر
+    if (i === baseStats.length - 1) {
+      // آخر صفحة: مفيش بعدها حاجة، فنوزّع الفراغ كله تقريبًا على المسافات
+      return Math.min(st.free / Math.max(1, st.items - 0.5), 40 * MM);
+    }
+    return Math.min(st.free / (st.items + 1), 12 * MM);
+  });
+  for (let attempt = 0; attempt < 4 && gaps.some((g) => g > 0); attempt += 1) {
+    const testDoc = makeDesignDoc();
+    testDoc.on('data', () => {});
+    const tp = paintDesignSheet(testDoc, { ...opts, extraGap: 0, baseGap, density, gaps });
+    testDoc.end();
+    let shrunk = false;
+    (tp.pageStats || []).forEach((st, i) => {
+      const base = baseStats[i];
+      if (st && base && base.items && st.items < base.items && gaps[i] > 0) {
+        gaps[i] = gaps[i] / 2;
+        shrunk = true;
+      }
+    });
+    if (!shrunk) break;
+  }
+  const gapsUsed = gaps.some((g) => g > 0);
   let extraGap = 0;
-  if (probePages === 1 && probe) {
+  if (!gapsUsed && probePages === 1 && probe) {
     const free = (probe.r.page.h - probe.r.footerH) - probe.r.y;
     const slots = Math.max(1, probe.sections - 1);
     if (free > 4 * MM) extraGap = Math.min(free / (slots + 2), 4 * MM); // سقف ٤مم، والباقي فوق/تحت
@@ -477,7 +535,7 @@ async function renderDesignPdf({ request = {}, brand = {}, questions = [], withA
   const chunks = [];
   doc.on('data', (c) => chunks.push(c));
   const done = new Promise((resolve, reject) => { doc.on('end', () => resolve(Buffer.concat(chunks))); doc.on('error', reject); });
-  const { r } = paintDesignSheet(doc, { ...opts, extraGap, baseGap, density });
+  const { r } = paintDesignSheet(doc, { ...opts, extraGap, baseGap, density, gaps });
 
   const total = doc.bufferedPageRange().count;
   for (let i = 0; i < total; i += 1) {
