@@ -689,7 +689,7 @@ function brandedNames(brand) {
     ? (brand.name || '')
     : (brand.teacher_name_en || latinName(brand.name || '') || brand.name || '');
   const subject = isRtl ? (brand.subject || '') : subjectEn(brand.subject || '');
-  const tag = brand.tagline || '';
+  const tag = BS.cleanTagline ? BS.cleanTagline(brand.tagline) : (brand.tagline || '');
   return { isRtl, name, subject, tag };
 }
 
@@ -1254,7 +1254,8 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
           spacing: { before: 0, after: 0, line: Math.round(BS.Q_PT * BS.LINE_FACTOR * 20), lineRule: 'exact' },
           children: [
             ...mathRuns(cleanText(question.text || ''), { size: BS.Q_PT * 2, bold: true, color: P.ink }),
-            ...mathRuns(`    ( ${mark} )`, { size: BS.Q_PT * 2, bold: true, color: withAnswers ? color : P.ink }),
+            // مسافة غير قابلة للكسر: القوسين ما ينزلوش لوحدهم سطر جديد في الورد
+            ...mathRuns(`\u00A0\u00A0\u00A0( ${mark} )`, { size: BS.Q_PT * 2, bold: true, color: withAnswers ? color : P.ink }),
           ],
         });
       }

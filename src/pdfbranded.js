@@ -32,6 +32,8 @@ const COLORS = {
 
 const AR_ORD = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن'];
 const MM = 72 / 25.4;
+// مسافة بين الهيدر المصغّر وأول شريط قسم في الصفحات بعد الأولى
+const MINI_GAP = 4 * MM;
 // كثافة القالب الافتراضي: مضبوطة على ١٠ أسئلة / ٦ أقسام في صفحة A4 واحدة (r13-v2)
 const BS = require('./branded-style');
 const PAD = BS.CARD_PAD_MM * MM;
@@ -209,7 +211,7 @@ class Renderer {
     const name = this.brand.name || '';
     const subject = this.brand.subject || '';
     // الهيدر: اسم المدرس | المادة — السلوجن
-    const tag = this.brand.tagline || '';
+    const tag = BS.cleanTagline ? BS.cleanTagline(this.brand.tagline) : (this.brand.tagline || '');
     const line = [name, [subject, tag].filter(Boolean).join(' — ')].filter(Boolean).join('  |  ');
     const textW = this.page.w - this.margin * 2 - globe - 4 * MM;
     const tx = this.isRtl ? this.margin : this.margin + globe + 4 * MM;
@@ -224,11 +226,12 @@ class Renderer {
     doc.rect(0, 0, this.page.w, h).fill(COLORS.purple);
     doc.rect(0, h, this.page.w, 1.2 * MM).fill(COLORS.yellow);
     const name = this.brand.name || '';
-    const sub = [this.brand.subject, this.brand.tagline].filter(Boolean).join(' — ');
+    const sub = [this.brand.subject, BS.cleanTagline ? BS.cleanTagline(this.brand.tagline) : this.brand.tagline].filter(Boolean).join(' — ');
     const line = [name, sub].filter(Boolean).join(this.isRtl ? '  |  ' : '  |  ');
     const w = this.page.w - this.margin * 2;
     this.richText(line, this.margin, (h - 10) / 2 + 1, { size: 9.5, bold: true, color: '#FFFFFF', width: w, align: this.isRtl ? 'right' : 'left' });
-    this.y = h + 1.2 * MM;
+    // مسافة تحت الهيدر المصغّر عشان شريط القسم ما يلزقش فيه ويتقصّ من فوق
+    this.y = h + 1.2 * MM + MINI_GAP;
   }
 
   /** بانر العنوان: أحمر بعلمين على الجانبين */
@@ -339,8 +342,9 @@ class Renderer {
 
   /** أقصى ارتفاع محتوى متاح في صفحة معيّنة. */
   capacity(pageIndex) {
-    const extra = pageIndex === 0 ? this.infoBlockHeight() : 0;
-    return this.page.h - this.footerH - this.margin - this.topOffset() - extra - 2 * MM;
+    // الصفحات بعد الأولى بتبدأ تحت الهيدر المصغّر مباشرة، فالمتاح فيها أكبر
+    const start = pageIndex === 0 ? this.topOffset() + this.infoBlockHeight() : (8 * MM + 1.2 * MM + MINI_GAP);
+    return this.page.h - this.footerH - start - 1 * MM;
   }
 
   /** كارت سؤال: خلية رقم ملوّنة + نص + اختيارات + قوس صح/خطأ */

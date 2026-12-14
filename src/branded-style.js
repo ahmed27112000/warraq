@@ -25,3 +25,11 @@ module.exports = {
   LINE_FACTOR: 1.2,      // نسبة ارتفاع السطر للخط (زي pdfkit)
   USABLE_MM: 210,        // ارتفاع المحتوى المتاح في الصفحة (بعد الهيدر والفوتر)
 };
+
+// شعار المدرس: لو الشعار مجرد لافتة فاضية ("الطالب" / "الطالبة") مش بنطبعه
+const TAG_LABEL = /^الطالب(ة)?\s*:?\s*$/;
+function cleanTagline(t) {
+  const v = String(t || '').trim();
+  return TAG_LABEL.test(v) ? '' : v;
+}
+module.exports.cleanTagline = cleanTagline;
