@@ -32,11 +32,12 @@ const COLORS = {
 const AR_ORD = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن'];
 const MM = 72 / 25.4;
 // كثافة القالب الافتراضي: مضبوطة على ١٠ أسئلة / ٦ أقسام في صفحة A4 واحدة (r13-v2)
-const PAD = 1.6 * MM;
-const OPTS_H = 4.6 * MM;
-const LINES_H = 6.6 * MM;
-const Q_SIZE = 13;   // مقاس نص السؤال
-const O_SIZE = 11.5; // مقاس الاختيارات
+const BS = require('./branded-style');
+const PAD = BS.CARD_PAD_MM * MM;
+const OPTS_H = BS.OPT_ROW_MM * MM;
+const LINES_H = BS.ANS_BLOCK_MM * MM;
+const Q_SIZE = BS.Q_PT;   // مقاس نص السؤال
+const O_SIZE = BS.OPT_PT; // مقاس الاختيارات
 
 /**
  * pdfkit/fontkit بيشكّل العربي ويرتّب RTL بنفسه. بيعكس كل النص في سياق RTL،
@@ -56,7 +57,7 @@ function kindOf(q) {
 class Renderer {
   constructor(doc, { isRtl, brand }) {
     this.doc = doc;
-    this.cardGap = 0.9 * MM;
+    this.cardGap = BS.CARD_GAP_MM * MM;
     this.isRtl = isRtl;
     this.brand = brand || {};
     this.page = { w: doc.page.width, h: doc.page.height };
@@ -271,7 +272,7 @@ class Renderer {
 
   /** ارتفاع شريط القسم + الفاصل اللي بعده. */
   sectionBlockHeight() {
-    return 4.2 * MM + 0.6 * MM;
+    return BS.SEC_BAR_MM * MM + BS.SEC_GAP_MM * MM;
   }
 
   /** من أول الصفحة لحد أول محتوى (هيدر + شريط العنوان). */

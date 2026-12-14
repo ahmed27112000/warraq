@@ -20,6 +20,7 @@ const fs = require('fs');
 const { forceLtrDocx } = require('./docxltr');
 const { kindOf: sectionKindOf, sectionKey, sectionTitle, cleanText } = require('./sections');
 const STYLE = require('./paper-style');
+const BS = require('./branded-style');
 const { postProcess } = require('./docxpost');
 const { prepareBadges } = require('./design-assets');
 const { ShapeRun } = require('docx/shapes');
@@ -786,8 +787,11 @@ function brandedFooter({ brand }) {
     mathRuns(isRtl ? name : String(name).toUpperCase(), { size: 24, bold: true, color: 'FFFFFF' }),
     36, P.purple, isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
   );
+  // نفس صيغة الـPDF: «1 من 1»
   const pageCell = cell([
     new TextRun({ children: [PageNumber.CURRENT], size: 24, bold: true, color: '1F1F1F', font: FONT }),
+    new TextRun({ text: isRtl ? ' من ' : ' of ', size: 24, bold: true, color: '1F1F1F', font: FONT }),
+    new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 24, bold: true, color: '1F1F1F', font: FONT }),
   ], 14, P.yellow, AlignmentType.CENTER);
   // التليفون متغيّر من بيانات المدرس — لو مش متسجّل بنحط شرطة خفيفة بدل ما يبقى فاضي
   const phoneCell = cell(
@@ -911,25 +915,25 @@ function brandedSectionHead(index, color, text, brand) {
       left: { style: BorderStyle.SINGLE, size: 12, color: '1F1F1F' },
       right: { style: BorderStyle.SINGLE, size: 12, color: '1F1F1F' },
     },
-    margins: { top: 40, bottom: 40, left: 0, right: 0 },
+    margins: { top: mmTw(0.3), bottom: mmTw(0.3), left: 0, right: 0 },
     verticalAlign: VerticalAlign.CENTER,
     children: [new Paragraph({
       alignment: AlignmentType.CENTER,
-      spacing: { before: 0, after: 0 },
-      children: [new TextRun({ text: String(index + 1), bold: true, size: 28, color, font: FONT })],
+      spacing: { before: 0, after: 0, line: mmTw(BS.NUM_PT * 0.3528), lineRule: 'exact' },
+      children: [new TextRun({ text: String(index + 1), bold: true, size: BS.NUM_PT * 2, color, font: FONT })],
     })],
   });
   const barCell = new TableCell({
     width: { size: 94, type: WidthType.PERCENTAGE },
     shading: { type: ShadingType.CLEAR, fill: color, color: 'auto' },
     borders: noBorders(),
-    margins: { top: 60, bottom: 60, left: 160, right: 160 },
+    margins: { top: mmTw(0.3), bottom: mmTw(0.3), left: mmTw(2), right: mmTw(2) },
     verticalAlign: VerticalAlign.CENTER,
     children: [new Paragraph({
       bidirectional: isRtl,
       alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
-      spacing: { before: 0, after: 0 },
-      children: mathRuns(text, { size: 26, bold: true, color: 'FFFFFF' }),
+      spacing: { before: 0, after: 0, line: mmTw(BS.NUM_PT * 0.3528), lineRule: 'exact' },
+      children: mathRuns(text, { size: BS.NUM_PT * 2, bold: true, color: 'FFFFFF' }),
     })],
   });
   return new Table({
@@ -963,7 +967,7 @@ function brandedQuestionBand(number, color, brand, children, opts = {}) {
     width: { size: 95, type: WidthType.PERCENTAGE },
     shading: { type: ShadingType.CLEAR, fill: P.band, color: 'auto' },
     borders: noBorders(),
-    margins: { top: 20, bottom: 20, left: 140, right: 140 },
+    margins: { top: mmTw(BS.CARD_PAD_MM), bottom: mmTw(BS.CARD_PAD_MM), left: mmTw(BS.CARD_PAD_MM), right: mmTw(BS.CARD_PAD_MM) },
     verticalAlign: VerticalAlign.CENTER,
     children,
   });
@@ -993,13 +997,13 @@ function brandedOptions(options, { color, letters, brand, mark = null }) {
       children: [new Paragraph({
         bidirectional: isRtl,
         alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
-        spacing: { before: 0, after: 0, line: 250 },
+        spacing: { before: 0, after: 0, line: Math.round(BS.OPT_PT * BS.LINE_FACTOR * 20), lineRule: 'exact' },
         children: [
-          ...mathRuns(isCorrect ? '\u2713 ' : '', { size: 26, bold: true, color }),
+          ...mathRuns(isCorrect ? '\u2713 ' : '', { size: BS.OPT_PT * 2, bold: true, color }),
           ...(circleRun(isRtl ? 'ar' : 'en', color, i)
-            ? [circleRun(isRtl ? 'ar' : 'en', color, i), new TextRun({ text: ' ', size: 24, font: FONT })]
-            : [new TextRun({ text: `(${letter})`, bold: true, size: 26, color, font: FONT, rightToLeft: isRtl }), new TextRun({ text: '\u00A0 ', size: 26, font: FONT })]),
-          ...mathRuns(opt, { size: 26, bold: isCorrect, color: isCorrect ? color : P.ink }),
+            ? [circleRun(isRtl ? 'ar' : 'en', color, i), new TextRun({ text: ' ', size: BS.OPT_PT * 2, font: FONT })]
+            : [new TextRun({ text: `(${letter})`, bold: true, size: BS.OPT_PT * 2, color, font: FONT, rightToLeft: isRtl }), new TextRun({ text: '\u00A0 ', size: BS.OPT_PT * 2, font: FONT })]),
+          ...mathRuns(opt, { size: BS.OPT_PT * 2, bold: isCorrect, color: isCorrect ? color : P.ink }),
         ],
       })],
     });
@@ -1020,7 +1024,7 @@ function brandedAnswerLines(count, brand) {
   for (let i = 0; i < count; i += 1) {
     rows.push(new Paragraph({
       bidirectional: isRtl,
-      spacing: { before: STYLE.ANSWER_LINE_GAP_TWIPS, after: 0, line: 20, lineRule: 'exact' },
+      spacing: { before: mmTw(BS.ANS_LINE_MM - 0.35), after: 0, line: 20, lineRule: 'exact' },
       indent: { left: 60, right: 60 },
       border: { bottom: { style: BorderStyle.DOTTED, size: 8, color: shades[i % shades.length], space: 2 } },
       children: [new TextRun({ text: '', size: 2 })],
@@ -1052,10 +1056,10 @@ function brandedEstimate(question, kind, withAnswers) {
   // الارتفاعات دي مقاسة من رندر حقيقي بـ LibreOffice (كارت + المسافة اللي بعده)
   const textLen = String(question.text || '').length + 24;
   const lines = Math.max(1, Math.ceil(textLen / 72));
-  let h = 500 + (lines - 1) * 260;
-  if (kind === 'options') h += 412;
-  else if (kind === 'truefalse') h += 496;
-  else h += withAnswers ? 540 : 925;
+  let h = 500 + (lines - 1) * Math.round(BS.Q_PT * BS.LINE_FACTOR * 20);
+  if (kind === 'options') h += 290;
+  else if (kind === 'truefalse') h += 60;
+  else h += withAnswers ? 250 : 390;
   return h;
 }
 
@@ -1098,9 +1102,17 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
 
   const body = [];
   body.push(brandedTitle(request, brand));
-  body.push(spacerTwips(STYLE.SECTION_GAP_TWIPS));
+  body.push(spacerTwips(mmTw(BS.SEC_GAP_MM)));
   body.push(brandedInfoRow(request, brand));
-  body.push(spacerTwips(200));
+  // نفس مساحة الـPDF بين بوكس البيانات وأول شريط قسم
+  body.push(spacerTwips(mmTw(BS.FIRST_HEAD_MM)));
+  let headsSoFar = 0;
+  const pushSectionHead = (gi, kind, color, typeName, lead = true) => {
+    if (lead && headsSoFar > 0) body.push(spacerTwips(mmTw(BS.SEC_LEAD_MM)));
+    body.push(brandedSectionHead(gi, color, brandedSectionTitle(kind, gi, brand, typeName), brand));
+    body.push(spacerTwips(mmTw(BS.SEC_GAP_MM)));
+    headsSoFar += 1;
+  };
 
   // توزيع الصفحات بالتساوي: بنحسب ارتفاع كل بلوك وبنقطّع عند أقرب نقطة للنص المستهدف،
   // عشان مايطلعش صفحة فيها سؤال أو اتنين والباقي فاضي
@@ -1131,15 +1143,13 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
       // عشان الصفحة ما تبدأش بسؤال من غير عنوان القسم
       if (started.has(b.index)) {
         const c = palette[b.index % palette.length];
-        body.push(brandedSectionHead(b.index, c, brandedSectionTitle(b.kind, b.index, brand, b.typeName), brand));
-        body.push(spacerTwips(STYLE.SECTION_GAP_TWIPS));
+        pushSectionHead(b.index, b.kind, c, b.typeName, false);
         usedH += headBlockH;
       }
     }
     if (pendingHead) {
       const c = palette[pendingHead.index % palette.length];
-      body.push(brandedSectionHead(pendingHead.index, c, brandedSectionTitle(pendingHead.kind, pendingHead.index, brand, pendingHead.typeName), brand));
-      body.push(spacerTwips(STYLE.SECTION_GAP_TWIPS));
+      pushSectionHead(pendingHead.index, pendingHead.kind, c, pendingHead.typeName);
       usedH += headBlockH;
       remainingH -= headBlockH;
       started.add(pendingHead.index);
@@ -1149,8 +1159,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
     remainingH -= b.h;
     if (b.type === 'head') {
       const color = palette[b.index % palette.length];
-      body.push(brandedSectionHead(b.index, color, brandedSectionTitle(b.kind, b.index, brand, b.typeName), brand));
-      body.push(spacerTwips(STYLE.SECTION_GAP_TWIPS));
+      pushSectionHead(b.index, b.kind, color, b.typeName);
       return;
     }
     {
@@ -1159,8 +1168,8 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
       const bandChildren = [new Paragraph({
         bidirectional: isRtl,
         alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
-        spacing: { before: 0, after: 0, line: 250 },
-        children: mathRuns(cleanText(question.text || ''), { size: STYLE.QUESTION_PT * 2, bold: true, color: P.ink }),
+        spacing: { before: 0, after: 0, line: Math.round(BS.Q_PT * BS.LINE_FACTOR * 20), lineRule: 'exact' },
+        children: mathRuns(cleanText(question.text || ''), { size: BS.Q_PT * 2, bold: true, color: P.ink }),
       })];
       // صح/خطأ: قوس واحد في آخر العبارة، والطالب يحط جواه ✓ أو ✗ (وفي نموذج الإجابة بنحطها إحنا)
       if (b.kind === 'truefalse') {
@@ -1169,10 +1178,10 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
         bandChildren[0] = new Paragraph({
           bidirectional: isRtl,
           alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
-          spacing: { before: 0, after: 0, line: 250 },
+          spacing: { before: 0, after: 0, line: Math.round(BS.Q_PT * BS.LINE_FACTOR * 20), lineRule: 'exact' },
           children: [
-            ...mathRuns(cleanText(question.text || ''), { size: 28, bold: true, color: P.ink }),
-            ...mathRuns(`    ( ${mark} )`, { size: STYLE.QUESTION_PT * 2, bold: true, color: withAnswers ? color : P.ink }),
+            ...mathRuns(cleanText(question.text || ''), { size: BS.Q_PT * 2, bold: true, color: P.ink }),
+            ...mathRuns(`    ( ${mark} )`, { size: BS.Q_PT * 2, bold: true, color: withAnswers ? color : P.ink }),
           ],
         });
       }
@@ -1203,22 +1212,21 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
             children: mathRuns(`\u2713 ${answer}`, { size: STYLE.OPTION_PT * 2, color }),
           }));
         } else {
-          brandedAnswerLines((brand.design && brand.design.answers && brand.design.answers.lines) || STYLE.ANSWER_LINES, brand).forEach((p) => bandChildren.push(p));
+          bandChildren.push(spacerTwips(mmTw(BS.Q_AFTER_MM)));
+          brandedAnswerLines((brand.design && brand.design.answers && brand.design.answers.lines) || BS.ANS_LINES, brand).forEach((p) => bandChildren.push(p));
         }
       }
 
-      body.push(brandedQuestionBand(b.number, color, brand, bandChildren));
-      body.push(spacerTwips(STYLE.QUESTION_GAP_TWIPS));
-
+      // الاختيارات جوه كارت السؤال نفسه — نفس تقسيمة الـPDF (حشو، صف، مسافات)
       if (b.kind === 'options') {
-        // مسافة صغيرة بين السؤال وسطور الاختيارات عشان مايبقوش ملزوقين
-        body.push(spacerTwips(70));
-        body.push(brandedOptions(question.options || [], {
+        bandChildren.push(spacerTwips(mmTw(BS.OPT_TOP_MM)));
+        bandChildren.push(brandedOptions(question.options || [], {
           color, letters, brand, mark: withAnswers ? question.correct_index : null,
         }));
       }
 
-      body.push(spacerTwips(60));
+      body.push(brandedQuestionBand(b.number, color, brand, bandChildren));
+      body.push(spacerTwips(mmTw(BS.CARD_GAP_MM)));
     }
   });
 
