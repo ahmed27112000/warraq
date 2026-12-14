@@ -3229,6 +3229,9 @@ function printPage({ req, brand, questions, withAnswers, template, isAdmin, user
               node.classList.add('is-mini');
               var t = node.querySelector('.pdf-title');
               if (t) t.parentNode.removeChild(t);
+              // صف البيانات (الاسم/الفصل/الدرجة) بتاع الصفحة الأولى بس
+              var info = node.querySelector('.pdf-info');
+              if (info) info.parentNode.removeChild(info);
             }
             holder.appendChild(node);
             return node;
