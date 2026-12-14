@@ -491,11 +491,10 @@ async function renderDesignPdf({ request = {}, brand = {}, questions = [], withA
   let gaps = baseStats.map((st, i) => {
     if (!st || !st.items || st.items < 2 || st.free <= 3 * MM) return 0;
     // آخر صفحة: مفيش سؤال هيتزحزح بعدها، فالمسافة تقدر توصل لحد أكبر
-    if (i === baseStats.length - 1) {
-      // آخر صفحة: مفيش بعدها حاجة، فنوزّع الفراغ كله تقريبًا على المسافات
-      return Math.min(st.free / Math.max(1, st.items - 0.5), 40 * MM);
-    }
-    return Math.min(st.free / (st.items + 1), 12 * MM);
+    // سقف الزيادة: ١.٥× مسافة الديزاين الأصلية بين الأسئلة — والباقي يفضل في آخر الصفحة
+    const baseGapMm = Number((brand.design && brand.design.question && brand.design.question.gapMm) || 1.5);
+    const cap = baseGapMm * 1.5 * MM;
+    return Math.min(st.free / (st.items + 1), cap);
   });
   for (let attempt = 0; attempt < 4 && gaps.some((g) => g > 0); attempt += 1) {
     const testDoc = makeDesignDoc();
