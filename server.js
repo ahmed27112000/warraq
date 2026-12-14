@@ -1969,15 +1969,17 @@ app.post('/teacher/brand/design', teacherOnly, auth.requireCsrf, async (req, res
   if (!parsed || typeof parsed !== 'object') return res.redirect('/teacher/brand?flash=design_invalid');
   const design = normalizeDesign(parsed);
   const hex = (v) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v.toUpperCase() : null);
+  // ألوان المدرس بتتساب زي ما هي — الافتراضي بيتحط بس لو القيمة ناقصة أو مش hex صحيحة
   design.colors.primary = hex(design.colors.primary) || '#0B5D57';
-  design.colors.accent = design.colors.primary;
+  design.colors.accent = hex(design.colors.accent) || design.colors.primary;
   design.colors.gold = hex(design.colors.gold) || '#E0A526';
   design.colors.ink = hex(design.colors.ink) || '#12242E';
   design.colors.band = hex(design.colors.band) || '#F4F8F8';
   design.colors.border = hex(design.colors.border) || '#CFD8DD';
   design.colors.muted = hex(design.colors.muted) || '#7A8B96';
-  design.colors.sections = [design.colors.primary];
-  design.header.badgeColor = design.colors.gold;
+  const sectionColors = Array.isArray(design.colors.sections) ? design.colors.sections.map(hex).filter(Boolean) : [];
+  design.colors.sections = sectionColors.length ? sectionColors : [design.colors.primary];
+  design.header.badgeColor = hex(design.header.badgeColor) || design.colors.gold;
   design.id = 'custom';
   await db.q('update users set design_template = $1 where id = $2', [JSON.stringify(design), teacher.id]);
   res.redirect('/teacher/brand?flash=design_saved');
