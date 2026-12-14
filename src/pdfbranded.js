@@ -65,10 +65,10 @@ class Renderer {
   }
 
   /** نص عربي/إنجليزي مع محاذاة الجهة الصحيحة. */
-  text(str, x, y, { size = 10, bold = false, color = COLORS.ink, width = 0, align = 'right' } = {}) {
+  text(str, x, y, { size = 10, bold = false, color = COLORS.ink, width = 0, align = 'right', lineBreak = true } = {}) {
     this.font(bold);
     this.doc.fontSize(size).fillColor(color);
-    this.doc.text(shape(str, this.isRtl), x, y, { width, align, lineGap: 0, features: [] });
+    this.doc.text(shape(str, this.isRtl), x, y, { width, align, lineGap: 0, features: [], lineBreak });
     return this.doc.heightOfString(shape(str, this.isRtl), { width, lineGap: 0 });
   }
 
@@ -337,7 +337,7 @@ class Renderer {
     }
 
     if (withAnswers && kind === 'text') {
-      this.text(`✓ ${q.model_answer || ''}`, tx, ty, { size: 12.5, color });
+      this.text(`✓ ${q.model_answer || ''}`, tx, ty, { size: 12.5, color, width: textW, align: this.isRtl ? 'right' : 'left', lineBreak: false });
     }
 
     this.y = y + h + this.cardGap + gapExtra;
