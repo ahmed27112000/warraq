@@ -9,6 +9,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { calcCost } = require('./pricing');
 const { detectSheetLang, lettersFor, labelsFor, latinName, subjectEn, titleForLang } = require('./sheetlang');
+const { kindOf: sectionKindOf, sectionKey, sectionTitle: sectionTitleFor } = require('./sections');
 
 const BRAND = process.env.BRAND_NAME || 'ورّاق';
 
@@ -1255,7 +1256,8 @@ function adminSettings({ subjects, types, selectedSubject, minPrice, accepting, 
             </label>
             <label class="field">
               <span>نوع الإجابة</span>
-              <select name="answer_kind">
+              <select name="answer_kind" required>
+                <option value="" disabled selected>اختر نوع الإجابة</option>
                 ${Object.entries(ANSWER_KINDS).map(([value, label]) =>
                   `<option value="${value}">${label}</option>`).join('')}
               </select>
@@ -2842,31 +2844,20 @@ function printPage({ req, brand, questions, withAnswers, template, isAdmin, user
   // تجميع الأسئلة في أقسام زي القالب المعتمد، وكل قسم بلونه وباره
   const SEC_COLORS = ['#C8102E', '#1F6FB2', '#1E8449', '#B8860B'];
   const AR_ORD = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس'];
-  const kindOf = (q) => (Array.isArray(q.options) && q.options.length
-    ? 'options'
-    : (q.answer_kind === 'truefalse' ? 'truefalse' : 'text'));
-  const secTitle = (kind, gi) => {
-    const ord = lang === 'en' ? String(gi + 1) : (AR_ORD[gi] || String(gi + 1));
-    if (lang === 'en') {
-      if (kind === 'options') return `Question ${ord}: Choose the correct answer:`;
-      if (kind === 'truefalse') return `Question ${ord}: Put a tick (✓) or a cross (✗):`;
-      return `Question ${ord}: Answer the following:`;
-    }
-    if (kind === 'options') return `السؤال ${ord}: اختر الإجابة الصحيحة فيما يأتي:`;
-    if (kind === 'truefalse') return `السؤال ${ord}: ضع علامة (✓) أو (✗):`;
-    return `السؤال ${ord}: أجب عن الأسئلة الآتية:`;
-  };
+  const kindOf = (q) => sectionKindOf(q);
+  const secTitle = (kind, gi, typeName) => sectionTitleFor(kind, gi, typeName, lang !== 'en');
   let gi = -1;
-  let lastKind = null;
+  let lastKey = null;
   let counter = 0;
   const blocks = questions.map((q) => {
     const kind = kindOf(q);
+    const key = sectionKey(q);
     let section = null;
-    if (kind !== lastKind) {
+    if (key !== lastKey) {
       gi += 1;
-      lastKind = kind;
+      lastKey = key;
       counter = 0;
-      section = { number: toDigits(gi + 1, lang), title: secTitle(kind, gi) };
+      section = { number: toDigits(gi + 1, lang), title: secTitle(kind, gi, String(q.type_name || '').trim()) };
     }
     counter += 1;
     return questionBlock(q, counter, withAnswers, L, T, { section, color: SEC_COLORS[gi % SEC_COLORS.length] });

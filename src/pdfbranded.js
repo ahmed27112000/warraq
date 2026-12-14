@@ -9,6 +9,7 @@
 const fs = require('fs');
 const path = require('path');
 const PDFDocument = require('pdfkit');
+const { kindOf: sectionKindOf, sectionKey, sectionTitle } = require('./sections');
 
 
 const FONT_DIR = path.join(__dirname, '..', 'public', 'assets', 'fonts');
@@ -43,22 +44,7 @@ function shape(text, rtl = true) {
 }
 
 function kindOf(q) {
-  if (Array.isArray(q.options) && q.options.length) return 'options';
-  if (q.answer_kind === 'truefalse') return 'truefalse';
-  return 'text';
-}
-
-function sectionTitle(kind, index, isRtl) {
-  const n = index + 1;
-  if (isRtl) {
-    const ord = AR_ORD[index] || String(n);
-    if (kind === 'options') return `السؤال ${ord}: اختر الإجابة الصحيحة فيما يأتي:`;
-    if (kind === 'truefalse') return `السؤال ${ord}: ضع علامة (✓) أو (✗):`;
-    return `السؤال ${ord}: أجب عن الأسئلة الآتية:`;
-  }
-  if (kind === 'options') return `Question ${n}: Choose the correct answer:`;
-  if (kind === 'truefalse') return `Question ${n}: Put a tick (✓) or a cross (✗):`;
-  return `Question ${n}: Answer the following:`;
+  return sectionKindOf(q);
 }
 
 class Renderer {
@@ -217,9 +203,9 @@ class Renderer {
   }
 
   /** شريط قسم: مربع رقم بحدود سودا + بار ملوّن */
-  sectionHead(index, kind, color) {
+  sectionHead(index, kind, color, typeName) {
     const { doc } = this;
-    this.currentSection = { gi: index, kind, color };
+    this.currentSection = { gi: index, kind, color, typeName };
     const h = 10 * MM;
     const numW = 10 * MM;
     const y = this.y;
@@ -231,7 +217,7 @@ class Renderer {
     doc.rect(barX, y, barW, h).fill(color);
     doc.rect(numX, y, numW, h).lineWidth(0.5 * MM).strokeColor('#111111').stroke();
     this.text(String(index + 1), numX, y + (h - 12) / 2, { size: 11, bold: true, width: numW, align: 'center' });
-    this.symbolLine(sectionTitle(kind, index, this.isRtl), barX + 3 * MM, y + (h - 11) / 2 + 1, {
+    this.symbolLine(sectionTitle(kind, index, typeName, this.isRtl), barX + 3 * MM, y + (h - 11) / 2 + 1, {
       size: 10.5, bold: true, color: '#FFFFFF', width: barW - 6 * MM, align: this.isRtl ? 'right' : 'left',
     });
     this.y = y + h + 2.5 * MM;
@@ -363,7 +349,7 @@ class Renderer {
     this.header();
     this.title(this.docTitle || '');
     if (this.currentSection) {
-      this.sectionHead(this.currentSection.gi, this.currentSection.kind, this.currentSection.color);
+      this.sectionHead(this.currentSection.gi, this.currentSection.kind, this.currentSection.color, this.currentSection.typeName);
     }
   }
 
@@ -423,19 +409,21 @@ async function renderBrandedPdf({ request = {}, brand = {}, questions = [], with
   const buildBlocks = () => {
     const list = [];
     let sgi = -1;
-    let skind = null;
+    let skey = null;
     let num = 0;
     questions.forEach((q) => {
       const kind = kindOf(q);
-      if (kind !== skind) {
+      const key = sectionKey(q);
+      const typeName = String(q.type_name || '').trim();
+      if (key !== skey) {
         sgi += 1;
-        skind = kind;
+        skey = key;
         num = 0;
-        list.push({ type: 'section', gi: sgi, kind, color: palette[sgi % palette.length], h: r.sectionBlockHeight() });
+        list.push({ type: 'section', gi: sgi, kind, typeName, color: palette[sgi % palette.length], h: r.sectionBlockHeight() });
       }
       num += 1;
       list.push({
-        type: 'question', q, number: num, gi: sgi, kind, color: palette[sgi % palette.length],
+        type: 'question', q, number: num, gi: sgi, kind, typeName, color: palette[sgi % palette.length],
         h: r.questionHeight(q, withAnswers),
       });
     });
@@ -570,11 +558,11 @@ async function renderBrandedPdf({ request = {}, brand = {}, questions = [], with
     if (pageIndex === 0) r.infoRow(r.request);
     const first = items[0];
     if (first && first.type === 'question') {
-      r.sectionHead(first.gi, first.kind, first.color);
+      r.sectionHead(first.gi, first.kind, first.color, first.typeName);
     }
     const plan = stretchPlan[pageIndex];
     items.forEach((b, k) => {
-      if (b.type === 'section') r.sectionHead(b.gi, b.kind, b.color);
+      if (b.type === 'section') r.sectionHead(b.gi, b.kind, b.color, b.typeName);
       else r.question(b.q, b.number, b.color, withAnswers, plan.extras.get(k) || 0, plan.gapExtra || 0);
     });
   });

@@ -18,6 +18,7 @@ const {
 const path = require('path');
 const fs = require('fs');
 const { forceLtrDocx } = require('./docxltr');
+const { kindOf: sectionKindOf, sectionKey, sectionTitle } = require('./sections');
 const { postProcess } = require('./docxpost');
 
 const { detectSheetLang, lettersFor, labelsFor } = require('./sheetlang');
@@ -1030,25 +1031,12 @@ function brandedAnswerLines(count, brand) {
   return rows;
 }
 
-function brandedSectionTitle(kind, index, brand) {
-  const isRtl = brand.lang !== 'en';
-  const n = index + 1;
-  if (isRtl) {
-    const ord = AR_ORDINAL[index] || String(n);
-    if (kind === 'options') return `السؤال ${ord}: اختر الإجابة الصحيحة فيما يأتي:`;
-    if (kind === 'truefalse') return `السؤال ${ord}: ضع علامة (✓) أو (✗):`;
-    return `السؤال ${ord}: أجب عن الأسئلة الآتية:`;
-  }
-  if (kind === 'options') return `Question ${n}: Choose the correct answer:`;
-  if (kind === 'truefalse') return `Question ${n}: Put a tick (✓) or a cross (✗):`;
-  return `Question ${n}: Answer the following:`;
+function brandedSectionTitle(kind, index, brand, typeName) {
+  return sectionTitle(kind, index, typeName, brand.lang !== 'en');
 }
 
 function brandedKindOf(question) {
-  const options = Array.isArray(question.options) ? question.options : [];
-  if (options.length) return 'options';
-  if (question.answer_kind === 'truefalse') return 'truefalse';
-  return 'text';
+  return sectionKindOf(question);
 }
 
 function spacerTwips(twips) {
@@ -1080,20 +1068,25 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
   const letters = brand.letters || (isRtl ? OPTION_LETTERS : LATIN_LETTERS);
 
   // تجميع الأسئلة في أقسام حسب النوع مع الحفاظ على الترتيب
+  // كل نوع سؤال في قسمه: التجميع على نوع السؤال نفسه مش على شكل الإجابة
   const groups = [];
   questions.forEach((q) => {
+    const key = sectionKey(q);
     const kind = brandedKindOf(q);
     const last = groups[groups.length - 1];
-    if (last && last.kind === kind) last.items.push(q);
-    else groups.push({ kind, items: [q] });
+    if (last && last.key === key) last.items.push(q);
+    else groups.push({ key, kind, typeName: String(q.type_name || '').trim(), items: [q] });
   });
 
   // بلوكات الصفحة: عنوان قسم أو سؤال
   const blocks = [];
   groups.forEach((group, gi) => {
-    blocks.push({ type: 'head', index: gi, kind: group.kind, h: 760 });
+    blocks.push({ type: 'head', index: gi, kind: group.kind, typeName: group.typeName, h: 760 });
     group.items.forEach((q, qi) => {
-      blocks.push({ type: 'q', q, index: gi, number: qi + 1, kind: group.kind, h: brandedEstimate(q, group.kind, withAnswers) });
+      blocks.push({
+        type: 'q', q, index: gi, number: qi + 1, kind: group.kind, typeName: group.typeName,
+        h: brandedEstimate(q, group.kind, withAnswers),
+      });
     });
   });
 
@@ -1132,14 +1125,14 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
       // عشان الصفحة ما تبدأش بسؤال من غير عنوان القسم
       if (started.has(b.index)) {
         const c = P.sections[b.index % P.sections.length];
-        body.push(brandedSectionHead(b.index, c, brandedSectionTitle(b.kind, b.index, brand), brand));
+        body.push(brandedSectionHead(b.index, c, brandedSectionTitle(b.kind, b.index, brand, b.typeName), brand));
         body.push(spacerTwips(140));
         usedH += headBlockH;
       }
     }
     if (pendingHead) {
       const c = P.sections[pendingHead.index % P.sections.length];
-      body.push(brandedSectionHead(pendingHead.index, c, brandedSectionTitle(pendingHead.kind, pendingHead.index, brand), brand));
+      body.push(brandedSectionHead(pendingHead.index, c, brandedSectionTitle(pendingHead.kind, pendingHead.index, brand, pendingHead.typeName), brand));
       body.push(spacerTwips(140));
       usedH += headBlockH;
       remainingH -= headBlockH;
@@ -1150,7 +1143,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
     remainingH -= b.h;
     if (b.type === 'head') {
       const color = P.sections[b.index % P.sections.length];
-      body.push(brandedSectionHead(b.index, color, brandedSectionTitle(b.kind, b.index, brand), brand));
+      body.push(brandedSectionHead(b.index, color, brandedSectionTitle(b.kind, b.index, brand, b.typeName), brand));
       body.push(spacerTwips(140));
       return;
     }
