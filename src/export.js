@@ -1506,7 +1506,7 @@ function plainRuns(text, { size = 26, bold = false, color = '0C2230', rtlText = 
     color: String(color).replace('#', ''),
     font: { ascii: DESIGN_FONT, hAnsi: DESIGN_FONT, cs: DESIGN_FONT, eastAsia: DESIGN_FONT },
     rightToLeft: rtlText,
-    language: { value: 'ar-EG', bidirectional: 'ar-EG' },
+    language: rtlText ? { value: 'ar-EG', bidirectional: 'ar-EG' } : { value: 'en-US' },
   })];
 }
 
@@ -1530,17 +1530,16 @@ function designHeader({ brand, assets }) {
     margins: { top: 0, bottom: 0, left: mmTw(12), right: mmTw(8) },
     verticalAlign: VerticalAlign.CENTER,
     children: [
+      // الهيدر محاذي للشمال، فبنخليه LTR عشان الاسم المخلوط (عربي + لاتيني) يترتب زي الـPDF
       new Paragraph({
-        bidirectional: isRtl,
         alignment: AlignmentType.LEFT,
         spacing: { before: 0, after: 40 },
-        children: plainRuns(name, { size: H.namePt * 2, bold: true, color: 'FFFFFF' }),
+        children: plainRuns(name, { size: H.namePt * 2, bold: true, color: 'FFFFFF', rtlText: !/[A-Za-z]/.test(name) }),
       }),
       ...(sub ? [new Paragraph({
-        bidirectional: isRtl,
         alignment: AlignmentType.LEFT,
         spacing: { before: 0, after: 0 },
-        children: plainRuns(sub, { size: H.subPt * 2, color: 'D9E8E5' }),
+        children: plainRuns(sub, { size: H.subPt * 2, color: 'D9E8E5', rtlText: !/[A-Za-z]/.test(sub) }),
       })] : []),
     ],
   });
