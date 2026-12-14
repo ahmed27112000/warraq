@@ -142,6 +142,24 @@ class DesignPdf {
     this.y = h + stripe;
   }
 
+  /** هيدر مصغّر سطر واحد للصفحات بعد الأولى — الديزاين معمول لصفحة واحدة */
+  miniHeader() {
+    const { doc } = this;
+    const H = this.design.header;
+    const h = Math.max(8 * MM, H.heightMm * MM * 0.42);
+    const stripe = Math.max(1.2 * MM, H.stripeMm * MM * 0.6);
+    doc.rect(0, 0, this.page.w, h).fill(this.color('primary'));
+    doc.rect(0, h, this.page.w, stripe).fill(this.color('gold'));
+    const name = String(this.brand.name || '');
+    const sub = [this.brand.subject, this.brand.tagline].filter(Boolean).join(' — ');
+    const size = Math.max(8, H.namePt * 0.62);
+    const line = [name, sub].filter(Boolean).join(this.isRtl ? '  |  ' : '  |  ');
+    const w = this.page.w - this.margin * 2;
+    const lh = this.height(line, w, size, true);
+    this.text(line, this.margin, (h - lh) / 2, { size, bold: true, color: '#FFFFFF', width: w, align: 'left' });
+    this.y = h + stripe;
+  }
+
   titleBlock(request) {
     const { doc } = this;
     const T = this.design.title;
@@ -306,9 +324,8 @@ class DesignPdf {
     this.pageNo = (this.pageNo || 1) + 1;
     const { doc } = this;
     doc.addPage();
-    this.header();
-    this.titleBlock(this.request);
-    // عنوان القسم مايتكررش في أول الصفحة الجديدة — بيظهر مرة واحدة بس
+    // بعد الصفحة الأولى: هيدر مصغّر سطر واحد، ومن غير تكرار بلوك العنوان
+    this.miniHeader();
   }
 
   ensure(h) {
@@ -510,6 +527,7 @@ async function renderDesignPdf({ request = {}, brand = {}, questions = [], withA
     const first = st[0];
     const last = st[st.length - 1];
     const onFirst = (probe.plan || []).map((pg, i) => (pg === 0 ? i : -1)).filter((i) => i >= 0);
+    // ننقل سؤال واحد بس من الصفحة الأولى للتانية لو الأولى مليانة وآخر صفحة فيها فراغ كبير
     if (first && last && first.free < 20 * MM && last.free > 45 * MM && onFirst.length > 2) {
       forceBreak.add(onFirst[onFirst.length - 1]);
       const pd2 = makeDesignDoc();
@@ -528,7 +546,9 @@ async function renderDesignPdf({ request = {}, brand = {}, questions = [], withA
     // آخر صفحة: مفيش سؤال هيتزحزح بعدها، فالمسافة تقدر توصل لحد أكبر
     // سقف الزيادة: ١.٥× مسافة الديزاين الأصلية بين الأسئلة — والباقي يفضل في آخر الصفحة
     const baseGapMm = Number((brand.design && brand.design.question && brand.design.question.gapMm) || 1.5);
-    const cap = baseGapMm * 1.5 * MM;
+    // على أكتر من صفحة: الفراغ الفاضل بيتوزّع كله على مسافات الصفحة (مفيش صفحة نصها أبيض).
+    // على صفحة واحدة: سقف ١.٥× مسافة الديزاين والباقي يفضل في الآخر.
+    const cap = probePages > 1 ? Number.POSITIVE_INFINITY : baseGapMm * 1.5 * MM;
     return Math.min(st.free / (st.items + 1), cap);
   });
   for (let attempt = 0; attempt < 4 && gaps.some((g) => g > 0); attempt += 1) {
