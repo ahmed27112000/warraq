@@ -378,18 +378,19 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
       // التقدير محسوب من نفس معادلات الرسم الحقيقية (questionBlock/optionsBlock/answerBox)
       // عشان مايكسرش الصفحة بدري ويسيب فراغ في آخر الصفحة
       const O = r.design.options;
-      let blockH = textH + 0.9 * MM;
+      const den = r.density || 1; // نفس معامل تصغير المسافات المستخدم في الرسم
+      let blockH = textH + 0.9 * MM * den;
       if (group.kind === 'options') {
         const cols = O.columns;
         const rows = Math.ceil((q.options || []).length / cols);
         const colW = (r.page.w - r.margin * 2 - O.gapMm * MM * (cols - 1)) / cols;
         const longest = (q.options || []).reduce((a, b) => (String(b).length > String(a).length ? b : a), '');
         const optH = Math.max(O.heightMm * 0.62 * MM, r.height(String(longest), colW - 6 * MM, O.sizePt, false) + 1.8 * MM);
-        blockH += rows * (optH + 1.4 * MM) + 2.4 * MM;
+        blockH += rows * (optH + 1.4 * MM * den) + 2.4 * MM * den;
       } else if (group.kind === 'text') {
         blockH += withAnswers ? 9 * MM : (r.design.answers.lines * 4.2 * MM + 5.0 * MM);
       }
-      blockH += 1.0 * MM;
+      blockH += 1.0 * MM * den;
       r.ensure(blockH);
       r.questionBlock(q, qi + 1, group.kind, color);
       if (group.kind === 'options') r.optionsBlock(q.options || [], { letters, color, mark: withAnswers ? q.correct_index : null });
