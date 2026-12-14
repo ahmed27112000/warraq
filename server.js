@@ -2737,6 +2737,11 @@ async function ensureSchema() {
   const statements = [
     "alter table users add column if not exists is_test boolean not null default false",
     "alter table requests add column if not exists qa_error text",
+    // بند 27: الحالات الجديدة (draft/failed). لازم تتطبق هنا مش بس في schema.sql،
+    // لأن schema.sql بيشتغل وقت الإقلاع بس لو RUN_MIGRATIONS=true — ولو القيد فضل
+    // زي ما هو، أي رفع طلب جديد هيفشل. كل جملة في try/catch فمفيش خطر على الإقلاع.
+    'alter table requests drop constraint if exists requests_status_check',
+    "alter table requests add constraint requests_status_check check (status in ('draft','pending','in_progress','delivered','completed','rejected','failed'))",
   ];
   for (const sql of statements) {
     try {
