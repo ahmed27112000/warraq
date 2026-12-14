@@ -23,6 +23,8 @@ const STYLE = require('./paper-style');
 const { postProcess } = require('./docxpost');
 const { prepareBadges } = require('./design-assets');
 const { ShapeRun } = require('docx/shapes');
+const { measureMm } = require('./measure');
+const { TabStopType } = require('docx');
 const { isDefaultDesign } = require('./design-template');
 
 const { detectSheetLang, lettersFor, labelsFor } = require('./sheetlang');
@@ -1235,9 +1237,11 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
     }],
   });
 
-  return Packer.toBuffer(doc)
-    .then((buf) => postProcess(buf, { mathSize: 20 }))
+  const out = await Packer.toBuffer(doc)
+    .then((buf) => postProcess(buf, { mathSize: 20, fontFamily: 'cairo' }))
     .then((buf) => (brand && brand.lang === 'en' ? forceLtrDocx(buf) : buf));
+  setFont(previousFont);
+  return out;
 }
 
 async function buildExamDocx({ request, brand = {}, questions = [], withAnswers = false, template = 'sheet' }) {
@@ -1450,6 +1454,23 @@ function roundedShape({ widthPx, fill, lineColor, lineMm, children, padMm = 3 })
   });
 }
 
+const DESIGN_FONT = 'Cairo';
+
+/** run عادي بخط الورقة — من غير OMML، فالأرقام العربية بتطلع بنفس مقاس النص. */
+function plainRuns(text, { size = 26, bold = false, color = '0C2230', rtlText = true } = {}) {
+  const src = String(text == null ? '' : text);
+  if (!src) return [];
+  return [new TextRun({
+    text: src,
+    bold,
+    size,
+    color: String(color).replace('#', ''),
+    font: DESIGN_FONT,
+    rightToLeft: rtlText,
+    language: { value: 'ar-EG' },
+  })];
+}
+
 function designBoxBorder(color, mm) {
   const size = Math.max(2, Math.round(mmTw(mm) / 2.8)); // تقريبًا: 0.35مم = 2 (حدود Word بالثُمن بوينت)
   const b = { style: BorderStyle.SINGLE, size, color: String(color).replace('#', '') };
@@ -1474,13 +1495,13 @@ function designHeader({ brand, assets }) {
         bidirectional: isRtl,
         alignment: AlignmentType.LEFT,
         spacing: { before: 0, after: 40 },
-        children: mathRuns(name, { size: H.namePt * 2, bold: true, color: 'FFFFFF' }),
+        children: plainRuns(name, { size: H.namePt * 2, bold: true, color: 'FFFFFF' }),
       }),
       ...(sub ? [new Paragraph({
         bidirectional: isRtl,
         alignment: AlignmentType.LEFT,
         spacing: { before: 0, after: 0 },
-        children: mathRuns(sub, { size: H.subPt * 2, color: 'D9E8E5' }),
+        children: plainRuns(sub, { size: H.subPt * 2, color: 'D9E8E5' }),
       })] : []),
     ],
   });
@@ -1541,7 +1562,7 @@ function designTitleBlock(request, brand) {
       bidirectional: isRtl,
       alignment: AlignmentType.CENTER,
       spacing: { before: 0, after: 40 },
-      children: mathRuns(title, { size: T.sizePt * 2, bold: true, color: D.colors.accent }),
+      children: plainRuns(title, { size: T.sizePt * 2, bold: true, color: D.colors.accent }),
     }),
   ];
   if (sub) {
@@ -1549,7 +1570,7 @@ function designTitleBlock(request, brand) {
       bidirectional: isRtl,
       alignment: AlignmentType.CENTER,
       spacing: { before: 0, after: 0 },
-      children: mathRuns(sub, { size: T.subPt * 2, color: D.colors.muted }),
+      children: plainRuns(sub, { size: T.subPt * 2, color: D.colors.muted }),
     }));
   }
   if (!T.box) {
@@ -1575,13 +1596,13 @@ function designInfoRow(request, brand) {
   const D = brand.design;
   const I = D.info;
   const L = lb(brand);
-  const dotted = '...................';
+  const dotted = '..........';
   const gapPx = Math.round(I.gapMm * 3.7795);
   const cellPx = Math.floor((CONTENT_PX - gapPx * 2) / 3);
   const items = [
-    [`${L.name}: `, dotted],
-    [`${L.klass}: `, dotted],
-    [`${L.marks}: `, brand.marks ? String(brand.marks) : dotted],
+    [`${L.name}:`, '\u00A0' + dotted],
+    [`${L.klass}:`, '\u00A0' + dotted],
+    [`${L.marks}:`, '\u00A0' + (brand.marks ? String(brand.marks) : dotted)],
   ];
   const cells = items.map(([label, value]) => new TableCell({
     width: { size: Math.floor(100 / items.length), type: WidthType.PERCENTAGE },
@@ -1598,8 +1619,8 @@ function designInfoRow(request, brand) {
         alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
         spacing: { before: 0, after: 0 },
         children: [
-          ...mathRuns(label, { size: I.sizePt * 2, bold: true, color: D.colors.ink }),
-          ...mathRuns(value, { size: I.sizePt * 2, color: D.colors.muted }),
+          ...plainRuns(label, { size: I.sizePt * 2, bold: true, color: D.colors.ink }),
+          ...plainRuns(value, { size: I.sizePt * 2, color: D.colors.muted }),
         ],
       })],
     })],
@@ -1617,36 +1638,53 @@ function designSectionHead(index, color, text, brand, assets) {
   const D = brand.design;
   const S = D.section;
   const img = assets && assets.numbers && assets.numbers.get(String(index + 1));
+  const titleSize = (S.sizePt || 13) * 2;
+  // عرض الخط الذهبي = عرض نص العنوان بالظبط (مقاس بنفس خط الورقة)
+  const titleMm = measureMm(text, { font: 'cairo-b', size: titleSize / 2 });
+  const underlinePx = Math.max(24, Math.round((titleMm + 3) * 3.7795));
   const titleCell = new TableCell({
-    width: { size: 62, type: WidthType.PERCENTAGE },
+    width: { size: 100, type: WidthType.PERCENTAGE },
     borders: noBorders(),
-    margins: { top: mmTw(1), bottom: mmTw(1), left: mmTw(2), right: mmTw(2) },
+    margins: { top: mmTw(0.5), bottom: 0, left: mmTw(2), right: mmTw(2) },
     verticalAlign: VerticalAlign.BOTTOM,
-    children: [new Paragraph({
-      bidirectional: isRtl,
-      alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
-      keepNext: true,
-      spacing: { before: 0, after: 0 },
-      border: S.underline ? { bottom: { style: BorderStyle.SINGLE, size: 8, color: D.colors.gold, space: 2 } } : undefined,
-      children: mathRuns(text, { size: S.sizePt * 2, bold: true, color: D.colors.primary }),
-    })],
+    children: [
+      new Paragraph({
+        bidirectional: isRtl,
+        alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
+        keepNext: true,
+        spacing: { before: 0, after: 0 },
+        children: plainRuns(text, { size: titleSize, bold: true, color: D.colors.primary }),
+      }),
+      ...(S.underline ? [new Paragraph({
+        alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
+        keepNext: true,
+        spacing: { before: 0, after: 0 },
+        children: [new ShapeRun({
+          type: 'rectangle',
+          transformation: { width: underlinePx, height: Math.max(4, Math.round(mmPx(0.8))) },
+          fill: { color: String(D.colors.gold).replace('#', '') },
+          line: { color: String(D.colors.gold).replace('#', ''), width: 0 },
+          children: [new Paragraph({ children: [new TextRun({ text: '', size: 2 })] })],
+        })],
+      })] : []),
+    ],
   });
   const badgeCell = new TableCell({
     width: { size: 10, type: WidthType.PERCENTAGE },
     borders: noBorders(),
     margins: { top: mmTw(0.5), bottom: mmTw(0.5), left: mmTw(1), right: mmTw(1) },
-    verticalAlign: VerticalAlign.CENTER,
+    verticalAlign: VerticalAlign.TOP,
     children: [new Paragraph({
       alignment: AlignmentType.CENTER,
       keepNext: true,
       spacing: { before: 0, after: 0 },
       children: img
         ? [new ImageRun({ type: 'png', data: img, transformation: { width: mmPx(S.circleMm), height: mmPx(S.circleMm) } })]
-        : [new TextRun({ text: String(index + 1), bold: true, size: S.sizePt * 2, color, font: FONT })],
+        : [new TextRun({ text: String(index + 1), bold: true, size: titleSize, color, font: DESIGN_FONT })],
     })],
   });
   const filler = new TableCell({
-    width: { size: 28, type: WidthType.PERCENTAGE },
+    width: { size: 6, type: WidthType.PERCENTAGE },
     borders: noBorders(),
     children: [new Paragraph({ spacing: { before: 0, after: 0 }, children: [new TextRun({ text: '', size: 2 })] })],
   });
@@ -1665,6 +1703,8 @@ function designOptions(options, { brand, letters, mark = null, color }) {
   const cols = O.columns;
   const gapPx = Math.round(O.gapMm * 3.7795);
   const cellPx = Math.floor((CONTENT_PX - gapPx * (cols - 1)) / cols);
+  // موضع التاب: طرف الصندوق الشمال (بالتويبس) — بيحط الحرف في آخر الصندوق
+  const tabPos = Math.round(cellPx * 15 * 0.84);
   const rows = [];
   for (let i = 0; i < options.length; i += cols) {
     const slice = options.slice(i, i + cols);
@@ -1676,18 +1716,20 @@ function designOptions(options, { brand, letters, mark = null, color }) {
         bidirectional: isRtl,
         alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
         spacing: { before: 0, after: 0 },
+        tabStops: [{ type: TabStopType.RIGHT, position: tabPos }],
         children: [
-          ...(isCorrect ? mathRuns('\u2713 ', { size: O.sizePt * 2, bold: true, color }) : []),
-          ...mathRuns(`${letter}) `, { size: O.sizePt * 2, bold: true, color: isCorrect ? color : D.colors.ink }),
-          ...mathRuns(opt, { size: O.sizePt * 2, bold: isCorrect, color: isCorrect ? color : D.colors.ink }),
+          ...(isCorrect ? plainRuns('\u2713 ', { size: O.sizePt * 2, bold: true, color }) : []),
+          ...plainRuns(opt, { size: O.sizePt * 2, bold: isCorrect, color: isCorrect ? color : D.colors.ink }),
+          new TextRun({ text: '\t', font: DESIGN_FONT, size: O.sizePt * 2 }),
+          ...plainRuns(letter, { size: O.sizePt * 2, bold: false, color: D.colors.gold }),
         ],
       });
       return new TableCell({
         width: { size: Math.floor(100 / cols), type: WidthType.PERCENTAGE },
         borders: noBorders(),
-        margins: { top: 0, bottom: mmTw(1.5), left: mmTw(O.gapMm / 2), right: mmTw(O.gapMm / 2) },
+        margins: { top: 0, bottom: mmTw(1.2), left: mmTw(O.gapMm / 2), right: mmTw(O.gapMm / 2) },
         children: [O.boxed
-          ? roundedShape({ widthPx: cellPx, fill: 'FFFFFF', lineColor: D.colors.border, lineMm: O.borderMm, padMm: 2.2, children: [inner] })
+          ? roundedShape({ widthPx: cellPx, fill: 'FFFFFF', lineColor: D.colors.border, lineMm: O.borderMm, padMm: 1.6, children: [inner] })
           : inner],
       });
     });
@@ -1713,7 +1755,7 @@ function designAnswerBox(count, brand) {
   for (let i = 0; i < count; i += 1) {
     lines.push(new Paragraph({
       bidirectional: isRtl,
-      spacing: { before: i === 0 ? 0 : STYLE.ANSWER_LINE_GAP_TWIPS, after: 0, line: 20, lineRule: 'exact' },
+      spacing: { before: i === 0 ? 0 : 110, after: 0, line: 20, lineRule: 'exact' },
       border: { bottom: { style: BorderStyle.DOTTED, size: 8, color: shades[i % shades.length], space: 2 } },
       children: [new TextRun({ text: '', size: 2 })],
     }));
@@ -1731,7 +1773,7 @@ function designAnswerBox(count, brand) {
     fill: 'FFFFFF',
     lineColor: D.colors.border,
     lineMm: A.borderMm,
-    padMm: 2.5,
+    padMm: 1.5,
     children: lines,
   });
 }
@@ -1753,7 +1795,7 @@ function designFooter({ brand }) {
       children,
     })],
   });
-  const nameCell = cell(mathRuns(name, { size: F.sizePt * 2, color: muted }), isRtl ? AlignmentType.LEFT : AlignmentType.LEFT);
+  const nameCell = cell(plainRuns(name, { size: F.sizePt * 2, color: muted }), isRtl ? AlignmentType.LEFT : AlignmentType.LEFT);
   const pageCell = cell(F.pageNumbers
     ? [new TextRun({ children: [PageNumber.CURRENT], size: F.sizePt * 2, color: muted, font: FONT }), new TextRun({ text: ` ${isRtl ? 'من' : '/'} `, size: F.sizePt * 2, color: muted, font: FONT }), new TextRun({ children: [PageNumber.TOTAL_PAGES], size: F.sizePt * 2, color: muted, font: FONT })]
     : [new TextRun({ text: '', size: 2 })], isRtl ? AlignmentType.RIGHT : AlignmentType.RIGHT);
@@ -1768,6 +1810,8 @@ function designFooter({ brand }) {
 }
 
 async function buildDesignDoc({ request, brand, questions = [], withAnswers = false }) {
+  const previousFont = FONT;
+  setFont(DESIGN_FONT);
   const { isRtl } = brandedNames(brand);
   const D = brand.design;
   const letters = brand.letters || (isRtl ? OPTION_LETTERS : LATIN_LETTERS);
@@ -1796,7 +1840,7 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
     const color = palette[gi % palette.length];
     const headText = group.typeName || brandedSectionTitle(group.kind, gi, brand, group.typeName);
     body.push(designSectionHead(gi, color, headText, brand, assets));
-    body.push(spacerTwips(STYLE.SECTION_GAP_TWIPS));
+    body.push(spacerTwips(60));
     group.items.forEach((q, qi) => {
       const qChildren = [];
       if (group.kind === 'truefalse') {
@@ -1808,8 +1852,8 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
           keepLines: true,
           spacing: { before: 0, after: 0, line: 260 },
           children: [
-            ...mathRuns(q.text || '', { size: STYLE.QUESTION_PT * 2, color: D.colors.ink }),
-            ...mathRuns(`    ( ${mark} )`, { size: STYLE.QUESTION_PT * 2, bold: true, color: withAnswers ? color : D.colors.ink }),
+            ...plainRuns(q.text || '', { size: STYLE.QUESTION_PT * 2, color: D.colors.ink }),
+            ...plainRuns(`    ( ${mark} )`, { size: STYLE.QUESTION_PT * 2, bold: true, color: withAnswers ? color : D.colors.ink }),
           ],
         }));
       } else {
@@ -1819,8 +1863,8 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
           keepLines: true,
           spacing: { before: 0, after: 0, line: 260 },
           children: [
-            ...mathRuns(`${qi + 1}) `, { size: STYLE.QUESTION_PT * 2, bold: true, color: D.colors.primary }),
-            ...mathRuns(q.text || '', { size: STYLE.QUESTION_PT * 2, color: D.colors.ink }),
+            ...plainRuns(`${qi + 1}) `, { size: STYLE.QUESTION_PT * 2, bold: true, color: D.colors.primary }),
+            ...plainRuns(q.text || '', { size: STYLE.QUESTION_PT * 2, color: D.colors.ink }),
           ],
         }));
       }
@@ -1870,9 +1914,11 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
     }],
   });
 
-  return Packer.toBuffer(doc)
-    .then((buf) => postProcess(buf, { mathSize: 20 }))
+  const out = await Packer.toBuffer(doc)
+    .then((buf) => postProcess(buf, { mathSize: 20, fontFamily: 'cairo' }))
     .then((buf) => (brand && brand.lang === 'en' ? forceLtrDocx(buf) : buf));
+  setFont(previousFont);
+  return out;
 }
 
 

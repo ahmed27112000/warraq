@@ -24,13 +24,18 @@ function inspectDocx(buffer, { questions = 0 } = {}) {
 
   const fonts = new Set();
   xml.replace(/w:(?:ascii|hAnsi|cs|eastAsia)="([^"]+)"/g, (m, name) => { fonts.add(name); return m; });
-  const badFonts = [...fonts].filter((f) => f && f !== FONT && f !== MATH_FONT);
-  if (badFonts.length) problems.push('خطوط غريبة في الورقة: ' + badFonts.join(', '));
 
+  // الخطوط المسموحة = اللي متضمّنة فعلاً جوه الملف (Plex أو Cairo حسب القالب)
   const fontTable = get(entries, 'word/fontTable.xml');
   const tableXml = fontTable ? fontTable.toString('utf8') : '';
-  const embedded = /<w:font w:name="IBM Plex Sans Arabic"[\s\S]*?<w:embedRegular/.test(tableXml);
-  if (!embedded) problems.push('خط IBM Plex Sans Arabic مش متضمّن في الملف');
+  const embeddedFonts = new Set();
+  tableXml.replace(/<w:font w:name="([^"]+)"[\s\S]*?<w:embedRegular/g, (m, name) => { embeddedFonts.add(name); return m; });
+  const allowed = new Set([...embeddedFonts, MATH_FONT, FONT]);
+  const badFonts = [...fonts].filter((f) => f && !allowed.has(f));
+  if (badFonts.length) problems.push('خطوط غريبة في الورقة: ' + badFonts.join(', '));
+  const usedTextFonts = [...fonts].filter((f) => f && f !== MATH_FONT);
+  const missing = usedTextFonts.filter((f) => !embeddedFonts.has(f));
+  if (missing.length) problems.push('خط مش متضمّن في الملف: ' + missing.join(', '));
 
   if (/<w:cantSplit/.test(xml)) problems.push('الملف فيه cantSplit (بيكسر الصفحات على الموبايل)');
   if (/<w:keepNext/.test(xml)) problems.push('الملف فيه keepNext');

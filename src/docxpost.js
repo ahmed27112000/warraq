@@ -8,7 +8,11 @@ const fs = require('fs');
 const path = require('path');
 const { readZip, writeZip, get, set } = require('./zipmini');
 
-const FONT_NAME = 'IBM Plex Sans Arabic';
+const FONTS = {
+  plex: { name: 'IBM Plex Sans Arabic', regular: 'IBMPlexSansArabic-Regular.ttf', bold: 'IBMPlexSansArabic-Bold.ttf' },
+  cairo: { name: 'Cairo', regular: 'Cairo-Regular.ttf', bold: 'Cairo-Bold.ttf' },
+};
+const FONT_NAME = FONTS.plex.name;
 const FONT_DIR = path.join(__dirname, '..', 'public', 'assets', 'fonts');
 
 function hexToKey(guid) {
@@ -29,7 +33,8 @@ function newGuid(seed) {
   return `{${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}}`;
 }
 
-function postProcess(buffer, { mathSize = 24, embedFonts = true } = {}) {
+function postProcess(buffer, { mathSize = 24, embedFonts = true, fontFamily = 'plex' } = {}) {
+  const FAMILY = FONTS[fontFamily] || FONTS.plex;
   const entries = readZip(buffer);
 
   const docXml = get(entries, 'word/document.xml');
@@ -64,12 +69,12 @@ function postProcess(buffer, { mathSize = 24, embedFonts = true } = {}) {
 
   if (!embedFonts) return writeZip(entries);
 
-  const regular = path.join(FONT_DIR, 'IBMPlexSansArabic-Regular.ttf');
-  const bold = path.join(FONT_DIR, 'IBMPlexSansArabic-Bold.ttf');
+  const regular = path.join(FONT_DIR, FAMILY.regular);
+  const bold = path.join(FONT_DIR, FAMILY.bold);
   if (!fs.existsSync(regular) || !fs.existsSync(bold)) return writeZip(entries);
 
-  const gRegular = newGuid('plex-regular');
-  const gBold = newGuid('plex-bold');
+  const gRegular = newGuid(`${fontFamily}-regular`);
+  const gBold = newGuid(`${fontFamily}-bold`);
   set(entries, 'word/fonts/font1.odttf', obfuscate(fs.readFileSync(regular), gRegular));
   set(entries, 'word/fonts/font2.odttf', obfuscate(fs.readFileSync(bold), gBold));
 
@@ -87,8 +92,8 @@ function postProcess(buffer, { mathSize = 24, embedFonts = true } = {}) {
   if (fontTable) {
     let xml = fontTable.toString('utf8');
     if (!xml.includes('embedRegular')) {
-      const entry = `<w:font w:name="${FONT_NAME}"><w:altName w:val="Tahoma"/><w:panose1 w:val="020B0503020204020204"/><w:charset w:val="00"/><w:family w:val="swiss"/><w:pitch w:val="variable"/><w:embedRegular r:id="rIdFont1" w:fontKey="${gRegular}"/><w:embedBold r:id="rIdFont2" w:fontKey="${gBold}"/></w:font>`;
-      xml = xml.replace(new RegExp(`<w:font w:name="${FONT_NAME}"[\\s\\S]*?</w:font>`), '');
+      const entry = `<w:font w:name="${FAMILY.name}"><w:altName w:val="Tahoma"/><w:panose1 w:val="020B0503020204020204"/><w:charset w:val="00"/><w:family w:val="swiss"/><w:pitch w:val="variable"/><w:embedRegular r:id="rIdFont1" w:fontKey="${gRegular}"/><w:embedBold r:id="rIdFont2" w:fontKey="${gBold}"/></w:font>`;
+      xml = xml.replace(new RegExp(`<w:font w:name="${FAMILY.name}"[\\s\\S]*?</w:font>`), '');
       if (xml.includes('</w:fonts>')) {
         xml = xml.replace('</w:fonts>', `${entry}</w:fonts>`);
       } else {

@@ -140,7 +140,7 @@ class DesignPdf {
       const value = item[1] || '..................';
       this.text(value, cx + 3 * MM + (this.isRtl ? 0 : labelW), y + (h - size * 1.25) / 2, { size, color: this.color('muted'), width: cw - 6 * MM - (this.isRtl ? 0 : labelW), align: this.isRtl ? 'left' : 'right' });
     });
-    this.y = y + h + 6 * MM;
+    this.y = y + h + 4 * MM;
   }
 
   sectionHead(index, kind, color, typeName) {
@@ -164,11 +164,11 @@ class DesignPdf {
     const th = this.height(text, textW, size, true);
     this.text(text, tx, y + (d - th) / 2, { size, bold: true, color: this.color('primary'), width: textW, align: this.isRtl ? 'right' : 'left' });
     if (S.underline) {
-      const lineW = textW;
+      const lineW = Math.min(textW, this.width(text, size, true) + 3 * MM);
       const lx = this.isRtl ? tx + textW - lineW : tx;
       doc.moveTo(lx, y + d - 1).lineTo(lx + lineW, y + d - 1).lineWidth(0.5 * MM).strokeColor(this.color('gold')).stroke();
     }
-    this.y = y + d + S.gapMm * MM;
+    this.y = y + d + 1.2 * MM;
   }
 
   questionBlock(q, number, kind, color) {
@@ -204,8 +204,8 @@ class DesignPdf {
       const slice = options.slice(i, i + cols);
       const wrapped = slice.map((opt, j) => {
         const idx = i + j;
-        const letter = `${letters[idx] || idx + 1}) `;
-        const letterW = this.width(letter, size, true);
+        const letter = String(letters[idx] || idx + 1);
+        const letterW = this.width(letter, size, false);
         return { idx, opt, letter, letterW, th: this.height(opt, cw - 6 * MM - letterW, size, mark !== null && Number(mark) === idx) };
       });
       rowH = Math.max(rowH, ...wrapped.map((r) => r.th + 4 * MM));
@@ -215,17 +215,13 @@ class DesignPdf {
         doc.lineWidth(O.borderMm * MM).strokeColor(this.color('border')).roundedRect(cx, y, cw, rowH, radiusOf(cw, rowH)).stroke();
         const isCorrect = mark !== null && Number(mark) === r.idx;
         const ink = isCorrect ? color : this.color('ink');
-        if (this.isRtl) {
-          this.text(r.letter, cx + 3 * MM, y + 2 * MM, { size, bold: true, color: ink, width: cw - 6 * MM, align: 'right' });
-          this.text(r.opt, cx + 3 * MM, y + 2 * MM, { size, bold: isCorrect, color: ink, width: cw - 6 * MM - r.letterW, align: 'right' });
-        } else {
-          this.text(r.letter, cx + 3 * MM, y + 2 * MM, { size, bold: true, color: ink, width: cw - 6 * MM, align: 'left' });
-          this.text(r.opt, cx + 3 * MM + r.letterW, y + 2 * MM, { size, bold: isCorrect, color: ink, width: cw - 6 * MM - r.letterW, align: 'left' });
-        }
+        // الحرف في أقصى شمال الصندوق بلون ذهبي عادي، والنص على اليمين
+        this.text(r.letter, cx + 2.2 * MM, y + 2 * MM, { size, bold: false, color: this.color('gold'), width: cw - 4.4 * MM, align: 'left' });
+        this.text(r.opt, cx + 2.2 * MM, y + 2 * MM, { size, bold: isCorrect, color: ink, width: cw - 4.4 * MM, align: this.isRtl ? 'right' : 'left' });
       });
-      this.y += rowH + 1.5 * MM;
+      this.y += rowH + 1 * MM;
     }
-    this.y += 2 * MM;
+    this.y += 1 * MM;
   }
 
   answerBox(count) {
@@ -233,8 +229,8 @@ class DesignPdf {
     const A = this.design.answers;
     const x = this.margin;
     const w = this.page.w - this.margin * 2;
-    const lineGap = 4.6 * MM;
-    const h = count * lineGap + 5 * MM;
+    const lineGap = 4.2 * MM;
+    const h = count * lineGap + 3.5 * MM;
     doc.lineWidth(A.borderMm * MM).strokeColor(this.color('border')).roundedRect(x, this.y, w, h, radiusOf(w, h)).stroke();
     for (let i = 0; i < count; i += 1) {
       const ly = this.y + 5 * MM + i * lineGap;
@@ -275,8 +271,8 @@ class DesignPdf {
 async function renderDesignPdf({ request = {}, brand = {}, questions = [], withAnswers = false } = {}) {
   const isRtl = String(brand.lang || 'ar').toLowerCase() !== 'en';
   const doc = new PDFDocument({ size: 'A4', margin: 0, autoFirstPage: true, bufferPages: true });
-  doc.registerFont('ar', path.join(FONT_DIR, 'IBMPlexSansArabic-Regular.ttf'));
-  doc.registerFont('arB', path.join(FONT_DIR, 'IBMPlexSansArabic-Bold.ttf'));
+  doc.registerFont('ar', path.join(FONT_DIR, 'Cairo-Regular.ttf'));
+  doc.registerFont('arB', path.join(FONT_DIR, 'Cairo-Bold.ttf'));
   const chunks = [];
   doc.on('data', (c) => chunks.push(c));
   const done = new Promise((resolve, reject) => { doc.on('end', () => resolve(Buffer.concat(chunks))); doc.on('error', reject); });
@@ -325,9 +321,9 @@ async function renderDesignPdf({ request = {}, brand = {}, questions = [], withA
           r.answerBox(r.design.answers.lines);
         }
       }
-      r.y += 2 * MM;
+      r.y += 1.2 * MM;
     });
-    r.y += 2 * MM;
+    r.y += 1 * MM;
   });
 
   const total = doc.bufferedPageRange().count;
