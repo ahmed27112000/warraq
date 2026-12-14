@@ -928,6 +928,20 @@ app.post('/admin/requests/:id/questions', adminOnly, auth.requireCsrf, async (re
   res.redirect(`/admin/requests/${id}?flash=question_added`);
 });
 
+app.post('/admin/questions/:id/edit', adminOnly, auth.requireCsrf, async (req, res) => {
+  const id = Number(req.params.id);
+  const text = String(req.body.text || '').trim();
+  const modelAnswer = String(req.body.model_answer || '').trim();
+  const row = await db.one('select id, request_id, answer_kind from questions where id = $1', [id]);
+  if (!row) return res.status(404).send(views.errorPage({ code: 404, message: 'السؤال مش موجود.' }));
+  if (!text) return res.redirect(`/admin/requests/${row.request_id}?flash=invalid_input`);
+  await db.q(
+    'update questions set text = $1, model_answer = case when $2 = \'\' then model_answer else $2 end where id = $3',
+    [text, modelAnswer, id]
+  );
+  res.redirect(`/admin/requests/${row.request_id}?flash=question_edited`);
+});
+
 app.post('/admin/questions/:id/delete', adminOnly, auth.requireCsrf, async (req, res) => {
   const row = await db.one('delete from questions where id = $1 returning request_id', [Number(req.params.id)]);
   if (!row) return res.status(404).send(views.errorPage({ code: 404, message: 'السؤال مش موجود.' }));

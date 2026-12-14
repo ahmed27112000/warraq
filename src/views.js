@@ -1389,6 +1389,18 @@ function questionItem(question, index, { isAdmin, csrf }) {
         <span class="q-type">${esc(question.type_name)}</span>
         <span class="q-marks">${num(question.marks)} درجة</span>
         ${isAdmin ? `
+          <details class="q-edit">
+            <summary class="btn btn-ghost btn-xs">تعديل</summary>
+            <form method="post" action="/admin/questions/${question.id}/edit" class="stack q-edit-form">
+              <input type="hidden" name="_csrf" value="${esc(csrf)}">
+              <label class="field"><span>نص السؤال</span>
+                <textarea name="text" rows="3" dir="rtl" required>${esc(question.text || '')}</textarea></label>
+              ${question.answer_kind === 'text' ? `
+              <label class="field"><span>الإجابة النموذجية</span>
+                <textarea name="model_answer" rows="2" dir="rtl">${esc(question.model_answer || '')}</textarea></label>` : ''}
+              <button class="btn btn-primary btn-xs" type="submit">حفظ التعديل</button>
+            </form>
+          </details>
           <form method="post" action="/admin/questions/${question.id}/delete" class="q-delete">
             <input type="hidden" name="_csrf" value="${esc(csrf)}">
             <button class="btn btn-ghost btn-xs" type="submit" data-confirm="حذف السؤال ده؟">حذف</button>
