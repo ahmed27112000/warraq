@@ -11,6 +11,7 @@ const path = require('path');
 const PDFDocument = require('pdfkit');
 const { kindOf: sectionKindOf, sectionKey, sectionTitle, cleanText } = require('./sections');
 const { toDigits } = require('./digits');
+const { mirrorBrackets } = require('./rtlspacing');
 
 
 const FONT_DIR = path.join(__dirname, '..', 'public', 'assets', 'fonts');
@@ -38,7 +39,7 @@ function shape(text, rtl = true) {
   const src = String(text == null ? '' : text);
   if (!rtl) return src;
   if (!/[\u0600-\u06FF]/.test(src)) return src; // نص لاتيني/أرقام بحت: سياقه LTR
-  return src.replace(/[0-9\u0660-\u0669A-Za-z][0-9\u0660-\u0669A-Za-z.%+\-]*/g, (m) => m.split('').reverse().join(''));
+  return mirrorBrackets(src).replace(/[0-9\u0660-\u0669A-Za-z][0-9\u0660-\u0669A-Za-z.%+\-]*/g, (m) => m.split('').reverse().join(''));
 }
 
 function kindOf(q) {
@@ -162,7 +163,8 @@ class Renderer {
       .split(/([\u2713\u2717])/)
       .filter((t) => t && t.length);
     const isMark = (t) => /[\u2713\u2717]/.test(t);
-    const runs = parts.map((t) => ({ s: t, mark: isMark(t) }));
+    // المسافة الواحدة جنب القوس بتضيع في الرسم، فبنضاعفها هنا كمان (زي shape)
+    const runs = parts.map((t) => ({ s: isMark(t) ? t : mirrorBrackets(t), mark: isMark(t) }));
     const markW = size * 0.7;
     const widths = runs.map((r) => {
       if (r.mark) return markW;

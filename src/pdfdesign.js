@@ -13,6 +13,7 @@ const fs = require('node:fs');
 const PDFDocument = require('pdfkit');
 const { kindOf: sectionKindOf, sectionKey, sectionTitle, cleanText } = require('./sections');
 const { toDigits } = require('./digits');
+const { mirrorBrackets } = require('./rtlspacing');
 const STYLE = require('./paper-style');
 const BS = require('./branded-style');
 
@@ -23,7 +24,7 @@ function shape(text, rtl = true) {
   const src = String(text == null ? '' : text);
   if (!rtl) return src;
   if (!/[\u0600-\u06FF]/.test(src)) return src;
-  return src.replace(/[0-9\u0660-\u0669][0-9\u0660-\u0669.%+\-]*/g, (m) => m.split('').reverse().join(''));
+  return mirrorBrackets(src).replace(/[0-9\u0660-\u0669][0-9\u0660-\u0669.%+\-]*/g, (m) => m.split('').reverse().join(''));
 }
 
 const CORNER = 0.10;

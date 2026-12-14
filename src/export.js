@@ -11,7 +11,7 @@
 
 const {
   Document, Packer, Paragraph, TextRun, AlignmentType, PageBreak,
-  Header, Footer, ImageRun, BorderStyle, PageNumber,
+  Header, Footer, ImageRun, BorderStyle, PageNumber, SimpleField,
   Table, TableRow, TableCell, WidthType, ShadingType, VerticalAlign, HeightRule,
   Math: OmmlMath,
 } = require('docx');
@@ -29,6 +29,20 @@ const { TabStopType, LeaderType } = require('docx');
 const { isDefaultDesign } = require('./design-template');
 const { measureDesignSheet, isFillBlank, designPlan: sharedDesignPlan } = require('./pdfdesign');
 const { toDigits } = require('./digits');
+
+/**
+ * حقل رقم صفحة في الورد. لو الورقة عربي بنحط مفتاح \* Arabic عشان PAGE/NUMPAGES
+ * يطلعوا أرقام عربي-هندي (٢ من ٣) زي الـPDF، بدل ما نص الورقة يبقى ٢٣ ونصه 23.
+ */
+function pageFieldRun(kind, { isRtl, size, color, font, bold = false }) {
+  if (isRtl) {
+    return new SimpleField(`${kind} \\* Arabic`, '١', {
+      size, color, font, bold, rightToLeft: true,
+    });
+  }
+  const children = kind === 'PAGE' ? [PageNumber.CURRENT] : [PageNumber.TOTAL_PAGES];
+  return new TextRun({ children, size, color, font, bold });
+}
 
 const { detectSheetLang, lettersFor, labelsFor } = require('./sheetlang');
 
@@ -2005,8 +2019,8 @@ function designFooter({ brand }) {
   const nameCell = cell(plainRuns(name, { size: F.sizePt * 2, color: muted }), isRtl ? AlignmentType.LEFT : AlignmentType.LEFT);
   const pageCell = cell(F.pageNumbers
     ? (isRtl
-      ? [new TextRun({ text: 'صفحة ', size: F.sizePt * 2, color: muted, font: FONT }), new TextRun({ children: [PageNumber.CURRENT], size: F.sizePt * 2, color: muted, font: FONT }), new TextRun({ text: ' من ', size: F.sizePt * 2, color: muted, font: FONT }), new TextRun({ children: [PageNumber.TOTAL_PAGES], size: F.sizePt * 2, color: muted, font: FONT })]
-      : [new TextRun({ text: 'Page ', size: F.sizePt * 2, color: muted, font: FONT }), new TextRun({ children: [PageNumber.CURRENT], size: F.sizePt * 2, color: muted, font: FONT }), new TextRun({ text: ' of ', size: F.sizePt * 2, color: muted, font: FONT }), new TextRun({ children: [PageNumber.TOTAL_PAGES], size: F.sizePt * 2, color: muted, font: FONT })])
+      ? [new TextRun({ text: 'صفحة ', size: F.sizePt * 2, color: muted, font: FONT }), pageFieldRun('PAGE', { isRtl: true, size: F.sizePt * 2, color: muted, font: FONT }), new TextRun({ text: ' من ', size: F.sizePt * 2, color: muted, font: FONT }), pageFieldRun('NUMPAGES', { isRtl: true, size: F.sizePt * 2, color: muted, font: FONT })]
+      : [new TextRun({ text: 'Page ', size: F.sizePt * 2, color: muted, font: FONT }), pageFieldRun('PAGE', { isRtl: false, size: F.sizePt * 2, color: muted, font: FONT }), new TextRun({ text: ' of ', size: F.sizePt * 2, color: muted, font: FONT }), pageFieldRun('NUMPAGES', { isRtl: false, size: F.sizePt * 2, color: muted, font: FONT })])
     : [new TextRun({ text: '', size: 2 })], isRtl ? AlignmentType.RIGHT : AlignmentType.RIGHT);
   return new Footer({
     children: [new Table({
