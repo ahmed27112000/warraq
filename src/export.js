@@ -519,7 +519,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
             children: [new Paragraph({
               bidirectional: true,
               alignment: AlignmentType.RIGHT,
-              children: [...mathRuns(brand.name || 'ورّاق', { size: 24, bold: true, color: GOLD })],
+              children: [...mathRuns(brand.name || '', { size: 24, bold: true, color: GOLD })],
             })],
           }),
         ],
@@ -860,13 +860,11 @@ function brandedInfoRow(request, brand) {
     ? [
       [`${L.name}: `, dotted],
       [`${L.klass}: `, dotted],
-      [`${L.time}: `, brand.duration ? String(brand.duration) : dotted],
       [`${L.marks}: `, brand.marks ? String(brand.marks) : dotted],
     ]
     : [
       [`${L.name}: `, dotted],
       [`${L.klass}: `, dotted],
-      [`${L.time}: `, brand.duration ? String(brand.duration) : dotted],
       [`${L.marks}: `, brand.marks ? String(brand.marks) : dotted],
     ];
 

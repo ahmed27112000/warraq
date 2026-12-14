@@ -185,8 +185,8 @@ class Renderer {
     const w = this.page.w - this.margin * 2;
     doc.rect(x, y, w, h).fill(COLORS.info);
     const cells = this.isRtl
-      ? [['الاسم:', null], ['الفصل:', null], ['الزمن:', `${request.duration_min || ''} دقيقة`], ['الدرجة:', String(request.total_marks || '')]]
-      : [['Name:', null], ['Class:', null], ['Time:', `${request.duration_min || ''} min`], ['Marks:', String(request.total_marks || '')]];
+      ? [['الاسم:', null], ['الفصل:', null], ['الدرجة:', String(request.total_marks || '')]]
+      : [['Name:', null], ['Class:', null], ['Marks:', String(request.total_marks || '')]];
     const cw = w / cells.length;
     cells.forEach((c, i) => {
       const cx = this.isRtl ? x + w - cw * (i + 1) : x + cw * i;

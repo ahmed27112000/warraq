@@ -666,6 +666,24 @@ async function loadRequestBundle(id) {
     db.q('select * from questions where request_id = $1 order by position, id', [id]),
     userRow(request.teacher_id),
   ]);
+  // نوع السؤال بيتقرأ من إعداد النوع الحالي (مش من نسخة محفوظة وقت الإنشاء)
+  if (questions.length && request.subject_id) {
+    try {
+      const kinds = await db.q(
+        'select name, answer_kind from question_types where subject_id = $1', [request.subject_id]
+      );
+      const byName = new Map(kinds.map((k) => [String(k.name || '').trim(), k.answer_kind]));
+      questions.forEach((q) => {
+        const kind = byName.get(String(q.type_name || '').trim());
+        if (!kind) return;
+        q.answer_kind = kind;
+        if (kind !== 'options') q.options = [];
+      });
+    } catch (err) {
+      console.warn('[types] تعذّر قراءة أنواع الأسئلة:', err.message);
+    }
+  }
+
   return {
     request,
     items,
