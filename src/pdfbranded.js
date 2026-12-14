@@ -91,14 +91,15 @@ class Renderer {
   richText(str, x, y, { size = 10, bold = false, color = COLORS.ink, width = 0, align = 'right' } = {}) {
     const { doc } = this;
     doc.font(bold ? 'arB' : 'ar').fontSize(size).fillColor(color);
-    doc.text(shape(str, this.isRtl), x, y, { width, align, lineGap: 0, features: [] });
+    // lineGap سالب: خط Plex بيرسم السطر 1.5× المقاس، وإحنا عايزين 1.2× زي الـDOCX
+    doc.text(shape(str, this.isRtl), x, y, { width, align, lineGap: -0.3 * size, features: [] });
     return doc.widthOfString(shape(str, this.isRtl));
   }
 
   richHeight(str, width, size) {
     const { doc } = this;
     doc.font('ar').fontSize(size);
-    return doc.heightOfString(shape(str, this.isRtl), { width, lineGap: 0 });
+    return doc.heightOfString(shape(str, this.isRtl), { width, lineGap: -0.3 * size });
   }
 
   /** علامة صح أو خطأ كخطوط متجهة — نفس المقاس والشكل في أي خط. */
@@ -230,7 +231,7 @@ class Renderer {
   sectionHead(index, kind, color, typeName) {
     const { doc } = this;
     this.currentSection = { gi: index, kind, color, typeName };
-    const h = 10 * MM;
+    const h = BS.SEC_BAR_MM * MM;
     const numW = 10 * MM;
     const y = this.y;
     const x = this.margin;
@@ -240,11 +241,13 @@ class Renderer {
     const barW = w - numW;
     doc.rect(barX, y, barW, h).fill(color);
     doc.rect(numX, y, numW, h).lineWidth(0.5 * MM).strokeColor('#111111').stroke();
-    this.text(toDigits(index + 1, this.isRtl ? 'ar' : 'en'), numX, y + (h - 12) / 2, { size: 12, bold: true, width: numW, align: 'center' });
-    this.symbolLine(sectionTitle(kind, index, typeName, this.isRtl), barX + 3 * MM, y + (h - 11) / 2 + 1, {
-      size: 12, bold: true, color: '#FFFFFF', width: barW - 6 * MM, align: this.isRtl ? 'right' : 'left',
+    // توسيط رأسي على ارتفاع سطر الخط نفسه (خط Plex بيرسم السطر 1.2× المقاس)
+    const secLine = BS.NUM_PT * BS.LINE_FACTOR;
+    this.text(toDigits(index + 1, this.isRtl ? 'ar' : 'en'), numX, y + (h - secLine) / 2, { size: BS.NUM_PT, bold: true, width: numW, align: 'center' });
+    this.symbolLine(sectionTitle(kind, index, typeName, this.isRtl), barX + 3 * MM, y + (h - secLine) / 2, {
+      size: BS.NUM_PT, bold: true, color: '#FFFFFF', width: barW - 6 * MM, align: this.isRtl ? 'right' : 'left',
     });
-    this.y = y + h + 2.5 * MM;
+    this.y = y + h + BS.SEC_GAP_MM * MM;
   }
 
   /** عرض عمود نص السؤال جوه الكارت. */
@@ -264,7 +267,8 @@ class Renderer {
       const colW = textW / Math.max(opts.length, 1);
       const lw = Math.max(10 * MM, colW - 10 * MM);
       const tallest = opts.reduce((m, o) => Math.max(m, this.richHeight(String(o), lw, O_SIZE)), 0);
-      h += Math.max(OPTS_H, tallest + 1.6 * MM);
+      // ارتفاع الكارت لازم يطابق مكان رسم الاختيارات بالظبط (OPT_TOP مش 1.4مم)
+      h += (BS.OPT_TOP_MM - 1.4) * MM + Math.max(OPTS_H, tallest);
     }
     if (kind === 'text' && !withAnswers) h += LINES_H;
     if (withAnswers && kind === 'text') h += 5.5 * MM;
@@ -313,7 +317,14 @@ class Renderer {
     const qStr = cleanText(q.text || '');
     const qLines = this.richHeight(qStr, textW, Q_SIZE);
     let h = pad + qLines + 1.4 * MM;
-    if (kind === 'options') h += OPTS_H;
+    if (kind === 'options') {
+      // نفس حساب questionHeight بالظبط: أطول اختيار بعد اللف + مسافة OPT_TOP
+      const optsH = q.options || [];
+      const colW = textW / Math.max(optsH.length, 1);
+      const lwH = Math.max(10 * MM, colW - 10 * MM);
+      const tallestH = optsH.reduce((m, o) => Math.max(m, this.richHeight(String(o), lwH, O_SIZE)), 0);
+      h += (BS.OPT_TOP_MM - 1.4) * MM + Math.max(OPTS_H, tallestH);
+    }
     if (kind === 'text' && !withAnswers) h += LINES_H;
     if (withAnswers && kind === 'text') h += 6 * MM;
     h += pad;
@@ -409,7 +420,7 @@ class Renderer {
   }
 }
 
-async function renderBrandedPdf({ request = {}, brand = {}, questions = [], withAnswers = false, onLayout = null, forcedPlan = null } = {}) {
+async function renderBrandedPdf({ request = {}, brand = {}, questions = [], withAnswers = false, onLayout = null, forcedPlan = null, sectionLeadMm = 0 } = {}) {
   const isRtl = String(brand.lang || '').toLowerCase() !== 'en';
   const doc = new PDFDocument({ size: 'A4', margin: 0, autoFirstPage: true, bufferPages: true });
   // Amiri هو الأساس (نسخ فيه presentation forms وبيرسم صح في pdfkit)، وDejaVu احتياطي لو الملف مش موجود
@@ -635,7 +646,11 @@ async function renderBrandedPdf({ request = {}, brand = {}, questions = [], with
     }
     const plan = stretchPlan[pageIndex];
     items.forEach((b, k) => {
-      if (b.type === 'section') r.sectionHead(b.gi, b.kind, b.color, b.typeName);
+      if (b.type === 'section') {
+        // مساحة قسم جديد: نفس رقم الـDOCX (بيتظبط على الفراغ المتاح)
+        if (k > 0 && sectionLeadMm > 0) r.y += sectionLeadMm * MM;
+        r.sectionHead(b.gi, b.kind, b.color, b.typeName);
+      }
       else r.question(b.q, b.number, b.color, withAnswers, plan.extras.get(k) || 0, plan.gapExtra || 0);
     });
   });

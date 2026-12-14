@@ -568,10 +568,10 @@ async function deliverRequestCore({ bundle, mode = 'full', note = null, files = 
               total_marks: request.total_marks,
             };
             pdf = isDefaultDesign(brand.design)
-              ? await renderBrandedPdf({
-                request: pdfRequest, brand, questions, withAnswers,
-                forcedPlan: docxPagePlan({ brand, questions, withAnswers }),
-              })
+              ? await renderBrandedPdf((() => {
+                const plan = docxPagePlan({ brand, questions, withAnswers });
+                return { request: pdfRequest, brand, questions, withAnswers, forcedPlan: plan, sectionLeadMm: plan.leadMm || 0 };
+              })())
               : await renderDesignPdf({ request: pdfRequest, brand, questions, withAnswers, forcedPlan: docxPagePlan({ brand, questions, withAnswers }) });
           } catch (err) {
             console.error('branded pdf failed, falling back to libreoffice:', err && err.message);

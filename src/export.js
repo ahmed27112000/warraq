@@ -788,11 +788,16 @@ function brandedFooter({ brand }) {
     36, P.purple, isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
   );
   // نفس صيغة الـPDF: «1 من 1»
-  const pageCell = cell([
-    new TextRun({ children: [PageNumber.CURRENT], size: 24, bold: true, color: '1F1F1F', font: FONT }),
-    new TextRun({ text: isRtl ? ' من ' : ' of ', size: 24, bold: true, color: '1F1F1F', font: FONT }),
+  const pageCell = cell((isRtl ? [
+    // RTL: أول ران بيظهر على اليمين — عشان كده الترتيب معكوس ليطلع «1 من 2»
     new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 24, bold: true, color: '1F1F1F', font: FONT }),
-  ], 14, P.yellow, AlignmentType.CENTER);
+    new TextRun({ text: ' من ', size: 24, bold: true, color: '1F1F1F', font: FONT }),
+    new TextRun({ children: [PageNumber.CURRENT], size: 24, bold: true, color: '1F1F1F', font: FONT }),
+  ] : [
+    new TextRun({ children: [PageNumber.CURRENT], size: 24, bold: true, color: '1F1F1F', font: FONT }),
+    new TextRun({ text: ' of ', size: 24, bold: true, color: '1F1F1F', font: FONT }),
+    new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 24, bold: true, color: '1F1F1F', font: FONT }),
+  ]), 14, P.yellow, AlignmentType.CENTER);
   // التليفون متغيّر من بيانات المدرس — لو مش متسجّل بنحط شرطة خفيفة بدل ما يبقى فاضي
   const phoneCell = cell(
     phone ? mathRuns(phone, { size: 24, bold: true, color: 'FFFFFF' }) : [new TextRun({ text: '', size: 2 })],
@@ -1076,7 +1081,8 @@ function brandedLeadMm(groups, withAnswers) {
   const headTw = groups.length * mmTw(BS.SEC_BAR_MM + BS.SEC_GAP_MM);
   const avail = BRANDED_USABLE - headTw - qH;
   if (groups.length < 2) return 0;
-  const per = (avail / (groups.length - 1)) / MM_TW;
+  // بنسيب هامش أمان 5مم عشان آخر فقرة ما تتزقش لصفحة تانية في الوورد
+  const per = ((avail - mmTw(5)) / (groups.length - 1)) / MM_TW;
   return Math.max(0, Math.min(BS.SEC_LEAD_MM, per));
 }
 
@@ -1250,6 +1256,13 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
 
   // مسافة آخر سؤال مش لازمة — ساعات بتزقّد سطر صغير لصفحة تانية
   while (body.length && body[body.length - 1] && body[body.length - 1].__brandedSpacer) body.pop();
+
+  // Word لازم فقرة بعد آخر جدول؛ بنخليها سطر دقيق صغير عشان ما تتزقش لصفحة تانية
+  body.push(new Paragraph({
+    bidirectional: isRtl,
+    spacing: { before: 0, after: 0, line: 20, lineRule: 'exact' },
+    children: [new TextRun({ text: '', size: 2 })],
+  }));
 
   if (!questions.length) {
     body.push(line([rtl(lb(brand).noQuestions, { size: 26, color: '7A8794' })]));
@@ -2138,6 +2151,7 @@ function docxPagePlan({ brand = {}, questions = [], withAnswers = false } = {}) 
     });
     y += branded ? 0 : 2;
   });
+  if (branded) plan.leadMm = planLeadMm;
   return plan;
 }
 
