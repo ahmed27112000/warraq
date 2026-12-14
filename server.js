@@ -1910,7 +1910,10 @@ app.post('/teacher/requests', teacherOnly,
       // ما يفضلش ماسك، والمدرس يشوف رسالة مفهومة بدل ما الطلب يختفي
       if (requestId) {
         await db.tx(async (client) => {
-          await client.query("update requests set status = 'failed' where id = $1 and status = 'draft'", [requestId]);
+          await client.query(
+            "update requests set status = 'failed', credits_reserved = 0 where id = $1 and status in ('draft','in_progress')",
+            [requestId]
+          );
           await client.query(
             'update users set reserved_credits = greatest(reserved_credits - $1, 0) where id = $2',
             [cost, teacher.id]

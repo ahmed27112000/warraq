@@ -27,8 +27,11 @@ function createFakeStorage(serviceKey) {
 
   // تحكم للاختبارات: نفشّل الرفع لمفتاح معيّن عشان نحاكي انهيار/فشل في نص الرفع
   let failPattern = null;
-  app.post('/__fail', express.json(), (req, res) => {
-    failPattern = req.body && req.body.pattern ? new RegExp(req.body.pattern) : null;
+  app.post('/__fail', (req, res) => {
+    // الـraw middleware فوق بياخد الجسم كـBuffer، فبنفكّه إحنا
+    let body = {};
+    try { body = JSON.parse(String((req.body && req.body.toString) ? req.body.toString() : '{}')); } catch { body = {}; }
+    failPattern = body.pattern ? new RegExp(body.pattern) : null;
     res.json({ ok: true, pattern: failPattern ? failPattern.source : null });
   });
 
