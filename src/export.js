@@ -1122,6 +1122,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
     });
   });
 
+  const planPages = docxPagePlan({ brand, questions, withAnswers });
   const body = [];
   body.push(brandedTitle(request, brand));
   body.push(spacerTwips(mmTw(BS.SEC_GAP_MM)));
@@ -1129,6 +1130,16 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
   // نفس مساحة الـPDF بين بوكس البيانات وأول شريط قسم
   body.push(spacerTwips(mmTw(BS.FIRST_HEAD_MM)));
   let headsSoFar = 0;
+  let lastPlanPage = 0;
+  // فاصل صفحة حسب الخطة المشتركة (مش <w:br> صريح — pageBreakBefore مسموح في حارس الجودة)
+  const breakHere = () => {
+    body.push(new Paragraph({
+      pageBreakBefore: true,
+      bidirectional: isRtl,
+      spacing: { before: 0, after: 0, line: 20, lineRule: 'exact' },
+      children: [new TextRun({ text: '', size: 2 })],
+    }));
+  };
   // مساحة القسم بتتظبط على الفراغ الحقيقي — نفس الرقم اللي الـPDF بيمشي عليه
   const leadTw = mmTw(brandedLeadMm(groups, withAnswers));
   const pushSectionHead = (gi, kind, color, typeName, lead = true) => {
@@ -1170,6 +1181,10 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
         pushSectionHead(b.index, b.kind, c, b.typeName, false);
         usedH += headBlockH;
       }
+    }
+    if (b.type === 'q' && planPages && planPages[blocks.filter((x) => x.type === 'q').indexOf(b)] > lastPlanPage) {
+      lastPlanPage = planPages[blocks.filter((x) => x.type === 'q').indexOf(b)];
+      breakHere();
     }
     if (pendingHead) {
       const c = palette[pendingHead.index % palette.length];
@@ -2151,6 +2166,25 @@ function docxPagePlan({ brand = {}, questions = [], withAnswers = false } = {}) 
     });
     y += branded ? 0 : 2;
   });
+  if (branded) {
+    // موازنة الصفحات: آخر صفحة ما تبقاش أخف من اللي قبلها بكتير (١٠/١٠ بدل ١٢/٨)
+    const counts = () => plan.reduce((m, p) => (m[p] = (m[p] || 0) + 1, m), {});
+    let c = counts();
+    let guard = 0;
+    while (guard < 200) {
+      guard += 1;
+      const pages = Object.keys(c).map(Number).sort((a, b) => a - b);
+      if (pages.length < 2) break;
+      const last = pages[pages.length - 1];
+      const prev = pages[pages.length - 2];
+      if (!c[last] || !c[prev] || c[last] >= c[prev]) break;
+      // ننقل آخر سؤال من الصفحة السابقة للي بعدها لو الفرق لسه كبير
+      const idx = plan.lastIndexOf(prev);
+      if (idx < 0) break;
+      plan[idx] = last;
+      c = counts();
+    }
+  }
   if (branded) plan.leadMm = planLeadMm;
   return plan;
 }
