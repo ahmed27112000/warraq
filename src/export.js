@@ -1995,7 +1995,7 @@ function designFooter({ brand }) {
   const nameCell = cell(plainRuns(name, { size: F.sizePt * 2, color: muted }), isRtl ? AlignmentType.LEFT : AlignmentType.LEFT);
   const pageCell = cell(F.pageNumbers
     ? (isRtl
-      ? [new TextRun({ children: [PageNumber.CURRENT], size: F.sizePt * 2, color: muted, font: FONT }), new TextRun({ text: ' من ', size: F.sizePt * 2, color: muted, font: FONT }), new TextRun({ children: [PageNumber.TOTAL_PAGES], size: F.sizePt * 2, color: muted, font: FONT })]
+      ? [new TextRun({ text: 'صفحة ', size: F.sizePt * 2, color: muted, font: FONT }), new TextRun({ children: [PageNumber.CURRENT], size: F.sizePt * 2, color: muted, font: FONT }), new TextRun({ text: ' من ', size: F.sizePt * 2, color: muted, font: FONT }), new TextRun({ children: [PageNumber.TOTAL_PAGES], size: F.sizePt * 2, color: muted, font: FONT })]
       : [new TextRun({ text: 'Page ', size: F.sizePt * 2, color: muted, font: FONT }), new TextRun({ children: [PageNumber.CURRENT], size: F.sizePt * 2, color: muted, font: FONT }), new TextRun({ text: ' of ', size: F.sizePt * 2, color: muted, font: FONT }), new TextRun({ children: [PageNumber.TOTAL_PAGES], size: F.sizePt * 2, color: muted, font: FONT })])
     : [new TextRun({ text: '', size: 2 })], isRtl ? AlignmentType.RIGHT : AlignmentType.RIGHT);
   return new Footer({
