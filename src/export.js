@@ -1256,6 +1256,12 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
   };
   brand = head; // الـlayouts القديمة بتبني من brand مباشرة
 
+  // قالب ديزاين محفوظ من المدرس بيحكم الورقة كلها — مهما كان الـlayout المختار
+  if (!isDefaultDesign(head.design)) {
+    const buf = await buildDesignDoc({ request, brand: head, questions, withAnswers });
+    return head.lang === 'en' ? forceLtrDocx(buf) : buf;
+  }
+
   if (safeTemplate === 'sheet') {
     const buf = await buildSheetDoc({ request, brand: head, questions, withAnswers });
     return head.lang === 'en' ? forceLtrDocx(buf) : buf;
@@ -1600,9 +1606,9 @@ function designInfoRow(request, brand) {
   const gapPx = Math.round(I.gapMm * 3.7795);
   const cellPx = Math.floor((CONTENT_PX - gapPx * 2) / 3);
   const items = [
-    [`${L.name}:`, '\u00A0' + dotted],
-    [`${L.klass}:`, '\u00A0' + dotted],
-    [`${L.marks}:`, '\u00A0' + (brand.marks ? String(brand.marks) : dotted)],
+    [`${L.name}:`, dotted],
+    [`${L.klass}:`, dotted],
+    [`${L.marks}:`, brand.marks ? String(brand.marks) : dotted],
   ];
   const cells = items.map(([label, value]) => new TableCell({
     width: { size: Math.floor(100 / items.length), type: WidthType.PERCENTAGE },
@@ -1621,7 +1627,7 @@ function designInfoRow(request, brand) {
         children: [
           ...plainRuns(label, { size: I.sizePt * 2, bold: true, color: D.colors.ink }),
           // الأرقام العربية الهندية في Cairo بترسم أصغر من النص — بنكبّرها عشان تتساوى معاه
-          ...plainRuns(value, { size: I.sizePt * 2 * (isNumericValue(value) ? 1.28 : 1), color: D.colors.muted }),
+          ...plainRuns(value, { size: I.sizePt * 2 * (isNumericValue(value) ? 1.55 : 1), color: D.colors.muted }),
         ],
       })],
     })],
@@ -1722,7 +1728,7 @@ function designOptions(options, { brand, letters, mark = null, color }) {
           ...(isCorrect ? plainRuns('\u2713 ', { size: O.sizePt * 2, bold: true, color }) : []),
           ...plainRuns(opt, { size: O.sizePt * 2, bold: isCorrect, color: isCorrect ? color : D.colors.ink }),
           new TextRun({ text: '\t', font: DESIGN_FONT, size: O.sizePt * 2 }),
-          ...plainRuns(letter, { size: Math.round(O.sizePt * 2 * 0.98), bold: false, color: D.colors.gold }),
+          ...plainRuns(letter, { size: Math.round(O.sizePt * 2 * 1.15), bold: false, color: D.colors.gold }),
         ],
       });
       return new TableCell({
@@ -1730,7 +1736,7 @@ function designOptions(options, { brand, letters, mark = null, color }) {
         borders: noBorders(),
         margins: { top: 0, bottom: mmTw(1.2), left: mmTw(O.gapMm / 2), right: mmTw(O.gapMm / 2) },
         children: [O.boxed
-          ? roundedShape({ widthPx: cellPx, fill: 'FFFFFF', lineColor: D.colors.border, lineMm: O.borderMm, padMm: 1.6, children: [inner] })
+          ? roundedShape({ widthPx: cellPx, fill: 'FFFFFF', lineColor: D.colors.border, lineMm: O.borderMm, padMm: 2.6, children: [inner] })
           : inner],
       });
     });

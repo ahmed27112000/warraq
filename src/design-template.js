@@ -114,7 +114,13 @@ const NILE_DESIGN = {
 
 function normalizeDesign(input) {
   const base = JSON.parse(JSON.stringify(DEFAULT_DESIGN));
-  if (!input || typeof input !== 'object') return base;
+  // العمود ممكن يرجع نص JSON لو نوعه text مش jsonb — بنفكّه الأول
+  let src = input;
+  if (typeof src === 'string') {
+    try { src = JSON.parse(src); } catch { src = null; }
+  }
+  if (!src || typeof src !== 'object') return base;
+  input = src;
   const out = { ...base, ...input };
   ['colors', 'header', 'title', 'info', 'section', 'question', 'options', 'answers', 'footer'].forEach((k) => {
     out[k] = { ...base[k], ...(input[k] || {}) };

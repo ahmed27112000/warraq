@@ -930,6 +930,20 @@ app.get('/admin/requests/:id/print', adminOnly, async (req, res) => {
   if (!bundle) return res.status(404).send(views.errorPage({ code: 404, message: 'الطلب مش موجود.' }));
 
   const brand = await brandFor(bundle.teacher, { subjectNameOverride: bundle.request.subject_name });
+  // قالب ديزاين محفوظ: المعاينة والـPDF بيطلعوا من نفس مولّد التسليم نفسه
+  if (!isDefaultDesign(brand.design)) {
+    const withAnswersPdf = req.query.with === '1';
+    const pdf = await renderDesignPdf({
+      request: { ...bundle.request },
+      brand,
+      questions: bundle.questions,
+      withAnswers: withAnswersPdf,
+    });
+    const label = `${bundle.request.title} - ${withAnswersPdf ? 'بالحل' : 'بدون حل'}.pdf`;
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(label)}"`);
+    return res.send(pdf);
+  }
   res.send(views.printPage({
     req: bundle.request,
     brand: {
@@ -958,6 +972,20 @@ app.get('/teacher/requests/:id/print', teacherOnly, async (req, res) => {
   }
 
   const brand = await brandFor(bundle.teacher, { subjectNameOverride: bundle.request.subject_name });
+  // قالب ديزاين محفوظ: المعاينة والـPDF بيطلعوا من نفس مولّد التسليم نفسه
+  if (!isDefaultDesign(brand.design)) {
+    const withAnswersPdf = req.query.with === '1';
+    const pdf = await renderDesignPdf({
+      request: { ...bundle.request },
+      brand,
+      questions: bundle.questions,
+      withAnswers: withAnswersPdf,
+    });
+    const label = `${bundle.request.title} - ${withAnswersPdf ? 'بالحل' : 'بدون حل'}.pdf`;
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(label)}"`);
+    return res.send(pdf);
+  }
   res.send(views.printPage({
     req: bundle.request,
     brand: {
