@@ -26,6 +26,7 @@ const { ShapeRun } = require('docx/shapes');
 const { measureMm } = require('./measure');
 const { TabStopType } = require('docx');
 const { isDefaultDesign } = require('./design-template');
+const { measureDesignSheet } = require('./pdfdesign');
 const { toDigits } = require('./digits');
 
 const { detectSheetLang, lettersFor, labelsFor } = require('./sheetlang');
@@ -1607,9 +1608,9 @@ function designInfoRow(request, brand) {
   const gapPx = Math.round(I.gapMm * 3.7795);
   const cellPx = Math.floor((CONTENT_PX - gapPx * 2) / 3);
   const items = [
-    [L.name, dotted],
-    [L.klass, dotted],
-    [L.marks, brand.marks ? toDigits(brand.marks, brand.lang === 'en' ? 'en' : 'ar') : dotted],
+    [`${L.name}:`, dotted],
+    [`${L.klass}:`, dotted],
+    [`${L.marks}:`, brand.marks ? toDigits(brand.marks, brand.lang === 'en' ? 'en' : 'ar') : dotted],
   ];
   const cells = items.map(([label, value]) => new TableCell({
     width: { size: Math.floor(100 / items.length), type: WidthType.PERCENTAGE },
@@ -1627,7 +1628,6 @@ function designInfoRow(request, brand) {
         spacing: { before: 0, after: 0 },
         children: [
           ...plainRuns(label, { size: I.sizePt * 2, bold: true, color: D.colors.ink }),
-          ...plainRuns(':', { size: I.sizePt * 2, bold: true, color: D.colors.ink, rtlText: false }),
           // الأرقام العربية الهندية في Cairo بترسم أصغر من النص — بنكبّرها عشان تتساوى معاه
           ...plainRuns(value, { size: I.sizePt * 2 * (isNumericValue(value) ? 1.55 : 1), color: D.colors.muted }),
         ],
@@ -1855,9 +1855,21 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
   body.push(designInfoRow(request, brand));
   body.push(spacerTwips(300));
 
+  // توزيع الفراغ: بنقيس الورقة بنفس مولّد الـPDF (نفس الأرقام) وبعدين نحط المسافة الزايدة
+  // بين الأقسام كـspacer، زي ما الـPDF بيعمل بالظبط.
+  let sectionGapTw = 0;
+  try {
+    const m = measureDesignSheet({ request, brand, questions, withAnswers });
+    if (m.pages === 1 && m.sections > 1 && m.freeMm > 4) {
+      const perSectionMm = Math.min(m.freeMm / (m.sections - 1), 10);
+      sectionGapTw = Math.round(perSectionMm * 56.6929);
+    }
+  } catch { /* القياس اختياري — من غيره الورقة عادي */ }
+
   groups.forEach((group, gi) => {
     const color = palette[gi % palette.length];
     const headText = group.typeName || brandedSectionTitle(group.kind, gi, brand, group.typeName);
+    if (gi > 0 && sectionGapTw > 0) body.push(spacerTwips(sectionGapTw));
     body.push(designSectionHead(gi, color, headText, brand, assets));
     body.push(spacerTwips(60));
     group.items.forEach((q, qi) => {

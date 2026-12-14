@@ -333,6 +333,21 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
   return { r, sections: groups.length };
 }
 
+/** يقيس الورقة من غير ما يرجّع ملف: عدد الصفحات والمساحة الفاضية في آخر صفحة (مم). */
+function measureDesignSheet({ request = {}, brand = {}, questions = [], withAnswers = false } = {}) {
+  const isRtl = String(brand.lang || 'ar').toLowerCase() !== 'en';
+  if (!brand.marks && request && request.total_marks != null && request.total_marks !== '') {
+    brand = { ...brand, marks: request.total_marks };
+  }
+  const doc = makeDesignDoc();
+  doc.on('data', () => {});
+  const probe = paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, extraGap: 0 });
+  const pages = doc.bufferedPageRange().count;
+  const freeMm = ((probe.r.page.h - probe.r.footerH) - probe.r.y) / MM;
+  doc.end();
+  return { pages, freeMm, sections: probe.sections };
+}
+
 async function renderDesignPdf({ request = {}, brand = {}, questions = [], withAnswers = false } = {}) {
   const isRtl = String(brand.lang || 'ar').toLowerCase() !== 'en';
   // نفس مصدر الدرجة اللي الـDOCX بياخده (الطلب) — عشان الرقم يظهر في الاتنين
@@ -381,4 +396,4 @@ async function renderDesignPdf({ request = {}, brand = {}, questions = [], withA
   return done;
 }
 
-module.exports = { renderDesignPdf };
+module.exports = { renderDesignPdf, measureDesignSheet };
