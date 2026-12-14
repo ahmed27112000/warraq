@@ -149,6 +149,22 @@ async function removeObjects(files) {
 /* --------------------------------- app ----------------------------------- */
 
 const app = express();
+
+// عيب #22: رسائل التحقق الإنجليزي من المتصفح («Please fill out this field»).
+// الـJS بيعمل ده وقت التحميل، لكن أي فورم بيفضل من غير تغطية (أو لو الـJS اتأخر)
+// بيطلع رسالة إنجليزي. بنحط novalidate على كل فورم من السيرفر نفسه، والرسائل
+// العربية بتتولّد من عندنا، والتحقق الحقيقي على السيرفر زي ما هو.
+app.use((req, res, next) => {
+  const send = res.send.bind(res);
+  res.send = (body) => {
+    if (typeof body === 'string' && body.includes('<form ')) {
+      return send(body.replace(/<form(?![^>]*novalidate)/g, '<form novalidate'));
+    }
+    return send(body);
+  };
+  next();
+});
+
 app.disable('x-powered-by');
 app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 app.use('/assets', express.static(path.join(__dirname, 'public'), { maxAge: '1h' }));

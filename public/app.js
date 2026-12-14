@@ -26,7 +26,11 @@
   /* ------------------------- تأكيد الإجراءات الحساسة ------------------------ */
   document.addEventListener('submit', (event) => {
     const btn = event.submitter;
-    const message = btn && btn.getAttribute('data-confirm');
+    // بعض الحالات (Enter من الكيبورد أو submit من كود) مابيبعتوش submitter —
+    // فبنرجع لـdata-confirm على الفورم نفسه عشان التأكيد مايتخطاش أبدًا
+    const form = event.target;
+    const message = (btn && btn.getAttribute('data-confirm'))
+      || (form && form.getAttribute && form.getAttribute('data-confirm'));
     if (message && !window.confirm(message)) event.preventDefault();
   });
 

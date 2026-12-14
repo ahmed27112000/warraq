@@ -833,7 +833,7 @@ function adminDashboard({ requests, itemsByRequest = {}, stats, teachers, user, 
             : 'محدش هيقدر يبعت طلب جديد لحد ما ترجّعه تاني.'}</p>
         </div>
       </div>
-      <form method="post" action="/admin/settings/kill-switch">
+      <form method="post" action="/admin/settings/kill-switch" data-confirm="${accepting ? 'إيقاف استقبال الطلبات من كل المدرسين؟' : ''}">
         <input type="hidden" name="_csrf" value="${esc(csrf)}">
         <input type="hidden" name="value" value="${accepting ? '0' : '1'}">
         <button class="btn ${accepting ? 'btn-danger' : 'btn-primary'}" type="submit" data-confirm="${accepting ? 'إيقاف استقبال الطلبات من كل المدرسين؟' : ''}">
@@ -1418,7 +1418,7 @@ function questionItem(question, index, { isAdmin, csrf }) {
           </details>
           <form method="post" action="/admin/questions/${question.id}/delete" class="q-delete">
             <input type="hidden" name="_csrf" value="${esc(csrf)}">
-            <button class="btn btn-ghost btn-xs" type="submit" data-confirm="حذف السؤال ده؟">حذف</button>
+            <button class="btn btn-danger btn-xs" type="submit" data-confirm="حذف السؤال ده؟">حذف السؤال</button>
           </form>` : ''}
       </div>
       <p class="q-text">${mathSafe(question.text)}</p>
