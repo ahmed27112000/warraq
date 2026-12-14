@@ -73,11 +73,14 @@ class Renderer {
   }
 
   /** نص عربي/إنجليزي مع محاذاة الجهة الصحيحة. */
-  text(str, x, y, { size = 10, bold = false, color = COLORS.ink, width = 0, align = 'right', lineBreak = true } = {}) {
-    this.font(bold);
+  text(str, x, y, { size = 10, bold = false, color = COLORS.ink, width = 0, align = 'right', lineBreak = true, font = null } = {}) {
+    if (font) this.doc.font(font); else this.font(bold);
     this.doc.fontSize(size).fillColor(color);
     this.doc.text(shape(str, this.isRtl), x, y, { width, align, lineGap: 0, features: [], lineBreak });
-    return this.doc.heightOfString(shape(str, this.isRtl), { width, lineGap: 0 });
+    const hh = this.doc.heightOfString(shape(str, this.isRtl), { width, lineGap: 0 });
+    // نرجّع الخط الأساسي فورًا: Cairo أطول في السطور وبيلخبط قياسات الكروت اللي بعده
+    if (font) this.font(bold);
+    return hh;
   }
 
   textHeight(str, width, size) {
@@ -243,7 +246,7 @@ class Renderer {
     doc.rect(numX, y, numW, h).lineWidth(0.5 * MM).strokeColor('#111111').stroke();
     // توسيط رأسي على ارتفاع سطر الخط نفسه (خط Plex بيرسم السطر 1.2× المقاس)
     const secLine = BS.NUM_PT * BS.LINE_FACTOR;
-    this.text(toDigits(index + 1, this.isRtl ? 'ar' : 'en'), numX, y + (h - secLine) / 2, { size: BS.NUM_PT, bold: true, width: numW, align: 'center' });
+    this.text(toDigits(index + 1, this.isRtl ? 'ar' : 'en'), numX, y + (h - secLine) / 2, { size: BS.NUM_PT, bold: true, width: numW, align: 'center', font: 'numB' });
     this.symbolLine(sectionTitle(kind, index, typeName, this.isRtl), barX + 3 * MM, y + (h - secLine) / 2, {
       size: BS.NUM_PT, bold: true, color: '#FFFFFF', width: barW - 6 * MM, align: this.isRtl ? 'right' : 'left',
     });
@@ -337,7 +340,7 @@ class Renderer {
     doc.rect(cellX, y, numW, h).fill(color);
     const cardX = this.isRtl ? x : x + numW;
     doc.rect(cardX, y, w - numW, h).fill(COLORS.card);
-    this.text(toDigits(number, this.isRtl ? 'ar' : 'en'), cellX, y + padTop, { size: 12, bold: true, color: '#FFFFFF', width: numW, align: 'center' });
+    this.text(toDigits(number, this.isRtl ? 'ar' : 'en'), cellX, y + padTop, { size: 12, bold: true, color: '#FFFFFF', width: numW, align: 'center', font: 'numB' });
 
     const tx = this.isRtl ? x + pad : x + numW + pad;
     let ty = y + padTop;
@@ -416,7 +419,7 @@ class Renderer {
     const pageLabel = this.isRtl
       ? `${toDigits(pageNo, 'ar')} من ${toDigits(totalPages, 'ar')}`
       : `${pageNo} of ${totalPages}`;
-    this.text(pageLabel, pageX, y + (h - 10) / 2, { size: 9, bold: true, color: '#1F1F1F', width: pageW, align: 'center' });
+    this.text(pageLabel, pageX, y + (h - 10) / 2, { size: 9, bold: true, color: '#1F1F1F', width: pageW, align: 'center', font: this.isRtl ? 'numB' : null });
   }
 }
 
@@ -436,6 +439,9 @@ async function renderBrandedPdf({ request = {}, brand = {}, questions = [], with
   doc.registerFont('latB', pick('IBMPlexSansArabic-Bold.ttf', 'DejaVuSans-Bold.ttf'));
   // علامات ✓ ✗ مش موجودة في Amiri — بترسم من DejaVu
   doc.registerFont('sym', pick('DejaVuSans.ttf', 'DejaVuSans.ttf'));
+  // الأرقام العربية-الهندية: ٥ في Plex بيتقفل ويبان زي ٠ — Cairo بيرسمه مفتوح وواضح
+  doc.registerFont('num', pick('Cairo-Regular.ttf', 'DejaVuSans.ttf'));
+  doc.registerFont('numB', pick('Cairo-Bold.ttf', 'DejaVuSans-Bold.ttf'));
 
   const r = new Renderer(doc, { isRtl, brand });
   r.docTitle = request.title || '';
@@ -597,7 +603,8 @@ async function renderBrandedPdf({ request = {}, brand = {}, questions = [], with
     const used = items.reduce((sum, b) => sum + b.h, 0);
     const qKeys = items.map((b, k) => (b.type === 'question' ? k : -1)).filter((k) => k >= 0);
     const extras = new Map();
-    let left = Math.max(0, cap - used);
+    // هامش أمان: مفيش حاجة تتلامس مع حد الصفحة (كان بيبان شريحة رقيقة تحت)
+    let left = Math.max(0, (cap - used) * 0.94);
     if (!qKeys.length || left <= 0) return { extras, gapExtra: 0, filled: used, cap };
     const per = left / qKeys.length;
     qKeys.forEach((k) => {

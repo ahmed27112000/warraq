@@ -33,7 +33,7 @@ function newGuid(seed) {
   return `{${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}}`;
 }
 
-function postProcess(buffer, { mathSize = 24, embedFonts = true, fontFamily = 'plex' } = {}) {
+function postProcess(buffer, { mathSize = 24, embedFonts = true, fontFamily = 'plex', extraCairo = false } = {}) {
   const FAMILY = FONTS[fontFamily] || FONTS.plex;
   const entries = readZip(buffer);
 
@@ -82,7 +82,7 @@ function postProcess(buffer, { mathSize = 24, embedFonts = true, fontFamily = 'p
   const fontRelsPath = 'word/_rels/fontTable.xml.rels';
   const fontRels = get(entries, fontRelsPath);
   const relXml = (id, target) => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/font" Target="${target}"/>`;
-  let relsOut;
+  let relsOut = null;
   if (fontRels) {
     relsOut = fontRels.toString('utf8');
   } else {
@@ -99,6 +99,7 @@ function postProcess(buffer, { mathSize = 24, embedFonts = true, fontFamily = 'p
     set(entries, fontRelsPath, Buffer.from(relsOut, 'utf8'));
   }
 
+  let fontTableAfter = null;
   const fontTable = get(entries, 'word/fontTable.xml');
   if (fontTable) {
     let xml = fontTable.toString('utf8');
@@ -112,6 +113,28 @@ function postProcess(buffer, { mathSize = 24, embedFonts = true, fontFamily = 'p
         xml = xml.replace(/<w:fonts\b([^>]*)\/>/, `<w:fonts$1>${entry}</w:fonts>`);
       }
       set(entries, 'word/fontTable.xml', Buffer.from(xml, 'utf8'));
+      fontTableAfter = xml;
+    }
+  }
+
+  // تضمين خط إضافي (Cairo) للأرقام العربية-الهندية جنب الخط الأساسي
+  if (extraCairo && FAMILY.name !== FONTS.cairo.name) {
+    const cReg = path.join(FONT_DIR, FONTS.cairo.regular);
+    const cBold = path.join(FONT_DIR, FONTS.cairo.bold);
+    const ftXml = fontTableAfter != null ? fontTableAfter : ((get(entries, 'word/fontTable.xml') || Buffer.from('')).toString('utf8'));
+    if (fs.existsSync(cReg) && fs.existsSync(cBold) && ftXml && !ftXml.includes('w:name="Cairo"')) {
+      const g1 = newGuid('cairo-regular');
+      const g2 = newGuid('cairo-bold');
+      set(entries, 'word/fonts/font3.odttf', obfuscate(fs.readFileSync(cReg), g1));
+      set(entries, 'word/fonts/font4.odttf', obfuscate(fs.readFileSync(cBold), g2));
+      const relNow = relsOut != null ? relsOut : ((get(entries, fontRelsPath) || Buffer.from('')).toString('utf8'));
+      let rl = relNow;
+      if (rl && !rl.includes('fonts/font3.odttf')) {
+        rl = rl.replace('</Relationships>', `${relXml('rIdFont3', 'fonts/font3.odttf')}${relXml('rIdFont4', 'fonts/font4.odttf')}</Relationships>`);
+        set(entries, fontRelsPath, Buffer.from(rl, 'utf8'));
+      }
+      const entry = `<w:font w:name="Cairo"><w:panose1 w:val="020B0503020204020204"/><w:charset w:val="00"/><w:family w:val="swiss"/><w:pitch w:val="variable"/><w:embedRegular r:id="rIdFont3" w:fontKey="${g1}"/><w:embedBold r:id="rIdFont4" w:fontKey="${g2}"/></w:font>`;
+      set(entries, 'word/fontTable.xml', Buffer.from(ftXml.replace('</w:fonts>', `${entry}</w:fonts>`), 'utf8'));
     }
   }
 

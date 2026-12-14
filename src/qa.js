@@ -43,7 +43,8 @@ function inspectDocx(buffer, { questions = 0, minPt = 10 } = {}) {
   const tableXml = fontTable ? fontTable.toString('utf8') : '';
   const embeddedFonts = new Set();
   tableXml.replace(/<w:font w:name="([^"]+)"[\s\S]*?<w:embedRegular/g, (m, name) => { embeddedFonts.add(name); return m; });
-  const allowed = new Set([...embeddedFonts, MATH_FONT, FONT]);
+  // Cairo خط معتمد للتطبيق (أرقام عربية-هندية + قالب التصميم)
+  const allowed = new Set([...embeddedFonts, MATH_FONT, FONT, 'Cairo']);
   const badFonts = [...fonts].filter((f) => f && !allowed.has(f));
   if (badFonts.length) problems.push('خطوط غريبة في الورقة: ' + badFonts.join(', '));
   const usedTextFonts = [...fonts].filter((f) => f && f !== MATH_FONT);

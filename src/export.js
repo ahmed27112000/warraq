@@ -46,6 +46,8 @@ function optionLetters(text) {
   return latin > arabic ? LATIN_LETTERS : OPTION_LETTERS;
 }
 let FONT = 'IBM Plex Sans Arabic';
+// أرقام عربية-هندية بخط Cairo: ٥ في Plex بيتقفل ويبان زي ٠
+const NUM_FONT = 'Cairo';
 function setFont(name) { if (name) FONT = name; }
 
 const LAYOUTS = ['branded', 'sheet', 'cards', 'classic', 'modern', 'minimal'];
@@ -925,7 +927,7 @@ function brandedSectionHead(index, color, text, brand) {
     children: [new Paragraph({
       alignment: AlignmentType.CENTER,
       spacing: { before: 0, after: 0, line: mmTw(BS.NUM_PT * 0.3528), lineRule: 'exact' },
-      children: [new TextRun({ text: toDigits(index + 1, isRtl ? 'ar' : 'en'), bold: true, size: BS.NUM_PT * 2, color, font: FONT })],
+      children: [new TextRun({ text: toDigits(index + 1, isRtl ? 'ar' : 'en'), bold: true, size: BS.NUM_PT * 2, color, font: NUM_FONT })],
     })],
   });
   const barCell = new TableCell({
@@ -964,8 +966,9 @@ function brandedQuestionBand(number, color, brand, children, opts = {}) {
     verticalAlign: VerticalAlign.CENTER,
     children: [new Paragraph({
       alignment: AlignmentType.CENTER,
-      spacing: { before: 0, after: 0 },
-      children: [new TextRun({ text: toDigits(number, isRtl ? 'ar' : 'en'), bold: true, size: 26, color: 'FFFFFF', font: FONT })],
+      // ارتفاع ثابت للخط: Cairo أطول من Plex وبيكبّر خلية الرقم
+      spacing: { before: 0, after: 0, line: 312, lineRule: 'exact' },
+      children: [new TextRun({ text: toDigits(number, isRtl ? 'ar' : 'en'), bold: true, size: 26, color: 'FFFFFF', font: NUM_FONT })],
     })],
   });
   const textCell = new TableCell({
@@ -1059,12 +1062,14 @@ function spacerTwips(twips) {
 /** تقدير ارتفاع كل بلوك بالتويبس — بيستخدم في توزيع الصفحات بسرعة. */
 function brandedEstimate(question, kind, withAnswers) {
   // الارتفاعات دي مقاسة من رندر حقيقي بـ LibreOffice (كارت + المسافة اللي بعده)
-  const textLen = String(question.text || '').length + 24;
-  const lines = Math.max(1, Math.ceil(textLen / 72));
+  // عدد السطور بالقياس الحقيقي للعرض المتاح (أدق من تقدير عدد الحروف)
+  const textWmm = 186 - 10 - 2 * BS.CARD_PAD_MM;
+  const lines = Math.max(1, Math.ceil(measureMm(String(question.text || ''), { font: 'cairo-r', size: BS.Q_PT }) / textWmm));
   let h = 500 + (lines - 1) * Math.round(BS.Q_PT * BS.LINE_FACTOR * 20);
-  if (kind === 'options') h += 290;
-  else if (kind === 'truefalse') h += 60;
-  else h += withAnswers ? 250 : 390;
+  // الأرقام دي معايرة على رندر حقيقي للـDOCX (اختيارات 16.3مم، صح/خطأ 10مم، مقالي 18.8مم)
+  if (kind === 'options') h += 380;
+  else if (kind === 'truefalse') h += 70;
+  else h += withAnswers ? 250 : 470;
   return h;
 }
 
@@ -1131,6 +1136,17 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
   body.push(spacerTwips(mmTw(BS.FIRST_HEAD_MM)));
   let headsSoFar = 0;
   let lastPlanPage = 0;
+  // آخر صفحة: بنوزّع الفراغ الفاضل بين الكروت عشان تتفرد زي الـPDF
+  const planLast = planPages && planPages.length ? Math.max(...planPages) : 0;
+  const lastPageQs = planPages ? planPages.filter((p) => p === planLast).length : 0;
+  const lastPageH = planPages
+    ? blocks.filter((b, bi) => b.type === 'q' && planPages[blocks.filter((x) => x.type === 'q').indexOf(b)] === planLast)
+      .reduce((sum, b) => sum + b.h, 0)
+    : 0;
+  // بس لما الورقة أكتر من صفحة: صفحة واحدة أصلًا مليانة، والزيادة كانت بتطلّع صفحة تانية
+  const lastPageExtraTw = (planLast > 0 && lastPageQs > 1)
+    ? Math.max(0, Math.min(mmTw(14), Math.round(((BRANDED_USABLE - lastPageH) * 0.9) / (lastPageQs - 1) + mmTw(2))))
+    : 0;
   // صفحة أول سؤال في كل قسم حسب الخطة — عشان شريط القسم ينزل معاه مش يفضل لوحده
   const firstPageOfSection = new Map();
   {
@@ -1151,7 +1167,9 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
     }));
   };
   // مساحة القسم بتتظبط على الفراغ الحقيقي — نفس الرقم اللي الـPDF بيمشي عليه
-  const leadTw = mmTw(brandedLeadMm(groups, withAnswers));
+  // نفس رقم الخطة بالظبط (لو الخطة محسوبة) عشان الـDOCX والـPDF يمشوا على مسافة واحدة
+  const leadMm = planPages && planPages.leadMm != null ? planPages.leadMm : brandedLeadMm(groups, withAnswers);
+  const leadTw = mmTw(leadMm);
   const pushSectionHead = (gi, kind, color, typeName, lead = true) => {
     if (lead && headsSoFar > 0 && leadTw > 0) body.push(spacerTwips(leadTw));
     body.push(brandedSectionHead(gi, color, brandedSectionTitle(kind, gi, brand, typeName), brand));
@@ -1164,7 +1182,10 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
   const headH = 2200;
   const headBlockH = 900;
   const totalH = blocks.reduce((a, b) => a + (b.type === 'head' ? headBlockH : b.h), headH);
-  const pageCount = Math.max(1, Math.ceil(totalH / (BRANDED_USABLE * 1.06)));
+  // الخطة المشتركة هي المصدر الوحيد لتقسيم الصفحات — التقدير القديم بيتجاهلها
+  const pageCount = planPages && planPages.length
+    ? Math.max(1, Math.max(...planPages) + 1)
+    : Math.max(1, Math.ceil(totalH / (BRANDED_USABLE * 1.06)));
   if (process.env.BRANDED_DEBUG) console.error('DEBUG', JSON.stringify({ totalH, pageCount, headH, n: blocks.length }));
   const pageTarget = totalH / pageCount;
   const started = new Set();
@@ -1179,7 +1200,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
     const h = b.h + (pendingHead ? headBlockH : 0);
     // بنملا الصفحة لآخرها، بس بنسيب لكل صفحة جاية حد أدنى معقول
     // عشان مايبقاش فيه صفحة شبه فاضية في الآخر
-    if (pageIdx < pageCount - 1 && usedH + h > Math.max(maxThisPage, BRANDED_USABLE * 0.35)) {
+    if (!planPages && pageIdx < pageCount - 1 && usedH + h > Math.max(maxThisPage, BRANDED_USABLE * 0.35)) {
       // (مفيش page break صريح: الأقسام بتتدفق عشان الموبايل مايعملش صفحة لكل حاجة)
       pageIdx += 1;
       usedH = 0;
@@ -1279,6 +1300,9 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
 
       body.push(brandedQuestionBand(b.number, color, brand, bandChildren));
       body.push(spacerTwips(mmTw(BS.CARD_GAP_MM)));
+      if (lastPageExtraTw > 0 && planPages && planPages[blocks.filter((x) => x.type === 'q').indexOf(b)] === planLast) {
+        body.push(spacerTwips(lastPageExtraTw));
+      }
     }
   });
 
@@ -1313,7 +1337,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
   });
 
   return Packer.toBuffer(doc)
-    .then((buf) => postProcess(buf, { mathSize: 20 }))
+    .then((buf) => postProcess(buf, { mathSize: 20, extraCairo: true }))
     .then((buf) => (brand && brand.lang === 'en' ? forceLtrDocx(buf) : buf));
 }
 
@@ -2124,7 +2148,7 @@ function docxPagePlan({ brand = {}, questions = [], withAnswers = false } = {}) 
   const plan = [];
   let page = 0;
   let y = branded ? BS.FIRST_HEAD_MM + BS.SEC_BAR_MM + BS.SEC_GAP_MM : 62; // هيدر + بلوك العنوان + صف البيانات
-  const pageMm = branded ? 267 : DOCX_PAGE_MM;
+  const pageMm = branded ? 261 : DOCX_PAGE_MM; // مساحة النص الحقيقية في الورد (297 - هوامش 19.4/15.9)
   const textH = (text, size) => Math.max(1, Math.ceil(measureMm(String(text || ''), { font: 'cairo-r', size }) / (contentMm - 10))) * lineMm(size);
   const qHeight = (q) => {
     const kind = brandedKindOf(q);
@@ -2138,7 +2162,8 @@ function docxPagePlan({ brand = {}, questions = [], withAnswers = false } = {}) 
         const lines = Math.max(1, ...opts.map((o) => Math.ceil(measureMm(String(o || ''), { font: 'cairo-r', size: BS.OPT_PT }) / Math.max(4, cellMm - 8))));
         h += BS.OPT_TOP_MM + Math.max(BS.OPT_ROW_MM, lines * lineMm(BS.OPT_PT));
       } else if (kind === 'text' && !withAnswers) {
-        h += BS.Q_AFTER_MM + BS.ANS_BLOCK_MM;
+        // +1.2مم: الكارت المقالي في الورد بيطلع أطول من النموذج (مقاس من رندر حقيقي)
+        h += BS.Q_AFTER_MM + BS.ANS_BLOCK_MM + 1.2;
       } else if (withAnswers) {
         h += 5;
       }
@@ -2165,23 +2190,49 @@ function docxPagePlan({ brand = {}, questions = [], withAnswers = false } = {}) 
     }
     return h;
   };
-  const planLeadMm = branded ? brandedLeadMm(groups.map((g) => ({ ...g, kind: brandedKindOf(g.items[0]) })), withAnswers) : 0;
-  groups.forEach((g, gi) => {
-    const headH = branded ? BS.SEC_BAR_MM + BS.SEC_GAP_MM + (gi > 0 ? planLeadMm : 0) : 14;
-    const firstH = g.items.length ? qHeight(g.items[0]) : 0;
-    if (gi > 0 && y + headH + firstH > pageMm) { page += 1; y = branded ? 4 : 18; }
-    y += headH;
-    g.items.forEach((q) => {
-      const h = qHeight(q);
-      if (y + h > pageMm) { page += 1; y = branded ? 4 : 18; }
-      plan.push(page);
-      y += h + (branded ? 0 : 2.7);
+  // قيادة القسم بتتحسب بنفس qHeight المقاس (مم) بدل التقدير القديم
+  let planLeadMm = 0;
+  if (branded && groups.length > 1) {
+    const qH = groups.reduce((sum, g) => sum + g.items.reduce((s2, q) => s2 + qHeight(q), 0), 0);
+    const headH = groups.length * (BS.SEC_BAR_MM + BS.SEC_GAP_MM);
+    const avail = BRANDED_USABLE - headH - qH;
+    planLeadMm = Math.max(0, Math.min(BS.SEC_LEAD_MM, (avail - 9) / (groups.length - 1)));
+  }
+  // مشّاية الخطة: بتبني ترقيم الصفحات على قيادة معينة
+  const walk = (leadMm) => {
+    const out = [];
+    let pg = 0;
+    let yy = branded ? BS.HEADER_MM + BS.FIRST_HEAD_MM + BS.SEC_BAR_MM + BS.SEC_GAP_MM : 62;
+    groups.forEach((g, gi) => {
+      const headH = branded ? BS.SEC_BAR_MM + BS.SEC_GAP_MM + (gi > 0 ? leadMm : 0) : 14;
+      const firstH = g.items.length ? qHeight(g.items[0]) : 0;
+      if (gi > 0 && yy + headH + firstH > pageMm) { pg += 1; yy = branded ? 4 : 18; }
+      yy += headH;
+      g.items.forEach((q) => {
+        const h = qHeight(q);
+        if (yy + h > pageMm) { pg += 1; yy = branded ? 4 : 18; }
+        out.push(pg);
+        yy += h + (branded ? 0 : 2.7);
+      });
+      yy += branded ? 0 : 2;
     });
-    y += branded ? 0 : 2;
-  });
+    return out;
+  };
+  let pl = walk(planLeadMm);
+  // لو الورقة ممكن تخلص في صفحة واحدة: نكبر القيادة لأكبر رقم يفضل صفحة واحدة
+  if (branded && planLeadMm > 0 && walk(0).every((p2) => p2 === 0) && pl.some((p2) => p2 > 0)) {
+    let lo = 0;
+    let hi = planLeadMm;
+    for (let i = 0; i < 12; i += 1) {
+      const mid = (lo + hi) / 2;
+      if (walk(mid).every((p2) => p2 === 0)) lo = mid; else hi = mid;
+    }
+    planLeadMm = Math.floor(lo * 10) / 10;
+    pl = walk(planLeadMm);
+  }
   if (branded) {
     // موازنة الصفحات: آخر صفحة ما تبقاش أخف من اللي قبلها بكتير (١٠/١٠ بدل ١٢/٨)
-    const counts = () => plan.reduce((m, p) => (m[p] = (m[p] || 0) + 1, m), {});
+    const counts = () => pl.reduce((m, p2) => (m[p2] = (m[p2] || 0) + 1, m), {});
     let c = counts();
     let guard = 0;
     while (guard < 200) {
@@ -2191,13 +2242,13 @@ function docxPagePlan({ brand = {}, questions = [], withAnswers = false } = {}) 
       const last = pages[pages.length - 1];
       const prev = pages[pages.length - 2];
       if (!c[last] || !c[prev] || c[last] >= c[prev]) break;
-      // ننقل آخر سؤال من الصفحة السابقة للي بعدها لو الفرق لسه كبير
-      const idx = plan.lastIndexOf(prev);
+      const idx = pl.lastIndexOf(prev);
       if (idx < 0) break;
-      plan[idx] = last;
+      pl[idx] = last;
       c = counts();
     }
   }
+  pl.forEach((p2) => plan.push(p2));
   if (branded) plan.leadMm = planLeadMm;
   return plan;
 }
