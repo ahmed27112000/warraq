@@ -996,7 +996,10 @@ function brandedQuestionBand(number, color, brand, children, opts = {}) {
 function brandedOptions(options, { color, letters, brand, mark = null }) {
   const { isRtl } = brandedNames(brand);
   const P = BRANDED[isRtl ? 'ar' : 'en'];
-  const width = Math.floor(100 / Math.max(1, options.length));
+  // نفس قاعدة الـPDF: ٤ أعمدة لو الاختيارات قصيرة، وإلا ٢×٢ — ومقاس متدرّج لحد ٨pt
+  const cols = brandedOptionCols(options);
+  const optPt = BS.optionFontPt(options, cols);
+  const width = Math.floor(100 / Math.max(1, cols));
   const cells = options.map((opt, i) => {
     const isCorrect = mark !== null && Number(mark) === i;
     const letter = letters[i] || toDigits(i + 1, isRtl ? 'ar' : 'en');
@@ -1008,23 +1011,35 @@ function brandedOptions(options, { color, letters, brand, mark = null }) {
       children: [new Paragraph({
         bidirectional: isRtl,
         alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
-        spacing: { before: 0, after: 0, line: Math.round(BS.OPT_PT * BS.LINE_FACTOR * 20), lineRule: 'exact' },
+        spacing: { before: 0, after: 0, line: Math.round(optPt * BS.LINE_FACTOR * 20), lineRule: 'exact' },
         children: [
-          ...mathRuns(isCorrect ? '\u2713 ' : '', { size: BS.OPT_PT * 2, bold: true, color }),
+          ...mathRuns(isCorrect ? '\u2713 ' : '', { size: optPt * 2, bold: true, color }),
           ...(circleRun(isRtl ? 'ar' : 'en', color, i)
-            ? [circleRun(isRtl ? 'ar' : 'en', color, i), new TextRun({ text: ' ', size: BS.OPT_PT * 2, font: FONT })]
-            : [new TextRun({ text: `(${letter})`, bold: true, size: BS.OPT_PT * 2, color, font: FONT, rightToLeft: isRtl }), new TextRun({ text: '\u00A0 ', size: BS.OPT_PT * 2, font: FONT })]),
-          ...mathRuns(opt, { size: BS.OPT_PT * 2, bold: isCorrect, color: isCorrect ? color : P.ink }),
+            ? [circleRun(isRtl ? 'ar' : 'en', color, i), new TextRun({ text: ' ', size: optPt * 2, font: FONT })]
+            : [new TextRun({ text: `(${letter})`, bold: true, size: optPt * 2, color, font: FONT, rightToLeft: isRtl }), new TextRun({ text: '\u00A0 ', size: optPt * 2, font: FONT })]),
+          ...mathRuns(opt, { size: optPt * 2, bold: isCorrect, color: isCorrect ? color : P.ink }),
         ],
       })],
     });
   });
+  const rows = [];
+  for (let i = 0; i < cells.length; i += cols) rows.push(new TableRow({ children: cells.slice(i, i + cols) }));
   return new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
     visuallyRightToLeft: isRtl,
     borders: noBorders(),
-    rows: [new TableRow({  children: cells })],
+    rows,
   });
+}
+
+/** عدد أعمدة الاختيارات في الورد: ٤ لو كل اختيار بيدخل سطر واحد، وإلا ٢. */
+function brandedOptionCols(options) {
+  const opts = Array.isArray(options) ? options : [];
+  if (opts.length <= 2) return Math.max(1, opts.length);
+  const cellMm = (182 / opts.length) - 10;
+  if (cellMm < 18) return 2;
+  const fits = opts.every((o) => measureMm(String(o || ''), { font: 'cairo-r', size: BS.OPT_PT }) <= cellMm);
+  return fits ? opts.length : 2;
 }
 
 function brandedAnswerLines(count, brand) {
@@ -1148,7 +1163,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
     : 0;
   // بس لما الورقة أكتر من صفحة: صفحة واحدة أصلًا مليانة، والزيادة كانت بتطلّع صفحة تانية
   const lastPageExtraTw = (planLast > 0 && lastPageQs > 1)
-    ? Math.max(0, Math.min(mmTw(14), Math.round((((BRANDED_USABLE - BS.WORD_SAFETY_MM) - lastPageH) * 0.9) / (lastPageQs - 1) + mmTw(2))))
+    ? Math.max(0, Math.min(mmTw(6), Math.round((((BRANDED_USABLE - BS.WORD_SAFETY_MM) - lastPageH) * 0.9) / (lastPageQs - 1) + mmTw(1))))
     : 0;
   // صفحة أول سؤال في كل قسم حسب الخطة — عشان شريط القسم ينزل معاه مش يفضل لوحده
   const firstPageOfSection = new Map();
@@ -2184,10 +2199,13 @@ function docxPagePlan({ brand = {}, questions = [], withAnswers = false } = {}) 
       let h = textH2 + 2 * BS.CARD_PAD_MM + BS.CARD_GAP_MM;
       if (kind === 'options') {
         const opts = Array.isArray(q.options) ? q.options : [];
-        const cols = Math.max(1, opts.length);
+        // نفس تقسيمة الرسم بالظبط: أعمدة قليلة لو الاختيارات طويلة + مقاس متدرّج
+        const cols = brandedOptionCols(opts);
+        const optPt = BS.optionFontPt(opts, cols);
         const cellMm = (contentMm - 2 * BS.CARD_PAD_MM) / cols;
-        const lines = Math.max(1, ...opts.map((o) => Math.ceil(measureMm(String(o || ''), { font: 'cairo-r', size: BS.OPT_PT }) / Math.max(4, cellMm - 8))));
-        h += BS.OPT_TOP_MM + Math.max(BS.OPT_ROW_MM, lines * lineMm(BS.OPT_PT));
+        const lines = Math.max(1, ...opts.map((o) => Math.ceil(measureMm(String(o || ''), { font: 'cairo-r', size: optPt }) / Math.max(4, cellMm - 8))));
+        const rowsN = Math.ceil(opts.length / cols);
+        h += BS.OPT_TOP_MM + rowsN * Math.max(BS.OPT_ROW_MM, lines * lineMm(optPt));
       } else if (kind === 'text' && !withAnswers) {
         // +1.2مم: الكارت المقالي في الورد بيطلع أطول من النموذج (مقاس من رندر حقيقي)
         h += BS.Q_AFTER_MM + BS.ANS_BLOCK_MM + 1.2;

@@ -4,14 +4,16 @@
  * أي تعديل هنا لازم يظهر في المولّدين بنفس الشكل، عشان الوورد يطلع زي الـPDF بالظبط.
  * كل الأطوال بالمليمتر، والمقاسات بالنقط (pt).
  */
+const { measureMm } = require('./measure');
+
 module.exports = {
-  CARD_PAD_MM: 1.6,      // حشو كارت السؤال من كل ناحية
+  CARD_PAD_MM: 1.2,      // حشو كارت السؤال من كل ناحية
   Q_PT: 13,              // مقاس نص السؤال
   OPT_PT: 10.5,          // مقاس نص الاختيار
   NUM_PT: 11,            // رقم السؤال/القسم جوه المربع
   Q_AFTER_MM: 1.4,       // بعد نص السؤال جوه الكارت
   OPT_TOP_MM: 2.0,       // المسافة بين نص السؤال وأول صف اختيارات
-  OPT_ROW_MM: 3.8,       // ارتفاع صف الاختيارات
+  OPT_ROW_MM: 3.4,       // ارتفاع صف الاختيارات
   CARD_GAP_MM: 0.6,      // المسافة بين كارت والتاني
   SEC_BAR_MM: 5.0,       // ارتفاع شريط القسم
   SEC_TEXT_MM: 4.2,      // ارتفاع سطر نص شريط القسم
@@ -34,3 +36,15 @@ function cleanTagline(t) {
   return TAG_LABEL.test(v) ? '' : v;
 }
 module.exports.cleanTagline = cleanTagline;
+
+/** مقاس خط الاختيارات: بيصغر لحد ٨pt عشان كل اختيار يدخل سطر واحد في عموده. */
+function optionFontPt(options, cols, usableMm = 182) {
+  const opts = Array.isArray(options) ? options : [];
+  if (!opts.length) return 10.5;
+  const cellMm = usableMm / Math.max(1, cols) - 10;
+  const widest = (pt) => opts.reduce((m, o) => Math.max(m, measureMm(String(o || ''), { font: 'cairo-r', size: pt })), 0);
+  let pt = 10.5;
+  while (pt > 8 && widest(pt) > cellMm) pt -= 0.5;
+  return Math.max(8, Math.round(pt * 2) / 2);
+}
+module.exports.optionFontPt = optionFontPt;

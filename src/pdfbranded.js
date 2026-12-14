@@ -330,10 +330,11 @@ class Renderer {
       const colW = textW / Math.max(cols, 1);
       const lw = Math.max(10 * MM, colW - 10 * MM);
       const rows = Math.ceil(opts.length / Math.max(cols, 1));
+      const optPt = BS.optionFontPt(opts, cols);
       let rowsH = 0;
       for (let r = 0; r < rows; r += 1) {
         const row = opts.slice(r * cols, r * cols + cols);
-        rowsH += Math.max(OPTS_H, ...row.map((o) => this.richHeight(String(o), lw, O_SIZE)));
+        rowsH += Math.max(OPTS_H, ...row.map((o) => this.richHeight(String(o), lw, optPt)));
       }
       // ارتفاع الكارت لازم يطابق مكان رسم الاختيارات بالظبط (OPT_TOP مش 1.4مم)
       h += (BS.OPT_TOP_MM - 1.4) * MM + rowsH;
@@ -395,9 +396,10 @@ class Renderer {
       const colWH = textW / Math.max(colsH, 1);
       const lwH = Math.max(10 * MM, colWH - 10 * MM);
       const rowsH = Math.ceil(optsH.length / Math.max(colsH, 1));
+      const optPt2 = BS.optionFontPt(optsH, colsH);
       let totalRowsH = 0;
       for (let r = 0; r < rowsH; r += 1) {
-        totalRowsH += Math.max(OPTS_H, ...optsH.slice(r * colsH, r * colsH + colsH).map((o) => this.richHeight(String(o), lwH, O_SIZE)));
+        totalRowsH += Math.max(OPTS_H, ...optsH.slice(r * colsH, r * colsH + colsH).map((o) => this.richHeight(String(o), lwH, optPt2)));
       }
       h += (BS.OPT_TOP_MM - 1.4) * MM + totalRowsH;
     }
@@ -444,7 +446,8 @@ class Renderer {
       const opts = q.options || [];
       const cols = this.optionCols(q, textW);
       const colW = textW / Math.max(cols, 1);
-      const rowH = Math.max(OPTS_H, ...opts.slice(0, cols).map((o) => this.richHeight(String(o), Math.max(10 * MM, colW - 10 * MM), O_SIZE)));
+      const optDrawPt = BS.optionFontPt(opts, cols);
+      const rowH = Math.max(OPTS_H, ...opts.slice(0, cols).map((o) => this.richHeight(String(o), Math.max(10 * MM, colW - 10 * MM), optDrawPt)));
       const letters = this.brand.letters || (this.isRtl ? ['أ', 'ب', 'ج', 'د'] : ['A', 'B', 'C', 'D']);
       opts.forEach((opt, i) => {
         const row = Math.floor(i / cols);
@@ -460,7 +463,7 @@ class Renderer {
         const padOpt = BS.CARD_PAD_MM * MM;
         const lx = this.isRtl ? cx + padOpt : cx + r * 2 + padOpt;
         const lw = colW - r * 2 - padOpt * 2;
-        this.richText(label, lx, cy + 1, { size: O_SIZE, color: withAnswers && Number(q.correct_index) === i ? COLORS.option : COLORS.ink, width: lw, align: this.isRtl ? 'right' : 'left' });
+        this.richText(label, lx, cy + 1, { size: optDrawPt, color: withAnswers && Number(q.correct_index) === i ? COLORS.option : COLORS.ink, width: lw, align: this.isRtl ? 'right' : 'left' });
       });
     }
 
