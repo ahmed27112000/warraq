@@ -1442,10 +1442,12 @@ const mmPx = (mm) => Math.round(Number(mm) * 3.7795); // بكسل عند 96dpi �
 const CONTENT_PX = Math.round(186 * 3.7795); // عرض النص في A4 بعد هوامش ١٢ مم
 const CORNER_ADJ = 10;
 
-function roundedShape({ widthPx, fill, lineColor, lineMm, children, padMm = 3, contentPt = 0 }) {
+function roundedShape({ widthPx, fill, lineColor, lineMm, children, padMm = 3, contentPt = 0, heightMm = 0 }) {
   // fitText بيقيس أول فقرة بس، فلو الشكل جواه أكتر من سطر أو خط أكبر بنحسب الارتفاع بنفسنا
   const padPt = Number(padMm) * 2.8346; // الهوامش الداخلية للشكل بالبوينت
-  const heightPx = contentPt > 0 ? Math.ceil((Number(contentPt) + Number(padMm) * 2.8346 * 2) * (96 / 72)) : 'fitText';
+  const heightPx = heightMm > 0
+    ? Math.round(Number(heightMm) * 3.7795)
+    : (contentPt > 0 ? Math.ceil((Number(contentPt) + Number(padMm) * 2.8346 * 2) * (96 / 72)) : 'fitText');
   return new Paragraph({
     spacing: { before: 0, after: 0 },
     children: [new ShapeRun({
@@ -1597,7 +1599,7 @@ function designTitleBlock(request, brand) {
     lineColor: D.colors.accent,
     lineMm: T.borderMm,
     padMm: T.paddingMm,
-    contentPt: T.sizePt * 1.45 + (sub ? T.subPt * 1.45 : 0),
+    contentPt: T.sizePt * 1.3 + (sub ? T.subPt * 1.3 : 0),
     children: inner,
   });
 }
@@ -1667,7 +1669,6 @@ function designSectionHead(index, color, text, brand, assets) {
       new Paragraph({
         bidirectional: isRtl,
         alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
-        keepNext: true,
         spacing: { before: 0, after: 0 },
         children: plainRuns(text, { size: titleSize, bold: true, color: D.colors.primary }),
       }),
@@ -1692,7 +1693,6 @@ function designSectionHead(index, color, text, brand, assets) {
     verticalAlign: VerticalAlign.TOP,
     children: [new Paragraph({
       alignment: AlignmentType.CENTER,
-      keepNext: true,
       spacing: { before: 0, after: 0 },
       children: img
         ? [new ImageRun({ type: 'png', data: img, transformation: { width: mmPx(S.circleMm), height: mmPx(S.circleMm) } })]
@@ -1743,9 +1743,9 @@ function designOptions(options, { brand, letters, mark = null, color }) {
       return new TableCell({
         width: { size: Math.floor(100 / cols), type: WidthType.PERCENTAGE },
         borders: noBorders(),
-        margins: { top: 0, bottom: mmTw(0.6), left: mmTw(O.gapMm / 2), right: mmTw(O.gapMm / 2) },
+        margins: { top: 0, bottom: mmTw(0.3), left: mmTw(O.gapMm / 2), right: mmTw(O.gapMm / 2) },
         children: [O.boxed
-          ? roundedShape({ widthPx: cellPx, fill: 'FFFFFF', lineColor: D.colors.border, lineMm: O.borderMm, padMm: 2.6, contentPt: O.sizePt * 1.5, children: [inner] })
+          ? roundedShape({ widthPx: cellPx, fill: 'FFFFFF', lineColor: D.colors.border, lineMm: O.borderMm, padMm: 1.8, heightMm: O.heightMm, children: [inner] })
           : inner],
       });
     });
@@ -1771,7 +1771,7 @@ function designAnswerBox(count, brand) {
   for (let i = 0; i < count; i += 1) {
     lines.push(new Paragraph({
       bidirectional: isRtl,
-      spacing: { before: i === 0 ? 0 : 110, after: 0, line: 20, lineRule: 'exact' },
+      spacing: { before: i === 0 ? 0 : 40, after: 0, line: 20, lineRule: 'exact' },
       border: { bottom: { style: BorderStyle.DOTTED, size: 8, color: shades[i % shades.length], space: 2 } },
       children: [new TextRun({ text: '\u00A0', size: 2, font: DESIGN_FONT })],
     }));
@@ -1883,8 +1883,10 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
     const headText = group.typeName || brandedSectionTitle(group.kind, gi, brand, group.typeName);
     if (gi > 0 && sectionGapTw > 0) body.push(spacerTwips(sectionGapTw));
     body.push(designSectionHead(gi, color, headText, brand, assets));
-    body.push(spacerTwips(60));
+    body.push(spacerTwips(30));
     group.items.forEach((q, qi) => {
+      const isLastItem = gi === groups.length - 1 && qi === group.items.length - 1;
+      const gap = () => { if (!isLastItem) body.push(spacerTwips(STYLE.QUESTION_GAP_TWIPS)); };
       const qChildren = [];
       if (group.kind === 'truefalse') {
         const isTrue = String(q.tf_answer || q.model_answer || '').trim() === 'true';
@@ -1893,7 +1895,7 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
           bidirectional: isRtl,
           alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
           keepLines: true,
-          spacing: { before: 0, after: 0, line: 260 },
+          spacing: { before: 0, after: 0, line: 250 },
           children: [
             ...plainRuns(q.text || '', { size: STYLE.QUESTION_PT * 2, color: D.colors.ink }),
             ...plainRuns(`    ( ${mark} )`, { size: STYLE.QUESTION_PT * 2, bold: true, color: withAnswers ? color : D.colors.ink }),
@@ -1904,7 +1906,7 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
           bidirectional: isRtl,
           alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
           keepLines: true,
-          spacing: { before: 0, after: 0, line: 260 },
+          spacing: { before: 0, after: 0, line: 250 },
           children: [
             ...plainRuns(`${toDigits(qi + 1, brand.lang === 'en' ? 'en' : 'ar')}) `, { size: STYLE.QUESTION_PT * 2, bold: true, color: D.colors.primary }),
             ...plainRuns(q.text || '', { size: STYLE.QUESTION_PT * 2, color: D.colors.ink }),
@@ -1916,7 +1918,7 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
 
       if (group.kind === 'options') {
         body.push(designOptions(q.options || [], { brand, letters, mark: withAnswers ? q.correct_index : null, color }));
-        body.push(spacerTwips(STYLE.QUESTION_GAP_TWIPS));
+        gap();
       } else if (group.kind === 'text') {
         if (withAnswers) {
           body.push(new Paragraph({
@@ -1929,12 +1931,13 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
         } else {
           body.push(designAnswerBox(D.answers.lines, brand));
         }
-        body.push(spacerTwips(STYLE.QUESTION_GAP_TWIPS));
+        gap();
       } else {
-        body.push(spacerTwips(STYLE.QUESTION_GAP_TWIPS));
+        gap();
       }
     });
-    body.push(spacerTwips(120));
+    // مسافة ختامية بين الأقسام بس — مش بعد آخر قسم (عشان مفيش صفحة زيادة فاضية)
+    if (gi < groups.length - 1) body.push(spacerTwips(120));
   });
 
   if (!questions.length) {
