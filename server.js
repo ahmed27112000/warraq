@@ -1731,8 +1731,12 @@ app.get('/teacher', teacherOnly, async (req, res) => {
   teacher.subject_name = await subjectName(teacher.subject_id);
 
   const requests = await db.q('select * from requests where teacher_id = $1 order by created_at desc limit 100', [teacher.id]);
-  const counts = { total: requests.length, pending: 0, in_progress: 0, delivered: 0, completed: 0, rejected: 0 };
-  requests.forEach((r) => { counts[r.status] += 1; });
+  const counts = {
+    total: requests.length, draft: 0, pending: 0, in_progress: 0,
+    delivered: 0, completed: 0, rejected: 0, failed: 0,
+  };
+  // عيب #2: حالة مش معرّفة في العدّاد كانت بتطلع NaN — بنعدّ أي حالة بتيجي من القاعدة
+  requests.forEach((r) => { counts[r.status] = (counts[r.status] || 0) + 1; });
 
   const spent = await db.one(
     `select coalesce(sum(case when delta < 0 then -delta else 0 end), 0)::int as used,

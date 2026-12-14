@@ -745,12 +745,14 @@ function timeline(req) {
 
 /* ------------------------------ admin: dashboard -------------------------- */
 
-/** الوقت المستغرق من القبول للتسليم — أحمر لو عدّى ٢٠ دقيقة. */
+/** الوقت المستغرق من القبول للتسليم — أحمر لو عدّى ٢٠ دقيقة (للطلبات المفتوحة بس). */
 function elapsedBadge(r) {
+  const open = ['pending', 'in_progress', 'draft'].includes(r.status);
   const from = new Date(r.created_at).getTime();
   const to = r.delivered_at ? new Date(r.delivered_at).getTime() : Date.now();
   const mins = Math.max(0, Math.round((to - from) / 60000));
-  const late = mins > 20;
+  // عيب #3: طلب مرفوض من زمان كان العداد بيكبر عليه ويفضل أحمر — العداد للمفتوح بس
+  const late = open && mins > 20;
   const label = mins >= 60 ? `${Math.floor(mins / 60)} س ${mins % 60} د` : `${mins} د`;
   return late
     ? ` style="color:#C8102E;font-weight:700" title="عدّى ٢٠ دقيقة">${label} ⚠`

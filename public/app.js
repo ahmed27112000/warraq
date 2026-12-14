@@ -88,8 +88,11 @@
       const short = total > balance;
 
       if (out.total) {
-        out.total.textContent = (nothing ? 0 : total) + ' كريديت'
-          + (!nothing && raw < minPrice ? ' (الحد الأدنى)' : '');
+        // عيب #14: «0 كريديت» قبل أي اختيار كانت بتتقري كأن التكلفة صفر لكل الأنواع.
+        // بنعرض شرطة + الحد الأدنى بدل ما نوهم إن الورقة ببلاش.
+        out.total.textContent = nothing
+          ? (minPrice > 0 ? `من ${fmt(minPrice)} كريديت` : '—')
+          : total + ' كريديت' + (raw < minPrice ? ' (الحد الأدنى)' : '');
       }
 
       const formula = parts.join(' + ');
