@@ -20,9 +20,10 @@ const { convertDocx } = require('./src/docx2pdf');
 const { renderBrandedPdf } = require('./src/pdfbranded');
 const renderqueue = require('./src/renderqueue');
 const sheetlang = require('./src/sheetlang');
-const { notifyNewRequest } = require('./src/notify');
+const { notifyNewRequest, notifyQaFailure } = require('./src/notify');
 const views = require('./src/views');
 const { buildExamDocx } = require('./src/export');
+const { inspectDocx } = require('./src/qa');
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || '0.0.0.0';
@@ -532,6 +533,19 @@ async function deliverRequestCore({ bundle, mode = 'full', note = null, files = 
           const buffer = await buildExamDocx({
             request, brand, questions, withAnswers, template: layout,
           });
+          // حارس ما بعد التوليد: ملف فيه خط غلط أو cantSplit أو خط صغير = مايتسلّمش
+          const qa = inspectDocx(buffer, { questions: questions.length });
+          if (!qa.ok) {
+            console.warn('[qa] فشل فحص الطلب %d: %s', request.id, qa.problems.join(' | '));
+            await db.q('update requests set qa_error = $1 where id = $2', [qa.problems.join(' | '), request.id]).catch(() => {});
+            notifyQaFailure({
+              requestId: request.id,
+              title: request.title,
+              problems: qa.problems,
+              baseUrl: process.env.PUBLIC_BASE_URL || '',
+            });
+            throw Object.assign(new Error('qa_failed'), { code: 'qa_failed', problems: qa.problems });
+          }
           const key = `requests/${request.id}/results/${crypto.randomBytes(16).toString('hex')}.docx`;
           const mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
           await storage.put(key, buffer, mime);
@@ -599,7 +613,7 @@ async function deliverRequestCore({ bundle, mode = 'full', note = null, files = 
         `update requests
             set status = 'delivered', partial = $1, delivered_questions = $2, credits_charged = $3,
                 deliver_note = $4, delivered_at = now(), started_at = coalesce(started_at, now()),
-                credits_reserved = 0
+                credits_reserved = 0, qa_error = null
           where id = $5 and status in ('pending','in_progress')
           returning id`,
         [mode === 'partial', deliveredQuestions, charged, note, request.id]
@@ -964,7 +978,9 @@ app.post('/admin/requests/:id/deliver', adminOnly,
         ? 'delivery_no_credits'
         : err.code === 'pdf_required'
           ? 'delivery_pdf_required'
-          : err.code === 'questions_invalid'
+          : err.code === 'qa_failed'
+            ? 'delivery_qa_failed'
+            : err.code === 'questions_invalid'
             ? 'delivery_questions_invalid'
             : (err.code === 'incomplete_questions' ? 'delivery_incomplete' : 'invalid_input');
       return res.redirect(`/admin/requests/${id}?flash=${flash}`);
@@ -2327,6 +2343,7 @@ app.post('/api/requests/:id/deliver', async (req, res) => {
       empty_delivery: [400, 'empty_delivery'],
       incomplete_questions: [400, 'incomplete_questions'],
       no_files: [400, 'no_files'],
+      qa_failed: [422, 'qa_failed'],
     };
     const [code, error] = map[err.code] || [500, 'delivery_failed'];
     return res.status(code).json({ ok: false, error, message: err.message, missing: err.missing || undefined });
@@ -2430,6 +2447,7 @@ async function reapStalledRequests() {
 async function ensureSchema() {
   const statements = [
     "alter table users add column if not exists is_test boolean not null default false",
+    "alter table requests add column if not exists qa_error text",
   ];
   for (const sql of statements) {
     try {

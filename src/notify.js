@@ -88,4 +88,39 @@ function notifyNewRequest(info) {
     });
 }
 
-module.exports = { notifyNewRequest, payloadFor, emailBody };
+/** إشعار فشل فحص الملفات بعد التوليد — للمشرف، والطلب مايتسلّمش. */
+function notifyQaFailure(info) {
+  const p = {
+    event: 'request.qa_failed',
+    request_id: info.requestId,
+    title: info.title || '',
+    problems: info.problems || [],
+    url: `${info.baseUrl || ''}/admin/requests/${info.requestId}`,
+  };
+  const hook = process.env.NOTIFY_WEBHOOK_URL;
+  if (!hook && !(process.env.RESEND_API_KEY && process.env.NOTIFY_EMAIL_TO)) return Promise.resolve(false);
+  return Promise.resolve()
+    .then(async () => {
+      if (hook) { await postJson(hook, p); return true; }
+      const key = process.env.RESEND_API_KEY;
+      const to = process.env.NOTIFY_EMAIL_TO;
+      const from = process.env.NOTIFY_EMAIL_FROM || 'Warraq <onboarding@resend.dev>';
+      await postJson('https://api.resend.com/emails', {
+        from,
+        to: [to],
+        subject: `[ورّاق] فحص الملفات فشل — طلب #${p.request_id} — ${p.title || ''}`,
+        text: [
+          `الطلب #${p.request_id} مااتسلّمش لأن الملفات مانجحتش الفحص:`,
+          ...p.problems.map((x) => `- ${x}`),
+          p.url,
+        ].join('\n'),
+      }, { authorization: `Bearer ${key}` });
+      return true;
+    })
+    .catch((err) => {
+      console.warn('[notify] فشل إشعار فحص الطلب %s: %s', info.requestId, err.message);
+      return false;
+    });
+}
+
+module.exports = { notifyNewRequest, notifyQaFailure, payloadFor, emailBody };

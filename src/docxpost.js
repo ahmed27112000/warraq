@@ -2,13 +2,13 @@
 /**
  * تعديل ملف الـdocx بعد توليده:
  *  - ضبط حجم خط المعادلات (OMML) ليطابق حجم جسم الورقة.
- *  - تضمين خط Cairo (Regular/Bold) جوه الملف نفسه.
+ *  - تضمين خط IBM Plex Sans Arabic (Regular/Bold) جوه الملف نفسه.
  */
 const fs = require('fs');
 const path = require('path');
 const { readZip, writeZip, get, set } = require('./zipmini');
 
-const FONT_NAME = 'Cairo';
+const FONT_NAME = 'IBM Plex Sans Arabic';
 const FONT_DIR = path.join(__dirname, '..', 'public', 'assets', 'fonts');
 
 function hexToKey(guid) {
@@ -64,8 +64,8 @@ function postProcess(buffer, { mathSize = 24, embedFonts = true } = {}) {
 
   if (!embedFonts) return writeZip(entries);
 
-  const regular = path.join(FONT_DIR, 'Cairo-Regular.ttf');
-  const bold = path.join(FONT_DIR, 'Cairo-Bold.ttf');
+  const regular = path.join(FONT_DIR, 'IBMPlexSansArabic-Regular.ttf');
+  const bold = path.join(FONT_DIR, 'IBMPlexSansArabic-Bold.ttf');
   if (!fs.existsSync(regular) || !fs.existsSync(bold)) return writeZip(entries);
 
   const gRegular = newGuid('plex-regular');

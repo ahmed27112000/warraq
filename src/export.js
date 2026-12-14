@@ -36,7 +36,7 @@ function optionLetters(text) {
   const arabic = (t.match(/[\u0600-\u06FF]/g) || []).length;
   return latin > arabic ? LATIN_LETTERS : OPTION_LETTERS;
 }
-let FONT = 'Cairo';
+let FONT = 'IBM Plex Sans Arabic';
 function setFont(name) { if (name) FONT = name; }
 
 const LAYOUTS = ['branded', 'sheet', 'cards', 'classic', 'modern', 'minimal'];
@@ -133,7 +133,7 @@ function vertRuns(text, { size = 24, bold = false, color = '0C2230' } = {}) {
   while ((m = re.exec(src))) {
     const base = src.slice(last, m.index + 1);
     if (base) out.push(new TextRun({ text: clean(base), bold, size, color, font: FONT, rightToLeft: RTL_CHAR.test(base) }));
-    out.push(new TextRun({ text: m[2], bold, size: Math.max(12, size - 6), color, font: FONT, superScript: true }));
+    out.push(new TextRun({ text: m[2], bold, size: Math.max(24, size - 6), color, font: FONT, superScript: true }));
     last = m.index + m[0].length;
   }
   const tail = src.slice(last);
@@ -154,8 +154,8 @@ function evalLimitRuns(text, { size = 24, bold = false, color = '0C2230' } = {})
   out.push(new TextRun({ text: '[', bold, size, color, font: FONT }));
   out.push(...vertRuns(inner, { size, bold, color }));
   out.push(new TextRun({ text: ']', bold, size, color, font: FONT }));
-  if (low) out.push(new TextRun({ text: low, bold, size: Math.max(12, size - 6), color, font: FONT, subScript: true }));
-  if (high) out.push(new TextRun({ text: high, bold, size: Math.max(12, size - 6), color, font: FONT, superScript: true }));
+  if (low) out.push(new TextRun({ text: low, bold, size: Math.max(24, size - 6), color, font: FONT, subScript: true }));
+  if (high) out.push(new TextRun({ text: high, bold, size: Math.max(24, size - 6), color, font: FONT, superScript: true }));
   if (after.trim()) out.push(...mathRuns(after, { size, bold, color }));
   return out;
 }
@@ -200,7 +200,7 @@ function mathRuns(text, { size = 24, bold = false, color = '0C2230' } = {}) {
       runs.push(new TextRun({
         text: clean(part.text),
         bold,
-        size: Math.max(12, size - 6),
+        size: Math.max(24, size - 6),
         color,
         font: FONT,
         superScript: part.vert === 'sup',
@@ -285,7 +285,7 @@ function buildHeader({ brand, template }) {
         width: { size: 100, type: WidthType.PERCENTAGE },
         borders: {
           top: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-          bottom: { style: BorderStyle.SINGLE, size: 18, color: TK_GOLD },
+          bottom: { style: BorderStyle.SINGLE, size: 24, color: TK_GOLD },
           left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
           right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
           insideHorizontal: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
@@ -298,7 +298,7 @@ function buildHeader({ brand, template }) {
               alignment: align,
               spacing: { before: 0, after: 0 },
               children: [
-                ...(logo ? [logo, rtl('  ', { size: 18 })] : []),
+                ...(logo ? [logo, rtl('  ', { size: 24 })] : []),
                 ...mathRuns(name, { bold: true, size: 26, color: 'FFFFFF' }),
                 ...(tagline ? mathRuns('   ' + tagline, { size: 15, color: 'E7DBF5' }) : []),
               ],
@@ -307,7 +307,7 @@ function buildHeader({ brand, template }) {
               bidirectional: isRtl,
               alignment: isRtl ? AlignmentType.LEFT : AlignmentType.RIGHT,
               spacing: { before: 0, after: 0 },
-              children: mathRuns(chips || ' ', { size: 16, color: 'F2CE6B', bold: true }),
+              children: mathRuns(chips || ' ', { size: 24, color: 'F2CE6B', bold: true }),
             })], 42),
           ],
         })],
@@ -339,7 +339,7 @@ function buildFooter({ brand }) {
     children: [new Table({
       width: { size: 100, type: WidthType.PERCENTAGE },
       borders: {
-        top: { style: BorderStyle.SINGLE, size: 14, color: TK_GOLD },
+        top: { style: BorderStyle.SINGLE, size: 24, color: TK_GOLD },
         bottom: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
         left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
         right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
@@ -352,17 +352,17 @@ function buildFooter({ brand }) {
             bidirectional: isRtl,
             alignment: align,
             spacing: { before: 0, after: 0 },
-            children: [rtl(name, { size: 16, color: 'FFFFFF' })],
+            children: [rtl(name, { size: 24, color: 'FFFFFF' })],
           })], 62),
           cell([new Paragraph({
             bidirectional: false,
             alignment: isRtl ? AlignmentType.LEFT : AlignmentType.RIGHT,
             spacing: { before: 0, after: 0 },
             children: [
-              rtl(L.page + ' ', { size: 16, color: 'F2CE6B' }),
-              new TextRun({ children: [PageNumber.CURRENT], size: 16, bold: true, color: 'F2CE6B', font: FONT }),
-              rtl(' ' + L.of + ' ', { size: 16, color: 'F2CE6B' }),
-              new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 16, bold: true, color: 'F2CE6B', font: FONT }),
+              rtl(L.page + ' ', { size: 24, color: 'F2CE6B' }),
+              new TextRun({ children: [PageNumber.CURRENT], size: 24, bold: true, color: 'F2CE6B', font: FONT }),
+              rtl(' ' + L.of + ' ', { size: 24, color: 'F2CE6B' }),
+              new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 24, bold: true, color: 'F2CE6B', font: FONT }),
             ],
           })], 38),
         ],
@@ -448,7 +448,7 @@ function optionGrid(options, { letters, mark = null } = {}) {
           alignment: AlignmentType.RIGHT,
           spacing: { after: 0, line: 240 },
           children: [...mathRuns(`${letters[j] || j + 1}) ${isCorrect ? '\u2713 ' : ''}${options[j]}`, {
-            size: 22, bold: isCorrect, color: '111111',
+            size: 26, bold: isCorrect, color: '111111',
           })],
         })],
       }));
@@ -510,7 +510,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
             children: [new Paragraph({
               bidirectional: true,
               alignment: AlignmentType.LEFT,
-              children: [...mathRuns(withAnswers ? lb(brand).model : lb(brand).student, { size: 22, bold: true, color: GOLD })],
+              children: [...mathRuns(withAnswers ? lb(brand).model : lb(brand).student, { size: 26, bold: true, color: GOLD })],
             })],
           }),
           new TableCell({
@@ -544,7 +544,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
     bidirectional: true,
     alignment: AlignmentType.CENTER,
     spacing: { before: 0, after: 40 },
-    children: [...mathRuns(metaParts.join('  ·  '), { size: 16, color: MUTED })],
+    children: [...mathRuns(metaParts.join('  ·  '), { size: 24, color: MUTED })],
   }));
 
   // توزيع بعدد ثابت: الطالب 10/10، ونموذج الإجابة 7/7/6 —
@@ -564,10 +564,10 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
       spacing: { after: 55, line: 275 },
       children: [
         new TextRun({
-          text: `${index + 1}) `, bold: true, size: 23, color: '111111',
+          text: `${index + 1}) `, bold: true, size: 26, color: '111111',
           font: FONT, rightToLeft: false,
         }),
-        ...mathRuns(question.text || '', { size: 23, bold: true, color: '111111' }),
+        ...mathRuns(question.text || '', { size: 26, bold: true, color: '111111' }),
       ],
     }));
 
@@ -586,7 +586,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
           alignment: AlignmentType.RIGHT,
           spacing: { after: 40, line: 260 },
           indent: { right: 240 },
-          children: [...mathRuns(`(   ) ${mark(true)}${lb(brand).true}        (   ) ${mark(false)}${lb(brand).false}`, { size: 22, color: '1F4E79' })],
+          children: [...mathRuns(`(   ) ${mark(true)}${lb(brand).true}        (   ) ${mark(false)}${lb(brand).false}`, { size: 26, color: '1F4E79' })],
         }));
       }
     } else if (options.length) {
@@ -598,7 +598,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
         alignment: AlignmentType.RIGHT,
         spacing: { after: 40 },
         indent: { right: 240 },
-        children: [...mathRuns(`(   ) ${lb(brand).true}        (   ) ${lb(brand).false}`, { size: 22, color: '1F4E79' })],
+        children: [...mathRuns(`(   ) ${lb(brand).true}        (   ) ${lb(brand).false}`, { size: 26, color: '1F4E79' })],
       }));
     }
 
@@ -609,7 +609,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
   if (!questions.length) {
     body.push(cardTable([new Paragraph({
       bidirectional: true, alignment: AlignmentType.CENTER,
-      children: [rtl(lb(brand).noQuestions, { size: 22, color: MUTED })],
+      children: [rtl(lb(brand).noQuestions, { size: 26, color: MUTED })],
     })]));
   }
 
@@ -625,9 +625,9 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
             bidirectional: false,
             alignment: AlignmentType.CENTER,
             children: [
-              new TextRun({ children: [PageNumber.CURRENT], size: 18, color: MUTED, font: FONT, rightToLeft: false }),
-              new TextRun({ text: ' / ', size: 18, color: MUTED, font: FONT, rightToLeft: false }),
-              new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 18, color: MUTED, font: FONT, rightToLeft: false }),
+              new TextRun({ children: [PageNumber.CURRENT], size: 24, color: MUTED, font: FONT, rightToLeft: false }),
+              new TextRun({ text: ' / ', size: 24, color: MUTED, font: FONT, rightToLeft: false }),
+              new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 24, color: MUTED, font: FONT, rightToLeft: false }),
             ],
           })],
         }),
@@ -720,7 +720,7 @@ function brandedHeader({ brand }) {
       spacing: { before: 0, after: 0 },
       children: [
         ...(mark ? [mark] : []),
-        ...mathRuns(`  ${text}`, { size: 22, bold: true, color: 'FFFFFF' }),
+        ...mathRuns(`  ${text}`, { size: 26, bold: true, color: 'FFFFFF' }),
       ],
     })],
   });
@@ -776,19 +776,19 @@ function brandedFooter({ brand }) {
   });
 
   const nameCell = cell(
-    mathRuns(isRtl ? name : String(name).toUpperCase(), { size: 16, bold: true, color: 'FFFFFF' }),
+    mathRuns(isRtl ? name : String(name).toUpperCase(), { size: 24, bold: true, color: 'FFFFFF' }),
     36, P.purple, isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
   );
   const pageCell = cell([
-    new TextRun({ children: [PageNumber.CURRENT], size: 18, bold: true, color: '1F1F1F', font: FONT }),
+    new TextRun({ children: [PageNumber.CURRENT], size: 24, bold: true, color: '1F1F1F', font: FONT }),
   ], 14, P.yellow, AlignmentType.CENTER);
   // التليفون متغيّر من بيانات المدرس — لو مش متسجّل بنحط شرطة خفيفة بدل ما يبقى فاضي
   const phoneCell = cell(
-    mathRuns(phone || '—', { size: 16, bold: true, color: phone ? 'FFFFFF' : 'E8DCF2' }),
+    mathRuns(phone || '—', { size: 24, bold: true, color: phone ? 'FFFFFF' : 'E8DCF2' }),
     34, P.purple, isRtl ? AlignmentType.LEFT : AlignmentType.RIGHT,
   );
   const spacerCell = new TableCell({
-    width: { size: 16, type: WidthType.PERCENTAGE },
+    width: { size: 24, type: WidthType.PERCENTAGE },
     borders: noBorders(),
     children: [new Paragraph({ spacing: { before: 0, after: 0, line: 20, lineRule: 'exact' }, children: [new TextRun({ text: '', size: 2 })] })],
   });
@@ -887,8 +887,8 @@ function brandedInfoRow(request, brand) {
           alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
           spacing: { before: 0, after: 0 },
           children: [
-            ...mathRuns(label, { size: 18, bold: true, color: '2B2B2B' }),
-            ...mathRuns(value, { size: 18, color: '6B6B6B' }),
+            ...mathRuns(label, { size: 24, bold: true, color: '2B2B2B' }),
+            ...mathRuns(value, { size: 24, color: '6B6B6B' }),
           ],
         })],
       })),
@@ -924,7 +924,7 @@ function brandedSectionHead(index, color, text, brand) {
       bidirectional: isRtl,
       alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
       spacing: { before: 0, after: 0 },
-      children: mathRuns(text, { size: 22, bold: true, color: 'FFFFFF' }),
+      children: mathRuns(text, { size: 26, bold: true, color: 'FFFFFF' }),
     })],
   });
   return new Table({
@@ -951,7 +951,7 @@ function brandedQuestionBand(number, color, brand, children, opts = {}) {
     children: [new Paragraph({
       alignment: AlignmentType.CENTER,
       spacing: { before: 0, after: 0 },
-      children: [new TextRun({ text: String(number), bold: true, size: 22, color: 'FFFFFF', font: FONT })],
+      children: [new TextRun({ text: String(number), bold: true, size: 26, color: 'FFFFFF', font: FONT })],
     })],
   });
   const textCell = new TableCell({
@@ -991,11 +991,11 @@ function brandedOptions(options, { color, letters, brand, mark = null }) {
         alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
         spacing: { before: 0, after: 0, line: 250 },
         children: [
-          ...mathRuns(isCorrect ? '\u2713 ' : '', { size: 20, bold: true, color }),
+          ...mathRuns(isCorrect ? '\u2713 ' : '', { size: 26, bold: true, color }),
           ...(circleRun(isRtl ? 'ar' : 'en', color, i)
-            ? [circleRun(isRtl ? 'ar' : 'en', color, i), new TextRun({ text: ' ', size: 14, font: FONT })]
-            : [new TextRun({ text: `(${letter}) `, bold: true, size: 20, color, font: FONT, rightToLeft: isRtl })]),
-          ...mathRuns(opt, { size: 20, bold: isCorrect, color: isCorrect ? color : P.ink }),
+            ? [circleRun(isRtl ? 'ar' : 'en', color, i), new TextRun({ text: ' ', size: 24, font: FONT })]
+            : [new TextRun({ text: `(${letter}) `, bold: true, size: 26, color, font: FONT, rightToLeft: isRtl })]),
+          ...mathRuns(opt, { size: 26, bold: isCorrect, color: isCorrect ? color : P.ink }),
         ],
       })],
     });
@@ -1016,7 +1016,7 @@ function brandedAnswerLines(count, brand) {
   for (let i = 0; i < count; i += 1) {
     rows.push(new Paragraph({
       bidirectional: isRtl,
-      spacing: { before: 260, after: 0, line: 20, lineRule: 'exact' },
+      spacing: { before: 150, after: 0, line: 20, lineRule: 'exact' },
       indent: { left: 60, right: 60 },
       border: { bottom: { style: BorderStyle.DOTTED, size: 8, color: shades[i % shades.length], space: 2 } },
       children: [new TextRun({ text: '', size: 2 })],
@@ -1086,7 +1086,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
 
   const body = [];
   body.push(brandedTitle(request, brand));
-  body.push(spacerTwips(140));
+  body.push(spacerTwips(90));
   body.push(brandedInfoRow(request, brand));
   body.push(spacerTwips(200));
 
@@ -1120,14 +1120,14 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
       if (started.has(b.index)) {
         const c = P.sections[b.index % P.sections.length];
         body.push(brandedSectionHead(b.index, c, brandedSectionTitle(b.kind, b.index, brand, b.typeName), brand));
-        body.push(spacerTwips(140));
+        body.push(spacerTwips(90));
         usedH += headBlockH;
       }
     }
     if (pendingHead) {
       const c = P.sections[pendingHead.index % P.sections.length];
       body.push(brandedSectionHead(pendingHead.index, c, brandedSectionTitle(pendingHead.kind, pendingHead.index, brand, pendingHead.typeName), brand));
-      body.push(spacerTwips(140));
+      body.push(spacerTwips(90));
       usedH += headBlockH;
       remainingH -= headBlockH;
       started.add(pendingHead.index);
@@ -1138,7 +1138,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
     if (b.type === 'head') {
       const color = P.sections[b.index % P.sections.length];
       body.push(brandedSectionHead(b.index, color, brandedSectionTitle(b.kind, b.index, brand, b.typeName), brand));
-      body.push(spacerTwips(140));
+      body.push(spacerTwips(90));
       return;
     }
     {
@@ -1148,7 +1148,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
         bidirectional: isRtl,
         alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
         spacing: { before: 0, after: 0, line: 250 },
-        children: mathRuns(question.text || '', { size: 20, bold: true, color: P.ink }),
+        children: mathRuns(question.text || '', { size: 28, bold: true, color: P.ink }),
       })];
       // صح/خطأ: قوس واحد في آخر العبارة، والطالب يحط جواه ✓ أو ✗ (وفي نموذج الإجابة بنحطها إحنا)
       if (b.kind === 'truefalse') {
@@ -1159,8 +1159,8 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
           alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
           spacing: { before: 0, after: 0, line: 250 },
           children: [
-            ...mathRuns(question.text || '', { size: 20, bold: true, color: P.ink }),
-            ...mathRuns(`    ( ${mark} )`, { size: 20, bold: true, color: withAnswers ? color : P.ink }),
+            ...mathRuns(question.text || '', { size: 28, bold: true, color: P.ink }),
+            ...mathRuns(`    ( ${mark} )`, { size: 28, bold: true, color: withAnswers ? color : P.ink }),
           ],
         });
       }
@@ -1174,9 +1174,9 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
           alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
           spacing: { before: 40, after: 0, line: 240 },
           children: [
-            ...mathRuns(isRtl ? `${lb(brand).true} (${box(true)})` : `(${box(true)}) ${lb(brand).true}`, { size: 20, bold: true, color: picked(true) ? color : P.ink }),
-            ...mathRuns('        ', { size: 20 }),
-            ...mathRuns(isRtl ? `${lb(brand).false} (${box(false)})` : `(${box(false)}) ${lb(brand).false}`, { size: 20, bold: true, color: picked(false) ? color : P.ink }),
+            ...mathRuns(isRtl ? `${lb(brand).true} (${box(true)})` : `(${box(true)}) ${lb(brand).true}`, { size: 28, bold: true, color: picked(true) ? color : P.ink }),
+            ...mathRuns('        ', { size: 28 }),
+            ...mathRuns(isRtl ? `${lb(brand).false} (${box(false)})` : `(${box(false)}) ${lb(brand).false}`, { size: 28, bold: true, color: picked(false) ? color : P.ink }),
           ],
         }));
       }
@@ -1188,7 +1188,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
             bidirectional: isRtl,
             alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
             spacing: { before: 120, after: 0, line: 250 },
-            children: mathRuns(`\u2713 ${answer}`, { size: 20, color }),
+            children: mathRuns(`\u2713 ${answer}`, { size: 28, color }),
           }));
         } else {
           brandedAnswerLines(2, brand).forEach((p) => bandChildren.push(p));
@@ -1196,7 +1196,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
       }
 
       body.push(brandedQuestionBand(b.number, color, brand, bandChildren));
-      body.push(spacerTwips(70));
+      body.push(spacerTwips(18));
 
       if (b.kind === 'options') {
         body.push(brandedOptions(question.options || [], {
@@ -1209,13 +1209,13 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
   });
 
   if (!questions.length) {
-    body.push(line([rtl(lb(brand).noQuestions, { size: 22, color: '7A8794' })]));
+    body.push(line([rtl(lb(brand).noQuestions, { size: 26, color: '7A8794' })]));
   }
 
   const doc = new Document({
     creator: brand.name || 'ورّاق',
     title: (request && request.title) || lb(brand).exam,
-    styles: { default: { document: { run: { font: FONT, size: 20 } } } },
+    styles: { default: { document: { run: { font: FONT, size: 26 } } } },
     sections: [{
       properties: {
         page: {
@@ -1277,7 +1277,7 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
     bidirectional: true,
     alignment: AlignmentType.CENTER,
     spacing: { after: 240 },
-    children: [rtl(withAnswers ? lb(brand).model : lb(brand).student, { size: 20, color: '5A6B7A' })],
+    children: [rtl(withAnswers ? lb(brand).model : lb(brand).student, { size: 26, color: '5A6B7A' })],
   }));
 
   // تجميع الأسئلة حسب نوعها مع الحفاظ على الترتيب
@@ -1317,7 +1317,7 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
         children: [
           // رقم السؤال في دايرة/بادج بنفسجي زي التصميم
           new TextRun({
-            text: ` ${counter} `, bold: true, size: 22, color: 'FFFFFF', font: FONT,
+            text: ` ${counter} `, bold: true, size: 26, color: 'FFFFFF', font: FONT,
             shading: { type: ShadingType.CLEAR, fill: '4A1E6E', color: 'auto' },
           }),
           rtl('  ', { size: 12 }),
@@ -1351,10 +1351,10 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
                   spacing: { before: 0, after: 0, line: 265 },
                   children: [
                     rtl(`${(brand.letters || OPTION_LETTERS)[i] || i + 1}) `, {
-                      size: 22, bold: isCorrect, color: isCorrect ? color : '0C2230',
+                      size: 26, bold: isCorrect, color: isCorrect ? color : '0C2230',
                     }),
                     ...mathRuns(opt, {
-                      size: 22, bold: isCorrect, color: isCorrect ? color : '0C2230',
+                      size: 26, bold: isCorrect, color: isCorrect ? color : '0C2230',
                     }),
                   ],
                 })],
@@ -1385,7 +1385,7 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
   });
 
   if (!questions.length) {
-    body.push(line([rtl(lb(brand).noQuestions, { size: 22, color: '7A8794' })]));
+    body.push(line([rtl(lb(brand).noQuestions, { size: 26, color: '7A8794' })]));
   }
 
   const doc = new Document({

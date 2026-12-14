@@ -50,7 +50,7 @@ function kindOf(q) {
 class Renderer {
   constructor(doc, { isRtl, brand }) {
     this.doc = doc;
-    this.cardGap = 3.5 * MM;
+    this.cardGap = 2.2 * MM;
     this.isRtl = isRtl;
     this.brand = brand || {};
     this.page = { w: doc.page.width, h: doc.page.height };
@@ -216,9 +216,9 @@ class Renderer {
     const barW = w - numW;
     doc.rect(barX, y, barW, h).fill(color);
     doc.rect(numX, y, numW, h).lineWidth(0.5 * MM).strokeColor('#111111').stroke();
-    this.text(String(index + 1), numX, y + (h - 12) / 2, { size: 11, bold: true, width: numW, align: 'center' });
+    this.text(String(index + 1), numX, y + (h - 12) / 2, { size: 12, bold: true, width: numW, align: 'center' });
     this.symbolLine(sectionTitle(kind, index, typeName, this.isRtl), barX + 3 * MM, y + (h - 11) / 2 + 1, {
-      size: 10.5, bold: true, color: '#FFFFFF', width: barW - 6 * MM, align: this.isRtl ? 'right' : 'left',
+      size: 12, bold: true, color: '#FFFFFF', width: barW - 6 * MM, align: this.isRtl ? 'right' : 'left',
     });
     this.y = y + h + 2.5 * MM;
   }
@@ -243,7 +243,7 @@ class Renderer {
 
   /** ارتفاع شريط القسم + الفاصل اللي بعده. */
   sectionBlockHeight() {
-    return 10 * MM + 2.5 * MM;
+    return 9 * MM + 1.8 * MM;
   }
 
   /** من أول الصفحة لحد أول محتوى (هيدر + شريط العنوان). */
@@ -295,11 +295,11 @@ class Renderer {
     doc.rect(cellX, y, numW, h).fill(color);
     const cardX = this.isRtl ? x : x + numW;
     doc.rect(cardX, y, w - numW, h).fill(COLORS.card);
-    this.text(String(number), cellX, y + padTop, { size: 10.5, bold: true, color: '#FFFFFF', width: numW, align: 'center' });
+    this.text(String(number), cellX, y + padTop, { size: 12, bold: true, color: '#FFFFFF', width: numW, align: 'center' });
 
     const tx = this.isRtl ? x + pad : x + numW + pad;
     let ty = y + padTop;
-    const used = this.richText(qStr, tx, ty, { size: 10.5, bold: true, width: textW, align: this.isRtl ? 'right' : 'left' });
+    const used = this.richText(qStr, tx, ty, { size: 14, bold: true, width: textW, align: this.isRtl ? 'right' : 'left' });
     if (kind === 'truefalse') {
       const mark = withAnswers ? (String(q.tf_answer || q.model_answer || '').toLowerCase() === 'false' ? '✗' : '✓') : '     ';
       const bw = 16 * MM;
@@ -324,7 +324,7 @@ class Renderer {
         const gap = 2 * MM;
         const lx = this.isRtl ? cx : cx + r * 2 + gap;
         const lw = colW - r * 2 - gap * 2;
-        this.richText(label, lx, cy + 1, { size: 10, color: withAnswers && Number(q.correct_index) === i ? COLORS.option : COLORS.ink, width: lw, align: this.isRtl ? 'right' : 'left' });
+        this.richText(label, lx, cy + 1, { size: 12.5, color: withAnswers && Number(q.correct_index) === i ? COLORS.option : COLORS.ink, width: lw, align: this.isRtl ? 'right' : 'left' });
       });
     }
 
@@ -336,7 +336,7 @@ class Renderer {
     }
 
     if (withAnswers && kind === 'text') {
-      this.text(`✓ ${q.model_answer || ''}`, tx, ty, { size: 10, color });
+      this.text(`✓ ${q.model_answer || ''}`, tx, ty, { size: 12.5, color });
     }
 
     this.y = y + h + this.cardGap + gapExtra;
@@ -385,10 +385,10 @@ async function renderBrandedPdf({ request = {}, brand = {}, questions = [], with
     const b = path.join(FONT_DIR, fallback);
     return fs.existsSync(b) ? b : a;
   };
-  doc.registerFont('ar', pick('Amiri-Regular.ttf', 'DejaVuSans.ttf'));
-  doc.registerFont('arB', pick('Amiri-Bold.ttf', 'DejaVuSans-Bold.ttf'));
-  doc.registerFont('lat', pick('Amiri-Regular.ttf', 'DejaVuSans.ttf'));
-  doc.registerFont('latB', pick('Amiri-Bold.ttf', 'DejaVuSans-Bold.ttf'));
+  doc.registerFont('ar', pick('IBMPlexSansArabic-Regular.ttf', 'DejaVuSans.ttf'));
+  doc.registerFont('arB', pick('IBMPlexSansArabic-Bold.ttf', 'DejaVuSans-Bold.ttf'));
+  doc.registerFont('lat', pick('IBMPlexSansArabic-Regular.ttf', 'DejaVuSans.ttf'));
+  doc.registerFont('latB', pick('IBMPlexSansArabic-Bold.ttf', 'DejaVuSans-Bold.ttf'));
   // علامات ✓ ✗ مش موجودة في Amiri — بترسم من DejaVu
   doc.registerFont('sym', pick('DejaVuSans.ttf', 'DejaVuSans.ttf'));
 

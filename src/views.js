@@ -287,6 +287,7 @@ const FLASH = {
   request_created: ['ok', 'تم إرسال الطلب. اتقبل على طول، واتحجز مبلغه من رصيدك لحد ما يتسلّم.'],
   request_started: ['ok', 'الطلب بقى «جاري التنفيذ».'],
   reaped: ['ok', 'تم فحص الطلبات المتعطلة.'],
+  delivery_qa_failed: ['err', 'الملفات مانجحتش الفحص (خط/cantSplit/حجم خط) — الطلب مااتسلّمش.'],
   request_delivered: ['ok', 'تم التسليم وخصم الكريديت من رصيد المدرس.'],
   request_rejected: ['ok', 'تم رفض الطلب. مفيش أي خصم.'],
   request_archived: ['ok', 'الطلب اتأرشف. الكريديت والملفات زي ما هما، وتقدر ترجّعه من الأرشيف.'],
@@ -1452,6 +1453,12 @@ function requestPage({ req, items = [], lessonFiles, resultFiles, referenceFiles
       </form>
     </section>` : '';
 
+  const qaBanner = isAdmin && req.qa_error ? `
+    <div class="wq-alert wq-alert-warn" style="margin-bottom:12px">
+      <strong>آخر محاولة تسليم اتوقفت بفحص الملفات:</strong>
+      <span>${esc(req.qa_error)}</span>
+    </div>` : '';
+
   const adminActions = isAdmin ? `
     <section class="card">
       <div class="card-head"><h2>إجراءات</h2></div>
@@ -1600,7 +1607,7 @@ function requestPage({ req, items = [], lessonFiles, resultFiles, referenceFiles
       </form>
     </section>` : '';
 
-  const body = `
+  const body = `${qaBanner}
     ${headBlock}
 
     <div class="request-grid">
@@ -2203,8 +2210,8 @@ const PAPER_CSS = `
       .frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: -0.42em; line-height: 1; margin: 0 0.12em; }
       .frac-num { padding: 0 0.18em 0.04em; border-bottom: 1px solid currentColor; }
       .frac-den { padding: 0.04em 0.18em 0; }
-      /* خط الورقة الوحيد في المعاينة والطباعة: Cairo */
-      .pdf-page, .pdf-page * { font-family: 'Cairo', 'IBM Plex Sans Arabic', system-ui, sans-serif !important; }
+      /* خط الورقة الوحيد في المعاينة والطباعة: IBM Plex Sans Arabic */
+      .pdf-page, .pdf-page * { font-family: 'IBM Plex Sans Arabic', 'Cairo', system-ui, sans-serif !important; }
       /* الطباعة/الحفظ كـPDF: صفحة A4 بدون هوامش المتصفح، وكل .pdf-page لوحدها */
       @media print {
         @page { size: A4; margin: 0; }

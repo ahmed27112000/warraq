@@ -11,8 +11,8 @@ const {
 } = require('docx');
 
 // الخطوط بتتحدد لكل بناء؛ الافتراضي خط متاح على ويندوز وأوفيس عشان ما يتستبدلش
-let AR_FONT = 'Cairo';
-let LAT_FONT = 'Cairo';
+let AR_FONT = 'IBM Plex Sans Arabic';
+let LAT_FONT = 'IBM Plex Sans Arabic';
 const SHEET_FONTS = ['Cairo', 'IBM Plex Sans Arabic', 'Arial'];
 function setFonts(name) {
   if (name) { AR_FONT = name; LAT_FONT = name; }
@@ -258,18 +258,18 @@ function answerOf(q, L = LETTERS_AR) {
   return '';
 }
 
-const NO_BORDER = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+const NO_BORDER = { style: BorderStyle.NONE, size: 24, color: 'FFFFFF' };
 const noBorders = {
   top: NO_BORDER, bottom: NO_BORDER, left: NO_BORDER, right: NO_BORDER,
   insideHorizontal: NO_BORDER, insideVertical: NO_BORDER,
 };
 const hairBorders = {
-  top: { style: BorderStyle.SINGLE, size: 4, color: LINE },
-  bottom: { style: BorderStyle.SINGLE, size: 4, color: LINE },
-  left: { style: BorderStyle.SINGLE, size: 4, color: LINE },
-  right: { style: BorderStyle.SINGLE, size: 4, color: LINE },
-  insideHorizontal: { style: BorderStyle.SINGLE, size: 4, color: LINE },
-  insideVertical: { style: BorderStyle.SINGLE, size: 4, color: LINE },
+  top: { style: BorderStyle.SINGLE, size: 24, color: LINE },
+  bottom: { style: BorderStyle.SINGLE, size: 24, color: LINE },
+  left: { style: BorderStyle.SINGLE, size: 24, color: LINE },
+  right: { style: BorderStyle.SINGLE, size: 24, color: LINE },
+  insideHorizontal: { style: BorderStyle.SINGLE, size: 24, color: LINE },
+  insideVertical: { style: BorderStyle.SINGLE, size: 24, color: LINE },
 };
 
 function keepBlock(children) {
@@ -277,7 +277,6 @@ function keepBlock(children) {
     width: { size: 100, type: WidthType.PERCENTAGE },
     borders: noBorders,
     rows: [new TableRow({
-      cantSplit: true,
       children: [new TableCell({
         borders: noBorders,
         margins: { top: 0, bottom: 0, left: 0, right: 0 },
@@ -290,7 +289,7 @@ function keepBlock(children) {
 function metaCell(caption, value, { first = false, field = null } = {}) {
   return new TableCell({
     borders: hairBorders,
-    width: { size: 16, type: WidthType.PERCENTAGE },
+    width: { size: 24, type: WidthType.PERCENTAGE },
     shading: { type: ShadingType.CLEAR, fill: first ? 'EEF2F6' : 'F7F9FB', color: 'auto' },
     margins: { top: 18, bottom: 18, left: 40, right: 40 },
     verticalAlign: VerticalAlign.CENTER,
@@ -299,15 +298,15 @@ function metaCell(caption, value, { first = false, field = null } = {}) {
         bidirectional: true,
         alignment: AlignmentType.RIGHT,
         spacing: { after: 20 },
-        children: [new TextRun({ text: caption, size: 12, color: MUTED, font: AR_FONT, rightToLeft: true })],
+        children: [new TextRun({ text: caption, size: 24, color: MUTED, font: AR_FONT, rightToLeft: true })],
       }),
       new Paragraph({
         bidirectional: true,
         alignment: AlignmentType.RIGHT,
         spacing: { after: 0 },
         children: field
-          ? [new TextRun({ children: [field], size: 16, bold: true, color: NAVY, font: LAT_FONT, rightToLeft: false })]
-          : [...runs(value, { size: 16, bold: true, color: NAVY })],
+          ? [new TextRun({ children: [field], size: 24, bold: true, color: NAVY, font: LAT_FONT, rightToLeft: false })]
+          : [...runs(value, { size: 24, bold: true, color: NAVY })],
       }),
     ],
   });
@@ -372,12 +371,12 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
       new Table({
         width: { size: 100, type: WidthType.PERCENTAGE },
         borders: {
-          top: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-          bottom: { style: BorderStyle.SINGLE, size: 18, color: TK_GOLD },
-          left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-          right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-          insideHorizontal: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-          insideVertical: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+          top: { style: BorderStyle.NONE, size: 24, color: 'FFFFFF' },
+          bottom: { style: BorderStyle.SINGLE, size: 24, color: TK_GOLD },
+          left: { style: BorderStyle.NONE, size: 24, color: 'FFFFFF' },
+          right: { style: BorderStyle.NONE, size: 24, color: 'FFFFFF' },
+          insideHorizontal: { style: BorderStyle.NONE, size: 24, color: 'FFFFFF' },
+          insideVertical: { style: BorderStyle.NONE, size: 24, color: 'FFFFFF' },
         },
         rows: [new TableRow({
           children: [
@@ -387,21 +386,21 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
               spacing: { before: 0, after: 0 },
               children: [
                 ...runs(teacherName, { size: 26, bold: true, color: 'FFFFFF' }),
-                ...(tagline ? [...runs(`   ${tagline}`, { size: 15, color: 'E7DBF5' })] : []),
+                ...(tagline ? [...runs(`   ${tagline}`, { size: 24, color: 'E7DBF5' })] : []),
               ],
             })], { width: 58 }),
             barCell([new Paragraph({
               bidirectional: isRtl,
               alignment: isRtl ? AlignmentType.LEFT : AlignmentType.RIGHT,
               spacing: { before: 0, after: 0 },
-              children: [...runs(chipBits || (withAnswers ? T.model : T.student), { size: 16, color: 'F2CE6B', bold: true })],
+              children: [...runs(chipBits || (withAnswers ? T.model : T.student), { size: 24, color: 'F2CE6B', bold: true })],
             })], { width: 42 }),
           ],
         })],
       }),
       new Paragraph({
         spacing: { before: 0, after: 60 },
-        children: [new TextRun({ text: '', size: 2 })],
+        children: [new TextRun({ text: '', size: 24 })],
       }),
     ],
   });
@@ -410,8 +409,8 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
     children: [new Paragraph({
       bidirectional: isRtl,
       alignment: AL,
-      border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: LINE, space: 2 } },
-      children: [...runs([teacherName, subject].filter(Boolean).join('  ·  ') || ' ', { size: 15, color: MUTED })],
+      border: { bottom: { style: BorderStyle.SINGLE, size: 24, color: LINE, space: 2 } },
+      children: [...runs([teacherName, subject].filter(Boolean).join('  ·  ') || ' ', { size: 24, color: MUTED })],
     })],
   });
 
@@ -420,12 +419,12 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
     children: [new Table({
       width: { size: 100, type: WidthType.PERCENTAGE },
       borders: {
-        top: { style: BorderStyle.SINGLE, size: 14, color: TK_GOLD },
-        bottom: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-        left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-        right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-        insideHorizontal: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-        insideVertical: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
+        top: { style: BorderStyle.SINGLE, size: 24, color: TK_GOLD },
+        bottom: { style: BorderStyle.NONE, size: 24, color: 'FFFFFF' },
+        left: { style: BorderStyle.NONE, size: 24, color: 'FFFFFF' },
+        right: { style: BorderStyle.NONE, size: 24, color: 'FFFFFF' },
+        insideHorizontal: { style: BorderStyle.NONE, size: 24, color: 'FFFFFF' },
+        insideVertical: { style: BorderStyle.NONE, size: 24, color: 'FFFFFF' },
       },
       rows: [new TableRow({
         children: [
@@ -433,17 +432,17 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
             bidirectional: isRtl,
             alignment: AL,
             spacing: { before: 0, after: 0 },
-            children: [...runs(teacherName, { size: 16, color: 'FFFFFF' })],
+            children: [...runs(teacherName, { size: 24, color: 'FFFFFF' })],
           })], { width: 62 }),
           barCell([new Paragraph({
             bidirectional: false,
             alignment: isRtl ? AlignmentType.LEFT : AlignmentType.RIGHT,
             spacing: { before: 0, after: 0 },
             children: [
-              new TextRun({ text: T.page + ' ', size: 16, color: 'F2CE6B', font: AR_FONT, rightToLeft: true }),
-              new TextRun({ children: [PageNumber.CURRENT], size: 16, bold: true, color: 'F2CE6B', font: LAT_FONT, rightToLeft: false }),
-              new TextRun({ text: ' ' + T.of + ' ', size: 16, color: 'F2CE6B', font: AR_FONT, rightToLeft: true }),
-              new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 16, bold: true, color: 'F2CE6B', font: LAT_FONT, rightToLeft: false }),
+              new TextRun({ text: T.page + ' ', size: 24, color: 'F2CE6B', font: AR_FONT, rightToLeft: true }),
+              new TextRun({ children: [PageNumber.CURRENT], size: 24, bold: true, color: 'F2CE6B', font: LAT_FONT, rightToLeft: false }),
+              new TextRun({ text: ' ' + T.of + ' ', size: 24, color: 'F2CE6B', font: AR_FONT, rightToLeft: true }),
+              new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 24, bold: true, color: 'F2CE6B', font: LAT_FONT, rightToLeft: false }),
             ],
           })], { width: 38 }),
         ],
@@ -461,8 +460,8 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
     alignment: AlignmentType.CENTER,
     spacing: { before: 160, after: 80 },
     border: {
-      top: { style: BorderStyle.SINGLE, size: 12, color: TK_PURPLE, space: 6 },
-      bottom: { style: BorderStyle.SINGLE, size: 12, color: TK_PURPLE, space: 6 },
+      top: { style: BorderStyle.SINGLE, size: 24, color: TK_PURPLE, space: 6 },
+      bottom: { style: BorderStyle.SINGLE, size: 24, color: TK_PURPLE, space: 6 },
     },
     children: [...runs(titleForLang((request && request.title) || 'امتحان', lang), { size: 30, bold: true, color: TK_PURPLE })],
   }));
@@ -477,16 +476,16 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
     bidirectional: isRtl,
     alignment: AlignmentType.CENTER,
     spacing: { before: 0, after: 120 },
-    children: [...runs(metaBits.join('   •   '), { size: 22, color: MUTED })],
+    children: [...runs(metaBits.join('   •   '), { size: 24, color: MUTED })],
   }));
 
   const blank = (label) => [
-    ...runs(`${label}: `, { size: 22, color: MUTED }),
+    ...runs(`${label}: `, { size: 24, color: MUTED }),
     new TextRun({
-      text: '\u00a0'.repeat(14), size: 22, color: MUTED, font: AR_FONT, rightToLeft: true,
+      text: '\u00a0'.repeat(14), size: 24, color: MUTED, font: AR_FONT, rightToLeft: true,
       underline: { type: UnderlineType.SINGLE, color: 'A9B6C2' },
     }),
-    new TextRun({ text: '    ', size: 22 }),
+    new TextRun({ text: '    ', size: 24 }),
   ];
   body.push(new Paragraph({
     bidirectional: isRtl,
@@ -501,16 +500,15 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
 
     const numCell = new TableCell({
             borders: noBorders,
-            width: { size: 7, type: WidthType.PERCENTAGE },
+            width: { size: 24, type: WidthType.PERCENTAGE },
             verticalAlign: VerticalAlign.TOP,
             margins: { top: 0, bottom: 0, left: 0, right: 60 },
             children: [new Paragraph({
               bidirectional: false,
               alignment: AlignmentType.CENTER,
               spacing: { before: 10, after: 60 },
-              keepNext: true,
               children: [new TextRun({
-                text: ` ${toDigits(index + 1, lang)} `, bold: true, size: 22, color: 'FFFFFF', font: LAT_FONT, rightToLeft: false,
+                text: ` ${toDigits(index + 1, lang)} `, bold: true, size: 24, color: 'FFFFFF', font: LAT_FONT, rightToLeft: false,
                 shading: { type: ShadingType.CLEAR, fill: '4A1E6E', color: 'auto' },
               })],
             })],
@@ -524,7 +522,6 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
               bidirectional: isRtl,
               alignment: AL,
               spacing: { before: 60, after: 200 + spread, line: 380 },
-              keepNext: true,
               children: [...richRuns(q.text || '', { size: 28, bold: true, color: INK })],
             })],
           });
@@ -534,7 +531,6 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
       visuallyRightToLeft: isRtl,
       borders: noBorders,
       rows: [new TableRow({
-        cantSplit: true,
         // رقم السؤال وبعده النص على طول — مفيش درجة جنب السؤال (الدرجة الكلية في الهيدر).
         // عربي: الرقم يمين والنص بعده شمال. إنجليزي: الرقم شمال والنص بعده يمين.
         children: [numCell, textCell],
@@ -545,7 +541,7 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
     const options = Array.isArray(q.options) ? q.options : [];
     if (options.length) {
       // الخيارات في سطر أفقي واحد زي الكتاب (أ) … ب) … ج) … د)
-      const NONE_B = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+      const NONE_B = { style: BorderStyle.NONE, size: 24, color: 'FFFFFF' };
       children.push(new Table({
         width: { size: 100, type: WidthType.PERCENTAGE },
         visuallyRightToLeft: isRtl,
@@ -554,7 +550,6 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
           insideHorizontal: NONE_B, insideVertical: NONE_B,
         },
         rows: [new TableRow({
-          cantSplit: true,
           children: options.map((opt, i) => {
             const correct = Number(q.correct_index) === i;
             const marked = withAnswers && correct;
@@ -613,7 +608,7 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
     bidirectional: true,
     alignment: AlignmentType.CENTER,
     spacing: { before: 200, after: 0 },
-    children: [...runs(T.end, { size: 22, bold: true, color: NAVY })],
+    children: [...runs(T.end, { size: 24, bold: true, color: NAVY })],
   }));
 
   const doc = new Document({
