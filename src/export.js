@@ -1022,7 +1022,7 @@ function brandedAnswerLines(count, brand) {
       spacing: { before: STYLE.ANSWER_LINE_GAP_TWIPS, after: 0, line: 20, lineRule: 'exact' },
       indent: { left: 60, right: 60 },
       border: { bottom: { style: BorderStyle.DOTTED, size: 8, color: shades[i % shades.length], space: 2 } },
-      children: [new TextRun({ text: '', size: 2 })],
+      children: [new TextRun({ text: '\u00A0', size: 2, font: DESIGN_FONT })],
     }));
   }
   return rows;
@@ -1755,7 +1755,7 @@ function designAnswerBox(count, brand) {
       bidirectional: isRtl,
       spacing: { before: i === 0 ? 0 : 110, after: 0, line: 20, lineRule: 'exact' },
       border: { bottom: { style: BorderStyle.DOTTED, size: 8, color: shades[i % shades.length], space: 2 } },
-      children: [new TextRun({ text: '', size: 2 })],
+      children: [new TextRun({ text: '\u00A0', size: 2, font: DESIGN_FONT })],
     }));
   }
   if (!A.box) {
@@ -1766,13 +1766,22 @@ function designAnswerBox(count, brand) {
       rows: [new TableRow({ children: [new TableCell({ borders: noBorders(), children: lines })] })],
     });
   }
-  return roundedShape({
-    widthPx: CONTENT_PX,
-    fill: 'FFFFFF',
-    lineColor: D.colors.border,
-    lineMm: A.borderMm,
-    padMm: 1.5,
-    children: lines,
+  // ارتفاع ثابت محسوب: قد السطور بالظبط (fitText بيقيس أول فقرة بس)
+  const hPx = Math.round(mmPx(count * 4.6 + 3));
+  return new Paragraph({
+    spacing: { before: 0, after: 0 },
+    children: [new ShapeRun({
+      type: 'roundedRectangle',
+      adjustments: { cornerRadius: CORNER_ADJ },
+      transformation: { width: CONTENT_PX, height: hPx },
+      fill: { color: 'FFFFFF' },
+      line: { color: String(D.colors.border).replace('#', ''), width: Math.max(0.5, Number(A.borderMm) * 2.835) },
+      textOptions: {
+        margins: { top: 1, bottom: 1, left: 4, right: 4 },
+        verticalAlignment: 'center',
+      },
+      children: lines,
+    })],
   });
 }
 
