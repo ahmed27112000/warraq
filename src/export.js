@@ -963,7 +963,7 @@ function brandedQuestionBand(number, color, brand, children, opts = {}) {
     width: { size: 95, type: WidthType.PERCENTAGE },
     shading: { type: ShadingType.CLEAR, fill: P.band, color: 'auto' },
     borders: noBorders(),
-    margins: { top: 30, bottom: 30, left: 140, right: 140 },
+    margins: { top: 20, bottom: 20, left: 140, right: 140 },
     verticalAlign: VerticalAlign.CENTER,
     children,
   });
@@ -972,7 +972,6 @@ function brandedQuestionBand(number, color, brand, children, opts = {}) {
     visuallyRightToLeft: isRtl,
     borders: noBorders(),
     rows: [new TableRow({
-      
       children: isRtl ? [numCell, textCell] : [numCell, textCell],
     })],
   });
@@ -1663,15 +1662,22 @@ function designInfoRow(request, brand) {
         children: [
           ...plainRuns(label, { size: I.sizePt * 2, bold: true, color: D.colors.ink }),
           // الأرقام العربية الهندية في Cairo بترسم أصغر من النص — بنكبّرها عشان تتساوى معاه
-          ...plainRuns(value, { size: I.sizePt * 2 * (isNumericValue(value) ? 1.2 : 1), color: D.colors.muted }),
+          ...plainRuns(` ${value}`, { size: I.sizePt * 2 * (isNumericValue(value) ? 1.2 : 1), color: D.colors.muted }),
         ],
     })],
   }));
+  // الصف في الأصل تلات صناديق منفصلة (زي الـPDF) — خلية فاصلة رقيقة بين كل صندوقين
+  const gapCell = () => new TableCell({
+    width: { size: 2, type: WidthType.PERCENTAGE },
+    borders: noBorders(),
+    children: [new Paragraph({ spacing: { before: 0, after: 0 }, children: [new TextRun({ text: '', size: 2 })] })],
+  });
+  const spaced = cells.length === 3 ? [cells[0], gapCell(), cells[1], gapCell(), cells[2]] : cells;
   return new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
     visuallyRightToLeft: isRtl,
     borders: noBorders(),
-    rows: [new TableRow({ children: cells })],
+    rows: [new TableRow({ children: spaced })],
   });
 }
 
@@ -1853,7 +1859,9 @@ function designFooter({ brand }) {
   });
   const nameCell = cell(plainRuns(name, { size: F.sizePt * 2, color: muted }), isRtl ? AlignmentType.LEFT : AlignmentType.LEFT);
   const pageCell = cell(F.pageNumbers
-    ? [new TextRun({ children: [PageNumber.CURRENT], size: F.sizePt * 2, color: muted, font: FONT }), new TextRun({ text: ` ${isRtl ? 'من' : '/'} `, size: F.sizePt * 2, color: muted, font: FONT }), new TextRun({ children: [PageNumber.TOTAL_PAGES], size: F.sizePt * 2, color: muted, font: FONT })]
+    ? (isRtl
+      ? [new TextRun({ children: [PageNumber.CURRENT], size: F.sizePt * 2, color: muted, font: FONT }), new TextRun({ text: ' من ', size: F.sizePt * 2, color: muted, font: FONT }), new TextRun({ children: [PageNumber.TOTAL_PAGES], size: F.sizePt * 2, color: muted, font: FONT })]
+      : [new TextRun({ text: 'Page ', size: F.sizePt * 2, color: muted, font: FONT }), new TextRun({ children: [PageNumber.CURRENT], size: F.sizePt * 2, color: muted, font: FONT }), new TextRun({ text: ' of ', size: F.sizePt * 2, color: muted, font: FONT }), new TextRun({ children: [PageNumber.TOTAL_PAGES], size: F.sizePt * 2, color: muted, font: FONT })])
     : [new TextRun({ text: '', size: 2 })], isRtl ? AlignmentType.RIGHT : AlignmentType.RIGHT);
   return new Footer({
     children: [new Table({
