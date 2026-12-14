@@ -239,7 +239,11 @@ class DesignPdf {
     this.text(text, tx, this.y, { size, bold: false, color: this.color('ink'), width: w - prefixW, align: this.isRtl ? 'right' : 'left' });
     this.y += h + 0.9 * MM * this.density;
     if (kind === 'truefalse') {
-      this.text('(    )', this.isRtl ? x : x + w - 10 * MM, this.y - h - 2, { size, bold: true, color: this.color('ink'), width: 10 * MM, align: 'center' });
+      // المربع ملزوق في آخر كلمة من السؤال مش في الطرف التاني من الورقة
+      const boxW = 10 * MM;
+      const tw = Math.min(w - 4 * MM, this.width(text, size, false));
+      const boxX = this.isRtl ? (x + w - tw - boxW - 2 * MM) : (x + tw + 2 * MM);
+      this.text('(    )', boxX, this.y - h - 2, { size, bold: true, color: this.color('ink'), width: boxW, align: 'center' });
     }
   }
 

@@ -1817,7 +1817,8 @@ function designAnswerBox(count, brand) {
   for (let i = 0; i < count; i += 1) {
     lines.push(new Paragraph({
       bidirectional: isRtl,
-      spacing: { before: i === 0 ? 0 : 40, after: 0, line: 20, lineRule: 'exact' },
+      // إيقاع سطور الإجابة في الـDOCX = نفس تباعد الـPDF (4.2 مم بين السطور)
+      spacing: { before: i === 0 ? 90 : 185, after: 0, line: 30, lineRule: 'exact' },
       border: { bottom: { style: BorderStyle.DOTTED, size: 8, color: shades[i % shades.length], space: 2 } },
       children: [new TextRun({ text: '\u00A0', size: 2, font: DESIGN_FONT })],
     }));
@@ -1922,10 +1923,11 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
     const headText = group.typeName || brandedSectionTitle(group.kind, gi, brand, group.typeName);
     if (gi > 0 && sectionGapTw > 0) body.push(spacerTwips(sectionGapTw));
     body.push(designSectionHead(gi, color, headText, brand, assets));
-    body.push(spacerTwips(30));
+    body.push(spacerTwips(60));
     group.items.forEach((q, qi) => {
       const isLastItem = gi === groups.length - 1 && qi === group.items.length - 1;
-      const gap = () => { if (!isLastItem) body.push(spacerTwips(STYLE.QUESTION_GAP_TWIPS)); };
+      // إيقاع القالب المعتمد: مسافة ثابتة بين الأسئلة (زي الـPDF)
+      const gap = () => { if (!isLastItem) body.push(spacerTwips(150)); };
       const qChildren = [];
       if (group.kind === 'truefalse') {
         const isTrue = String(q.tf_answer || q.model_answer || '').trim() === 'true';
