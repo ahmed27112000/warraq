@@ -1160,7 +1160,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
         bidirectional: isRtl,
         alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
         spacing: { before: 0, after: 0, line: 250 },
-        children: mathRuns(question.text || '', { size: STYLE.QUESTION_PT * 2, bold: true, color: P.ink }),
+        children: mathRuns(cleanText(question.text || ''), { size: STYLE.QUESTION_PT * 2, bold: true, color: P.ink }),
       })];
       // صح/خطأ: قوس واحد في آخر العبارة، والطالب يحط جواه ✓ أو ✗ (وفي نموذج الإجابة بنحطها إحنا)
       if (b.kind === 'truefalse') {
@@ -1171,7 +1171,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
           alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
           spacing: { before: 0, after: 0, line: 250 },
           children: [
-            ...mathRuns(question.text || '', { size: 28, bold: true, color: P.ink }),
+            ...mathRuns(cleanText(question.text || ''), { size: 28, bold: true, color: P.ink }),
             ...mathRuns(`    ( ${mark} )`, { size: STYLE.QUESTION_PT * 2, bold: true, color: withAnswers ? color : P.ink }),
           ],
         });
