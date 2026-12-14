@@ -791,7 +791,7 @@ function brandedFooter({ brand }) {
   ], 14, P.yellow, AlignmentType.CENTER);
   // التليفون متغيّر من بيانات المدرس — لو مش متسجّل بنحط شرطة خفيفة بدل ما يبقى فاضي
   const phoneCell = cell(
-    mathRuns(phone || '—', { size: 24, bold: true, color: phone ? 'FFFFFF' : 'E8DCF2' }),
+    phone ? mathRuns(phone, { size: 24, bold: true, color: 'FFFFFF' }) : [new TextRun({ text: '', size: 2 })],
     34, P.purple, isRtl ? AlignmentType.LEFT : AlignmentType.RIGHT,
   );
   const spacerCell = new TableCell({
@@ -999,7 +999,7 @@ function brandedOptions(options, { color, letters, brand, mark = null }) {
           ...mathRuns(isCorrect ? '\u2713 ' : '', { size: 26, bold: true, color }),
           ...(circleRun(isRtl ? 'ar' : 'en', color, i)
             ? [circleRun(isRtl ? 'ar' : 'en', color, i), new TextRun({ text: ' ', size: 24, font: FONT })]
-            : [new TextRun({ text: `(${letter}) `, bold: true, size: 26, color, font: FONT, rightToLeft: isRtl })]),
+            : [new TextRun({ text: `(${letter})`, bold: true, size: 26, color, font: FONT, rightToLeft: isRtl }), new TextRun({ text: '\u00A0 ', size: 26, font: FONT })]),
           ...mathRuns(opt, { size: 26, bold: isCorrect, color: isCorrect ? color : P.ink }),
         ],
       })],
@@ -1039,11 +1039,13 @@ function brandedKindOf(question) {
 }
 
 function spacerTwips(twips) {
-  return new Paragraph({
+  const p = new Paragraph({
     bidirectional: true,
     spacing: { before: 0, after: 0, line: twips, lineRule: 'exact' },
     children: [new TextRun({ text: '', size: 2 })],
   });
+  p.__brandedSpacer = true;
+  return p;
 }
 
 /** تقدير ارتفاع كل بلوك بالتويبس — بيستخدم في توزيع الصفحات بسرعة. */
@@ -1210,6 +1212,8 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
       body.push(spacerTwips(STYLE.QUESTION_GAP_TWIPS));
 
       if (b.kind === 'options') {
+        // مسافة صغيرة بين السؤال وسطور الاختيارات عشان مايبقوش ملزوقين
+        body.push(spacerTwips(70));
         body.push(brandedOptions(question.options || [], {
           color, letters, brand, mark: withAnswers ? question.correct_index : null,
         }));
@@ -1218,6 +1222,9 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
       body.push(spacerTwips(60));
     }
   });
+
+  // مسافة آخر سؤال مش لازمة — ساعات بتزقّد سطر صغير لصفحة تانية
+  while (body.length && body[body.length - 1] && body[body.length - 1].__brandedSpacer) body.pop();
 
   if (!questions.length) {
     body.push(line([rtl(lb(brand).noQuestions, { size: 26, color: '7A8794' })]));
@@ -1400,6 +1407,9 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
       }
     });
   });
+
+  // مسافة آخر سؤال مش لازمة — ساعات بتزقّد سطر صغير لصفحة تانية
+  while (body.length && body[body.length - 1] && body[body.length - 1].__brandedSpacer) body.pop();
 
   if (!questions.length) {
     body.push(line([rtl(lb(brand).noQuestions, { size: 26, color: '7A8794' })]));
@@ -1960,6 +1970,9 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
     // مسافة ختامية بين الأقسام بس — مش بعد آخر قسم (عشان مفيش صفحة زيادة فاضية)
     if (gi < groups.length - 1) body.push(spacerTwips(120));
   });
+
+  // مسافة آخر سؤال مش لازمة — ساعات بتزقّد سطر صغير لصفحة تانية
+  while (body.length && body[body.length - 1] && body[body.length - 1].__brandedSpacer) body.pop();
 
   if (!questions.length) {
     body.push(line([rtl(lb(brand).noQuestions, { size: 26, color: '7A8794' })]));
