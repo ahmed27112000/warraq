@@ -248,15 +248,17 @@ class DesignPdf {
     const closeParen = this.isRtl ? '\u0028' : ')'; // في RTL القوس بيتعكس في الرسم، فبنكتب المقابل
     // رقم السؤال بيتكتب مرة واحدة: في دايرة رأس القسم لو السؤال أول واحد في قسمه، وإلا في نص السؤال
     const prefix = (kind === 'truefalse' || !showNumber) ? '' : `${this.dg(number)}${closeParen} `;
-    const prefixW = prefix ? this.width(prefix, size * 1.25, true, true) : 0;
+    // عمود ثابت للرقم: النص بيبدأ بعده بمسافة، فمافيش تراكب بين الرقم وأول كلمة
+    const pSize = size * 1.25; // الأرقام الهندية في Cairo بترسم أصغر من النص
+    const prefixW = prefix ? this.width(prefix, pSize, true, true) + 2 * MM : 0;
     const text = cleanText(q.text);
-    const h = this.height(text, w - prefixW, size, false);
+    const textW = w - prefixW;
+    const h = this.height(text, textW, size, false);
     if (prefix) {
-      const pSize = size * 1.25; // الأرقام الهندية في Cairo بترسم أصغر من النص
-      this.text(prefix, this.isRtl ? x + w - this.width(prefix, pSize, true, true) : x, this.y - size * 0.22, { size: pSize, bold: true, color: this.color('primary'), width: this.width(prefix, pSize, true, true), align: this.isRtl ? 'right' : 'left', lineBreak: false, digits: true });
+      this.text(prefix, this.isRtl ? x + w - prefixW : x, this.y, { size: pSize, bold: true, color: this.color('primary'), width: prefixW, align: this.isRtl ? 'right' : 'left', lineBreak: false, digits: true });
     }
     const tx = this.isRtl ? x : x + prefixW;
-    this.text(text, tx, this.y, { size, bold: false, color: this.color('ink'), width: w - prefixW, align: this.isRtl ? 'right' : 'left' });
+    this.text(text, tx, this.y, { size, bold: false, color: this.color('ink'), width: textW, align: this.isRtl ? 'right' : 'left' });
     this.y += h + 0.9 * MM * this.density;
     if (kind === 'truefalse') {
       // المربع ملزوق في آخر كلمة من السؤال مش في الطرف التاني من الورقة
@@ -296,9 +298,12 @@ class DesignPdf {
         const isCorrect = mark !== null && Number(mark) === r.idx;
         const ink = isCorrect ? color : this.color('ink');
         // الحرف في أقصى شمال الصندوق بلون ذهبي عادي، والنص على اليمين
-        this.text(r.letter, cx + 2.2 * MM, y + 2 * MM, { size, bold: false, color: this.color('gold'), width: cw - 4.4 * MM, align: 'left' });
-        const textX = this.isRtl ? cx + 2.2 * MM : cx + 2.2 * MM + r.letterW + 1.2 * MM;
-        const textW = this.isRtl ? cw - 4.4 * MM : cw - 4.4 * MM - r.letterW - 1.2 * MM;
+        // الحرف على جهة البداية زي القالب الأساسي: يمين في العربي، شمال في الإنجليزي
+        const padX = 2.2 * MM;
+        const letterX = this.isRtl ? cx + cw - padX - r.letterW : cx + padX;
+        this.text(r.letter, letterX, y + 2 * MM, { size, bold: false, color: this.color('gold'), width: r.letterW, align: 'left', lineBreak: false });
+        const textX = this.isRtl ? cx + padX : cx + padX + r.letterW + 1.2 * MM;
+        const textW = cw - padX * 2 - r.letterW - 1.2 * MM;
         this.text(r.opt, textX, y + 2 * MM, { size, bold: isCorrect, color: ink, width: textW, align: this.isRtl ? 'right' : 'left' });
       });
       this.y += rowH + 1.4 * MM * this.density;
