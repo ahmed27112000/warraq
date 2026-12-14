@@ -265,7 +265,18 @@ class Renderer {
       const cx = this.isRtl ? x + w - cw * (i + 1) : x + cw * i;
       this.text(c[0], cx + 2 * MM, y + (h - 10) / 2, { size: 9.5, bold: true, width: cw - 4 * MM, align: this.isRtl ? 'right' : 'left' });
       if (c[1]) {
-        this.text(c[1], cx + 2 * MM, y + (h - 10) / 2, { size: 9.5, width: cw - 4 * MM, align: this.isRtl ? 'left' : 'right' });
+        // الرقم على السطر المنقّط زي الاسم والفصل، مش معلّق في الطرف
+        const vx = this.isRtl ? cx + 2 * MM : cx + cw - 2 * MM;
+        doc.font('arB').fontSize(9.5);
+        const vw = doc.widthOfString(String(c[1])) + 1;
+        const lineFrom = this.isRtl ? vx + vw + 2 * MM : cx + 2 * MM;
+        const lineTo = this.isRtl ? cx + cw - 2 * MM : vx - 2 * MM;
+        if (lineTo > lineFrom) {
+          doc.moveTo(lineFrom, y + h - 3 * MM).lineTo(lineTo, y + h - 3 * MM)
+            .lineWidth(0.3).dash(1, { space: 2 }).strokeColor(COLORS.muted).stroke().undash();
+        }
+        doc.font('arB').fontSize(9.5).fillColor(COLORS.ink);
+        doc.text(String(c[1]), this.isRtl ? vx : vx - vw, y + (h - 10) / 2 + 1, { lineBreak: false });
       } else {
         const lx = this.isRtl ? cx + 2 * MM : cx + 14 * MM;
         doc.moveTo(lx, y + h - 3 * MM).lineTo(lx + cw - 16 * MM, y + h - 3 * MM)
@@ -280,20 +291,15 @@ class Renderer {
     const { doc } = this;
     this.currentSection = { gi: index, kind, color, typeName };
     const h = BS.SEC_BAR_MM * MM;
-    const numW = 10 * MM;
     const y = this.y;
     const x = this.margin;
     const w = this.page.w - this.margin * 2;
-    const numX = this.isRtl ? x + w - numW : x;
-    const barX = this.isRtl ? x : x + numW;
-    const barW = w - numW;
-    doc.rect(barX, y, barW, h).fill(color);
-    doc.rect(numX, y, numW, h).lineWidth(0.5 * MM).strokeColor('#111111').stroke();
+    // الرقم مش بيتكرر هنا: رقم السؤال بيتكتب مرة واحدة في كارت السؤال
+    doc.rect(x, y, w, h).fill(color);
     // توسيط رأسي على ارتفاع سطر الخط نفسه (خط Plex بيرسم السطر 1.2× المقاس)
     const secLine = BS.NUM_PT * BS.LINE_FACTOR;
-    this.text(toDigits(index + 1, this.isRtl ? 'ar' : 'en'), numX, y + (h - secLine) / 2, { size: BS.NUM_PT, bold: true, width: numW, align: 'center', font: 'numB' });
-    this.symbolLine(sectionTitle(kind, index, typeName, this.isRtl), barX + 3 * MM, y + (h - secLine) / 2, {
-      size: BS.NUM_PT, bold: true, color: '#FFFFFF', width: barW - 6 * MM, align: this.isRtl ? 'right' : 'left',
+    this.symbolLine(sectionTitle(kind, index, typeName, this.isRtl), x + 3 * MM, y + (h - secLine) / 2, {
+      size: BS.NUM_PT, bold: true, color: '#FFFFFF', width: w - 6 * MM, align: this.isRtl ? 'right' : 'left',
     });
     this.y = y + h + BS.SEC_GAP_MM * MM;
   }
@@ -459,10 +465,11 @@ class Renderer {
         doc.circle(circleX, cy + r, r).lineWidth(0.3).strokeColor(COLORS.red).stroke();
         this.text(letters[i] || toDigits(i + 1, this.isRtl ? 'ar' : 'en'), circleX - r, cy + r - 5.2, { size: 8, bold: true, color: COLORS.red, width: r * 2, align: 'center' });
         const label = toDigits(String(opt), this.isRtl ? 'ar' : 'en');
-        // نفس عرض نص الاختيار في الـDOCX (حشو 1.6مم + مكان الدايرة) عشان اللف يتطابق
+        // الحرف في دايرته وبعده مسافة ثابتة قبل النص — النص مايبدأش تحت الدايرة في أي اتجاه
         const padOpt = BS.CARD_PAD_MM * MM;
-        const lx = this.isRtl ? cx + padOpt : cx + r * 2 + padOpt;
-        const lw = colW - r * 2 - padOpt * 2;
+        const letterGap = 2.4 * MM;
+        const lx = this.isRtl ? cx + padOpt : cx + r * 2 + letterGap;
+        const lw = colW - r * 2 - padOpt - letterGap;
         this.richText(label, lx, cy + 1, { size: optDrawPt, color: withAnswers && Number(q.correct_index) === i ? COLORS.red : COLORS.ink, width: lw, align: this.isRtl ? 'right' : 'left' });
       });
     }
@@ -689,8 +696,8 @@ async function renderBrandedPdf({ request = {}, brand = {}, questions = [], with
 
   // 4) فرد الصفحة: لو فيه مساحة فاضية في آخر صفحة بعد آخر كارت، بنكبّر الكروت
   // بتوع الصفحة دي بالتساوي (بحد أقصى معقول) والباقي يروح في المسافات بينهم.
-  const MAX_CARD_STRETCH = 3 * MM;
-  const MAX_GAP_STRETCH = 4 * MM;
+  const MAX_CARD_STRETCH = 6 * MM;
+  const MAX_GAP_STRETCH = 6 * MM;
   const stretchPlan = pages.map((items, idx) => {
     const cap = capOf(idx, items[0]);
     // ارتفاع كل بلوك: شريط القسم كان بيتحسب صفر، فالصفحة كانت بتتمدد أكتر من مكانها وتطفح
@@ -701,7 +708,7 @@ async function renderBrandedPdf({ request = {}, brand = {}, questions = [], with
     const qKeys = items.map((b, k) => (b.type === 'question' ? k : -1)).filter((k) => k >= 0);
     const extras = new Map();
     // هامش أمان: مفيش حاجة تتلامس مع حد الصفحة (كان بيبان شريحة رقيقة تحت)
-    let left = Math.max(0, (cap - used) * 0.85);
+    let left = Math.max(0, (cap - used) * 0.95);
     if (!qKeys.length || left <= 0) return { extras, gapExtra: 0, filled: used, cap };
     const per = left / qKeys.length;
     qKeys.forEach((k) => {
@@ -712,7 +719,7 @@ async function renderBrandedPdf({ request = {}, brand = {}, questions = [], with
     });
     const gapCount = Math.max(0, qKeys.length - 1);
     // آخر صفحة: نوزّع الفراغ الفاضل على المسافات (بحد أقصى أكبر) عشان ماتطلعش نصها أبيض
-    const gapCap = idx === pages.length - 1 ? 10 * MM : MAX_GAP_STRETCH;
+    const gapCap = idx === pages.length - 1 ? 14 * MM : MAX_GAP_STRETCH;
     const gapExtra = gapCount ? Math.min(gapCap, left / gapCount) : 0;
     let filled = used + gapExtra * gapCount;
     extras.forEach((e) => { filled += e; });

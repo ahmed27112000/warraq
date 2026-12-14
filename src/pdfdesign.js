@@ -606,4 +606,33 @@ async function renderDesignPdf({ request = {}, brand = {}, questions = [], withA
   return done;
 }
 
-module.exports = { renderDesignPdf, measureDesignSheet, isFillBlank };
+
+/**
+ * خطة صفحات واحدة للـPDF والورد، محسوبة من قياس فعلي لارتفاع الكروت:
+ *  1) بنقيس الورقة بمحرك الـPDF (أدق واحد) → توزيع مبدئي.
+ *  2) الورد بيرندر أطول شوية في مسار الديزاين، وأكتر حاجة بتفرق في الصفحة الأولى
+ *     (هيدر كبير). فلو الهيدر عالي والصفحة الأولى واخدة ٤ أسئلة أو أكتر، بننقل
+ *     آخر سؤال للصفحة اللي بعدها.
+ *  3) بنعيد القياس بالخطة المعدّلة — لو الـPDF احتاج صفحة زيادة، الخطة الجديدة هي
+ *     اللي بنمشي عليها (الاتنين بيمشوا على نفس الخطة، فمفيش انزياح).
+ */
+function designPlan({ request = {}, brand = {}, questions = [], withAnswers = false } = {}) {
+  const measure = (forced) => measureDesignSheet({ request, brand, questions, withAnswers, ...(forced ? { forcedPlan: forced } : {}) });
+  let m = measure(null);
+  let plan = Array.isArray(m.plan) && m.plan.length === questions.length ? m.plan : null;
+  if (!plan) return null;
+  const headerMm = Number(brand.design && brand.design.header && brand.design.header.heightMm) || 0;
+  const onFirst = plan.filter((x) => x === 0).length;
+  if (headerMm >= 30 && onFirst >= 4) {
+    const idx = plan.lastIndexOf(0);
+    if (idx > 0) {
+      const shifted = plan.map((x, i) => (i >= idx ? x + 1 : x));
+      const m2 = measure(shifted);
+      const p2 = Array.isArray(m2.plan) && m2.plan.length === questions.length ? m2.plan : shifted;
+      plan = p2;
+    }
+  }
+  return plan;
+}
+
+module.exports = { renderDesignPdf, measureDesignSheet, isFillBlank, designPlan };

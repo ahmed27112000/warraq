@@ -27,7 +27,7 @@ const { ShapeRun } = require('docx/shapes');
 const { measureMm } = require('./measure');
 const { TabStopType } = require('docx');
 const { isDefaultDesign } = require('./design-template');
-const { measureDesignSheet, isFillBlank } = require('./pdfdesign');
+const { measureDesignSheet, isFillBlank, designPlan: sharedDesignPlan } = require('./pdfdesign');
 const { toDigits } = require('./digits');
 
 const { detectSheetLang, lettersFor, labelsFor } = require('./sheetlang');
@@ -713,9 +713,9 @@ function circleRun(lang, color, index) {
 function brandedHeader({ brand }) {
   const { isRtl, name, subject, tag } = brandedNames(brand);
   const P = BRANDED[isRtl ? 'ar' : 'en'];
-  const head = isRtl ? name : String(name).toUpperCase();
+  const head = name; // نفس الـPDF: الاسم زي ما المدرس كتبه — مفيش CAPS في ملف بس
   const sub = [subject, tag].filter(Boolean).join(' — '); // الهيدر: اسم المدرس | المادة — السلوجن
-  const text = [head, isRtl ? sub : String(sub).toUpperCase()].filter(Boolean).join('  |  ');
+  const text = [head, sub].filter(Boolean).join('  |  ');
   const mark = logoRun(brand) || globeRun();
 
   const bar = new TableCell({
@@ -786,7 +786,7 @@ function brandedFooter({ brand, pageLabel = null }) {
   });
 
   const nameCell = cell(
-    mathRuns(isRtl ? name : String(name).toUpperCase(), { size: 24, bold: true, color: 'FFFFFF' }),
+    mathRuns(name, { size: 24, bold: true, color: 'FFFFFF' }),
     34, P.purple, isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
   );
   // نفس صيغة الـPDF: «1 من 1»
@@ -920,24 +920,9 @@ function brandedInfoRow(request, brand) {
 
 function brandedSectionHead(index, color, text, brand) {
   const { isRtl } = brandedNames(brand);
-  const numCell = new TableCell({
-    width: { size: 6, type: WidthType.PERCENTAGE },
-    borders: {
-      top: { style: BorderStyle.SINGLE, size: 12, color: '1F1F1F' },
-      bottom: { style: BorderStyle.SINGLE, size: 12, color: '1F1F1F' },
-      left: { style: BorderStyle.SINGLE, size: 12, color: '1F1F1F' },
-      right: { style: BorderStyle.SINGLE, size: 12, color: '1F1F1F' },
-    },
-    margins: { top: mmTw(0.3), bottom: mmTw(0.3), left: 0, right: 0 },
-    verticalAlign: VerticalAlign.CENTER,
-    children: [new Paragraph({
-      alignment: AlignmentType.CENTER,
-      spacing: { before: 0, after: 0, line: mmTw(BS.NUM_PT * 0.3528), lineRule: 'exact' },
-      children: [new TextRun({ text: toDigits(index + 1, isRtl ? 'ar' : 'en'), bold: true, size: BS.NUM_PT * 2, color, font: NUM_FONT })],
-    })],
-  });
+  // الرقم مش بيتكرر في شريط القسم: رقم السؤال بيتكتب مرة واحدة في كارته
   const barCell = new TableCell({
-    width: { size: 94, type: WidthType.PERCENTAGE },
+    width: { size: 100, type: WidthType.PERCENTAGE },
     shading: { type: ShadingType.CLEAR, fill: color, color: 'auto' },
     borders: noBorders(),
     margins: { top: mmTw(0.3), bottom: mmTw(0.3), left: mmTw(2), right: mmTw(2) },
@@ -955,7 +940,7 @@ function brandedSectionHead(index, color, text, brand) {
     borders: noBorders(),
     rows: [new TableRow({
       
-      children: [numCell, barCell],
+      children: [barCell],
     })],
   });
 }
@@ -1823,7 +1808,7 @@ function designInfoRow(request, brand) {
   });
 }
 
-function designSectionHead(index, color, text, brand, assets) {
+function designSectionHead(index, color, text, brand, assets, breakBefore = false) {
   const { isRtl } = brandedNames(brand);
   const D = brand.design;
   const S = D.section;
@@ -1867,6 +1852,7 @@ function designSectionHead(index, color, text, brand, assets) {
     verticalAlign: VerticalAlign.TOP,
     children: [new Paragraph({
       alignment: AlignmentType.CENTER,
+      pageBreakBefore: !!breakBefore,
       spacing: { before: 0, after: 0 },
       children: img
         ? [new ImageRun({ type: 'png', data: img, transformation: { width: mmPx(S.circleMm), height: mmPx(S.circleMm) } })]
@@ -2017,7 +2003,7 @@ function designFooter({ brand }) {
   });
 }
 
-async function buildDesignDoc({ request, brand, questions = [], withAnswers = false }) {
+async function buildDesignDoc({ request, brand, questions = [], withAnswers = false, pagePlan = null }) {
   const previousFont = FONT;
   setFont(DESIGN_FONT);
   const { isRtl } = brandedNames(brand);
@@ -2051,11 +2037,15 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
   let sectionGapTw = 0;
   // خطة الصفحات: من قياس الـPDF الحقيقي (أدق من التقدير)، والـPDF بيمشي على نفس الخطة
   let designPlan = docxPagePlan({ brand, questions, withAnswers });
+  if (Array.isArray(pagePlan) && pagePlan.length === questions.length) designPlan = pagePlan;
   try {
     // نفس منطق PDF: المسافة بين الأقسام من الفراغ الفاضي بسقف ٤مم (مفيش مسافة أساسية كبيرة)
     const m2 = measureDesignSheet({ request, brand, questions, withAnswers });
     // الخطة الحقيقية: توزيع الأسئلة على الصفحات من قياس الـPDF نفسه (مش تقدير)
-    if (Array.isArray(m2.plan) && m2.plan.length === questions.length) designPlan = m2.plan;
+    if (!Array.isArray(pagePlan)) {
+      const shared = sharedDesignPlan({ request, brand, questions, withAnswers });
+      if (Array.isArray(shared) && shared.length === questions.length) designPlan = shared;
+    }
     if (m2.sections > 1 && m2.freeMm > 4) {
       const slots = Math.max(1, m2.sections - 1);
       const extra = Math.min(m2.freeMm / (slots + 2), 4);
@@ -2072,19 +2062,22 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
     // خطة الصفحات الواحدة: لو أول سؤال في القسم واقع في صفحة جديدة في الـPDF،
     // الفصل بيتحط على عنوان القسم نفسه (عشان العنوان مايفضلش لوحده آخر الصفحة)
     const headBreak = gi > 0 && qIdx > 0 && designPlan.length > qIdx && designPlan[qIdx] !== designPlan[qIdx - 1];
-    if (gi > 0 && sectionGapTw > 0) body.push(spacerTwips(sectionGapTw));
+    if (gi > 0 && sectionGapTw > 0 && !headBreak) body.push(spacerTwips(sectionGapTw));
     if (headBreak) {
-      body.push(new Paragraph({ pageBreakBefore: true, bidirectional: true, spacing: { before: 0, after: 0, line: 20, lineRule: 'exact' }, children: [rtl(' ', { size: 2 })] }));
+      body.push(new Paragraph({ bidirectional: isRtl, spacing: { before: 0, after: 0, line: 20, lineRule: 'exact' }, children: [new PageBreak()] }));
     }
-    body.push(designSectionHead(gi, color, headText, brand, assets));
+    body.push(designSectionHead(gi, color, headText, brand, assets, false));
     body.push(spacerTwips(60));
     group.items.forEach((q, qi) => {
       const isLastItem = gi === groups.length - 1 && qi === group.items.length - 1;
+      const isLastInGroup = qi === group.items.length - 1;
       const breakHere = designPlan.length > qIdx && qIdx > 0 && designPlan[qIdx] !== designPlan[qIdx - 1];
       const breakOnQuestion = breakHere && !(headBreak && qi === 0);
       qIdx += 1;
       // إيقاع القالب المعتمد: مسافة ثابتة بين الأسئلة (زي الـPDF)
-      const gap = () => { if (!isLastItem) body.push(spacerTwips(150)); };
+      // آخر سؤال في القسم مش محتاج مسافة سؤال — مسافة القسم اللي بعدها كفاية،
+      // وأي مسافة زيادة عند حدّ الصفحة بتتزقّد لصفحة جديدة وتطلع صفحة فاضية
+      const gap = () => { if (!isLastItem && !isLastInGroup) body.push(spacerTwips(150)); };
       const qChildren = [];
       if (group.kind === 'truefalse') {
         const isTrue = String(q.tf_answer || q.model_answer || '').trim() === 'true';

@@ -25,7 +25,7 @@ const views = require('./src/views');
 const { buildExamDocx } = require('./src/export');
 const { inspectDocx, designMinPt } = require('./src/qa');
 const { normalizeDesign, isDefaultDesign } = require('./src/design-template');
-const { renderDesignPdf, measureDesignSheet } = require('./src/pdfdesign');
+const { renderDesignPdf, measureDesignSheet, designPlan: sharedDesignPlan } = require('./src/pdfdesign');
 const { docxPagePlan } = require('./src/export');
 
 const PORT = Number(process.env.PORT || 3000);
@@ -774,8 +774,8 @@ async function nativePdf({ request, brand, questions, withAnswers }) {
   // نفس الخطة اللي الورد هيمشي عليها: توزيع الأسئلة من قياس الـPDF الحقيقي
   let plan = null;
   try {
-    const m = measureDesignSheet({ request: pdfRequest, brand, questions, withAnswers });
-    if (Array.isArray(m.plan) && m.plan.length === questions.length) plan = m.plan;
+    const p = sharedDesignPlan({ request: pdfRequest, brand, questions, withAnswers });
+    if (Array.isArray(p) && p.length === questions.length) plan = p;
   } catch { /* القياس اختياري */ }
   return renderDesignPdf({
     request: pdfRequest, brand, questions, withAnswers, forcedPlan: plan || docxPagePlan({ brand, questions, withAnswers }),
