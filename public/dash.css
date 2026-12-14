@@ -359,6 +359,9 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
   border: 1px solid var(--bord); background: var(--card); cursor: pointer; padding: 0;
 }
 .wq .side-toggle svg { width: 15px; height: 15px; stroke: var(--ink2); fill: none; stroke-width: 1.7; stroke-linecap: round; }
+/* السكريم موجود في الـDOM على كل المقاسات — مخفي دايمًا إلا في الدراور */
+#wq .side-scrim { display: none; }
+
 @media (max-width: 899px) {
   /* موبايل: زرار القائمة ظاهر، والقائمة drawer بينفتح ويقفل */
   #wq .side-toggle { display: grid; }
@@ -368,10 +371,11 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
     transform: translateX(-102%); transition: transform .2s ease;
     box-shadow: 0 12px 40px rgba(16, 24, 40, .28);
   }
-  html[dir="rtl"] #wq .wq-side { transform: translateX(102%); }
-  #wq.side-open .wq-side { transform: translateX(0); }
+  /* قاعدة المقفول بس — عشان ما تغلبش قاعدة الفتح */
+  html[dir="rtl"] #wq:not(.side-open) .wq-side { transform: translateX(102%); }
+  #wq.side-open .wq-side { transform: translateX(0) !important; }
   #wq .side-scrim {
-    display: none; position: fixed; inset: 0; z-index: 55;
+    position: fixed; inset: 0; z-index: 55;
     background: rgba(12, 18, 28, .45); border: 0; padding: 0;
   }
   #wq.side-open .side-scrim { display: block; }
@@ -385,9 +389,10 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
     transition: padding-inline-start .18s ease;
   }
   html.side-off #wq.d, html.side-off #wq.wq { padding-inline-start: 0; }
-  #wq .wq-side { display: flex; }
-  html.side-off #wq .wq-side { display: none; }
-  #wq .side-toggle { display: grid; }
+  #wq .wq-side { display: flex !important; }
+  /* فوق 900 القائمة ثابتة دايمًا: مفيش هامبرجر ومفيش سكريم */
+  #wq .side-toggle { display: none !important; }
+  #wq .side-scrim { display: none !important; }
   #wq .nav { display: none; }
   #wq .top { padding: 10px 24px 12px; }
   #wq .wq-main { padding: 0 24px 28px; }

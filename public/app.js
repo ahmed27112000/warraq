@@ -403,10 +403,12 @@
       const w = Math.min(window.innerWidth || 0, document.documentElement.clientWidth || 0);
       return w > 0 && w < 900;
     };
+    // الكلاس بيتحط على عنصر الشل #wq نفسه (مش على html) عشان الـselectors تطابقه
+    const shell = document.getElementById('wq') || root;
     const scrim = document.getElementById('wq-side-scrim');
-    const closeDrawer = () => root.classList.remove('side-open');
+    const closeDrawer = () => shell.classList.remove('side-open');
     const sync = () => {
-      const open = isNarrow() ? root.classList.contains('side-open') : !root.classList.contains('side-off');
+      const open = isNarrow() ? shell.classList.contains('side-open') : !root.classList.contains('side-off');
       btn.setAttribute('aria-expanded', open ? 'true' : 'false');
     };
     sync();
@@ -414,7 +416,7 @@
     window.addEventListener('orientationchange', sync);
     btn.addEventListener('click', () => {
       if (isNarrow()) {
-        root.classList.toggle('side-open');
+        shell.classList.toggle('side-open');
       } else {
         root.classList.toggle('side-off');
         try { localStorage.setItem('wrq_side', root.classList.contains('side-off') ? '0' : '1'); } catch (e) { /* مش مشكلة */ }
