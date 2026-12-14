@@ -35,7 +35,7 @@ const { detectSheetLang, lettersFor, labelsFor } = require('./sheetlang');
 function lb(brand) { return labelsFor((brand && brand.lang) || 'ar'); }
 
 const OPTION_LETTERS = ['أ', 'ب', 'ج', 'د', 'هـ', 'و'];
-const LATIN_LETTERS = ['a', 'b', 'c', 'd', 'e', 'f'];
+const LATIN_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
 
 // اختيارات المادة الإنجليزية بحروف لاتينية، والعربية بحروف عربية
 function optionLetters(text) {
@@ -1723,7 +1723,8 @@ function designSectionHead(index, color, text, brand, assets) {
     width: { size: 100, type: WidthType.PERCENTAGE },
     visuallyRightToLeft: isRtl,
     borders: noBorders(),
-    rows: [new TableRow({ children: isRtl ? [badgeCell, titleCell, filler] : [filler, titleCell, badgeCell] })],
+    // الدايرة الأول وبعدها العنوان ملزوق جنبها في الاتجاهين
+    rows: [new TableRow({ children: [badgeCell, titleCell, filler] })],
   });
 }
 
@@ -1748,11 +1749,15 @@ function designOptions(options, { brand, letters, mark = null, color }) {
         alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
         spacing: { before: 0, after: 0 },
         tabStops: [{ type: TabStopType.RIGHT, position: tabPos }],
-        children: [
+        children: isRtl ? [
           ...(isCorrect ? plainRuns('\u2713 ', { size: O.sizePt * 2, bold: true, color }) : []),
           ...plainRuns(opt, { size: O.sizePt * 2, bold: isCorrect, color: isCorrect ? color : D.colors.ink }),
           new TextRun({ text: '\t', font: DESIGN_FONT, size: O.sizePt * 2 }),
           ...plainRuns(letter, { size: Math.round(O.sizePt * 2), bold: false, color: D.colors.gold }),
+        ] : [
+          ...(isCorrect ? plainRuns('\u2713 ', { size: O.sizePt * 2, bold: true, color }) : []),
+          ...plainRuns(letter + ' ', { size: Math.round(O.sizePt * 2), bold: false, color: D.colors.gold }),
+          ...plainRuns(opt, { size: O.sizePt * 2, bold: isCorrect, color: isCorrect ? color : D.colors.ink }),
         ],
       });
       return new TableCell({
@@ -1868,7 +1873,9 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
     else groups.push({ key, kind, typeName: String(q.type_name || '').trim(), items: [q] });
   });
 
-  const letter = String(D.header.badgeText || (brand.name || '').trim().charAt(0) || '');
+  const nm2 = String(brand.name || '').trim();
+  const latinFirst2 = (nm2.match(/[A-Za-z]/) || [''])[0];
+  const letter = String(isRtl ? (D.header.badgeText || nm2.charAt(0) || '') : (latinFirst2 || nm2.charAt(0) || ''));
   const assets = await prepareBadges(D, { numbers: groups.map((g, i) => toDigits(i + 1, brand.lang === 'en' ? 'en' : 'ar')), letter });
 
   const body = [];

@@ -119,7 +119,10 @@ class DesignPdf {
     const bx = this.page.w - this.margin - badge;
     const by = (h - badge) / 2;
     doc.circle(bx + badge / 2, by + badge / 2, badge / 2).fill(hex(H.badgeColor, this.color('gold')));
-    const letter = String(H.badgeText || (this.brand.name || '').trim().charAt(0) || '');
+    // حرف الدايرة: في الإنجليزي أول حرف لاتيني من اسم المدرسة، وفي العربي الحرف المحفوظ في القالب
+    const nm = String(this.brand.name || '').trim();
+    const latinFirst = (nm.match(/[A-Za-z]/) || [''])[0];
+    const letter = String(this.isRtl ? (H.badgeText || nm.charAt(0) || '') : (latinFirst || nm.charAt(0) || ''));
     if (letter) {
       const size = badge * 0.5;
       doc.font('arB').fontSize(size).fillColor('#FFFFFF');
