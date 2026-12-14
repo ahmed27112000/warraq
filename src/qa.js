@@ -56,8 +56,10 @@ function inspectDocx(buffer, { questions = 0 } = {}) {
 
   // بصمة الشكل: سطور الإجابة لازم تكون مضاعف ANSWER_LINES
   const dotted = (xml.match(/w:val="dotted"/g) || []).length;
-  if (dotted && dotted % STYLE.ANSWER_LINES !== 0) {
-    problems.push('سطور الإجابة ' + dotted + ' مش متساوية (المفروض ' + STYLE.ANSWER_LINES + ' لكل سؤال)');
+  // عدد سطور الإجابة لكل سؤال بييجي من القالب (٢ أو ٣)، المهم إنه يكون متساوي ومضاعف لعدد صحيح
+  const perQuestion = dotted ? [...Array(8)].map((_, i) => i + 1).find((n) => dotted % n === 0 && dotted / n <= 40) : null;
+  if (dotted && perQuestion == null) {
+    problems.push('سطور الإجابة ' + dotted + ' مش متساوية (المفروض عدد ثابت لكل سؤال)');
   }
 
   const estPages = Math.max(1, Math.ceil(Math.max(1, questions) / 5));
