@@ -2280,7 +2280,7 @@ const PAPER_CSS = `
       .pdf-card { display: flex; align-items: stretch; flex: 1; background: #FBEDE8; }
       .pdf-card-body { flex: 1; padding: 1.6mm 4mm 1.8mm; }
       .pdf-q-text { font-size: 10.5pt; font-weight: 700; color: #111; line-height: 1.6; }
-      .pdf-tf { margin-inline-start: 4mm; font-weight: 700; }
+      .pdf-tf { margin-inline-start: 4mm; font-weight: 700; unicode-bidi: isolate; white-space: nowrap; }
       .pdf-q-num {
         width: 10mm; display: flex; align-items: center; justify-content: center;
         color: #fff; font-weight: 700; font-size: 10.5pt; border-radius: 0;
@@ -3068,7 +3068,7 @@ function questionBlock(question, counter, withAnswers, L = LETTERS_AR, T = pdfLa
     : '';
   // صح/خطأ: قوس واحد في آخر العبارة، والطالب يحط جواه ✓ أو ✗
   const tfBox = isTf
-    ? `<span class="pdf-tf">(${withAnswers ? (question.model_answer === 'false' ? '✗' : '✓') : '&nbsp;&nbsp;&nbsp;'})</span>`
+    ? `<span class="pdf-tf" dir="ltr">(${withAnswers ? (question.model_answer === 'false' ? '✗' : '✓') : '&nbsp;&nbsp;&nbsp;'})</span>`
     : '';
 
   return `
