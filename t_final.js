@@ -7,7 +7,7 @@ const types = [
 ];
 const qs = [];
 types.forEach(([name, kind], i) => {
-  for (let k = 1; k <= 2; k += 1) {
+  for (let k = 1; k <= (i < 4 ? 2 : 1); k += 1) {
     qs.push(kind === 'options'
       ? { position: qs.length + 1, type_name: name, answer_kind: kind, text: `سؤال ${i + 1}.${k}: أي مما يأتي صحيح في درس الزراعة؟`, options: ['الأول', 'الثاني', 'الثالث', 'الرابع'], correct_index: 0, marks: 1 }
       : { position: qs.length + 1, type_name: name, answer_kind: kind, text: `سؤال ${i + 1}.${k}: ${name} — أهمية الزراعة في الاقتصاد المصري`, options: [], model_answer: kind === 'truefalse' ? 'true' : 'لأنها توفر الغذاء والفرص', marks: 2 });

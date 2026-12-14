@@ -19,6 +19,7 @@ const path = require('path');
 const fs = require('fs');
 const { forceLtrDocx } = require('./docxltr');
 const { kindOf: sectionKindOf, sectionKey, sectionTitle } = require('./sections');
+const STYLE = require('./paper-style');
 const { postProcess } = require('./docxpost');
 
 const { detectSheetLang, lettersFor, labelsFor } = require('./sheetlang');
@@ -1013,7 +1014,7 @@ function brandedAnswerLines(count, brand) {
   for (let i = 0; i < count; i += 1) {
     rows.push(new Paragraph({
       bidirectional: isRtl,
-      spacing: { before: 150, after: 0, line: 20, lineRule: 'exact' },
+      spacing: { before: STYLE.ANSWER_LINE_GAP_TWIPS, after: 0, line: 20, lineRule: 'exact' },
       indent: { left: 60, right: 60 },
       border: { bottom: { style: BorderStyle.DOTTED, size: 8, color: shades[i % shades.length], space: 2 } },
       children: [new TextRun({ text: '', size: 2 })],
@@ -1083,7 +1084,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
 
   const body = [];
   body.push(brandedTitle(request, brand));
-  body.push(spacerTwips(90));
+  body.push(spacerTwips(STYLE.SECTION_GAP_TWIPS));
   body.push(brandedInfoRow(request, brand));
   body.push(spacerTwips(200));
 
@@ -1117,14 +1118,14 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
       if (started.has(b.index)) {
         const c = P.sections[b.index % P.sections.length];
         body.push(brandedSectionHead(b.index, c, brandedSectionTitle(b.kind, b.index, brand, b.typeName), brand));
-        body.push(spacerTwips(90));
+        body.push(spacerTwips(STYLE.SECTION_GAP_TWIPS));
         usedH += headBlockH;
       }
     }
     if (pendingHead) {
       const c = P.sections[pendingHead.index % P.sections.length];
       body.push(brandedSectionHead(pendingHead.index, c, brandedSectionTitle(pendingHead.kind, pendingHead.index, brand, pendingHead.typeName), brand));
-      body.push(spacerTwips(90));
+      body.push(spacerTwips(STYLE.SECTION_GAP_TWIPS));
       usedH += headBlockH;
       remainingH -= headBlockH;
       started.add(pendingHead.index);
@@ -1135,7 +1136,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
     if (b.type === 'head') {
       const color = P.sections[b.index % P.sections.length];
       body.push(brandedSectionHead(b.index, color, brandedSectionTitle(b.kind, b.index, brand, b.typeName), brand));
-      body.push(spacerTwips(90));
+      body.push(spacerTwips(STYLE.SECTION_GAP_TWIPS));
       return;
     }
     {
@@ -1145,7 +1146,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
         bidirectional: isRtl,
         alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
         spacing: { before: 0, after: 0, line: 250 },
-        children: mathRuns(question.text || '', { size: 28, bold: true, color: P.ink }),
+        children: mathRuns(question.text || '', { size: STYLE.QUESTION_PT * 2, bold: true, color: P.ink }),
       })];
       // صح/خطأ: قوس واحد في آخر العبارة، والطالب يحط جواه ✓ أو ✗ (وفي نموذج الإجابة بنحطها إحنا)
       if (b.kind === 'truefalse') {
@@ -1157,7 +1158,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
           spacing: { before: 0, after: 0, line: 250 },
           children: [
             ...mathRuns(question.text || '', { size: 28, bold: true, color: P.ink }),
-            ...mathRuns(`    ( ${mark} )`, { size: 28, bold: true, color: withAnswers ? color : P.ink }),
+            ...mathRuns(`    ( ${mark} )`, { size: STYLE.QUESTION_PT * 2, bold: true, color: withAnswers ? color : P.ink }),
           ],
         });
       }
@@ -1185,15 +1186,15 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
             bidirectional: isRtl,
             alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
             spacing: { before: 120, after: 0, line: 250 },
-            children: mathRuns(`\u2713 ${answer}`, { size: 28, color }),
+            children: mathRuns(`\u2713 ${answer}`, { size: STYLE.OPTION_PT * 2, color }),
           }));
         } else {
-          brandedAnswerLines(2, brand).forEach((p) => bandChildren.push(p));
+          brandedAnswerLines(STYLE.ANSWER_LINES, brand).forEach((p) => bandChildren.push(p));
         }
       }
 
       body.push(brandedQuestionBand(b.number, color, brand, bandChildren));
-      body.push(spacerTwips(18));
+      body.push(spacerTwips(STYLE.QUESTION_GAP_TWIPS));
 
       if (b.kind === 'options') {
         body.push(brandedOptions(question.options || [], {

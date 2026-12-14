@@ -3,10 +3,11 @@
  * حارس ما بعد التوليد: بيفحص ملف الـDOCX قبل ما يتسلم للمدرس أو يتخصم عليه كريديت.
  */
 const { readZip, get } = require('./zipmini');
+const STYLE = require('./paper-style');
 
 const FONT = 'IBM Plex Sans Arabic';
 const MATH_FONT = 'Cambria Math';
-const MIN_HALF_POINTS = 24;
+const MIN_HALF_POINTS = STYLE.MIN_PT * 2;
 const TWIPS_PER_PAGE = 15300;
 
 function inspectDocx(buffer, { questions = 0 } = {}) {
@@ -46,6 +47,12 @@ function inspectDocx(buffer, { questions = 0 } = {}) {
   });
   if (smallest !== Infinity && smallest < MIN_HALF_POINTS) {
     problems.push('أصغر خط في الورقة ' + (smallest / 2) + 'pt (الحد الأدنى 12pt)');
+  }
+
+  // بصمة الشكل: سطور الإجابة لازم تكون مضاعف ANSWER_LINES
+  const dotted = (xml.match(/w:val="dotted"/g) || []).length;
+  if (dotted && dotted % STYLE.ANSWER_LINES !== 0) {
+    problems.push('سطور الإجابة ' + dotted + ' مش متساوية (المفروض ' + STYLE.ANSWER_LINES + ' لكل سؤال)');
   }
 
   const estPages = Math.max(1, Math.ceil(Math.max(1, questions) / 5));
