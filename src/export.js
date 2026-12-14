@@ -1148,7 +1148,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
     : 0;
   // بس لما الورقة أكتر من صفحة: صفحة واحدة أصلًا مليانة، والزيادة كانت بتطلّع صفحة تانية
   const lastPageExtraTw = (planLast > 0 && lastPageQs > 1)
-    ? Math.max(0, Math.min(mmTw(14), Math.round(((BRANDED_USABLE - lastPageH) * 0.9) / (lastPageQs - 1) + mmTw(2))))
+    ? Math.max(0, Math.min(mmTw(14), Math.round((((BRANDED_USABLE - BS.WORD_SAFETY_MM) - lastPageH) * 0.9) / (lastPageQs - 1) + mmTw(2))))
     : 0;
   // صفحة أول سؤال في كل قسم حسب الخطة — عشان شريط القسم ينزل معاه مش يفضل لوحده
   const firstPageOfSection = new Map();
@@ -2174,7 +2174,8 @@ function docxPagePlan({ brand = {}, questions = [], withAnswers = false } = {}) 
   const plan = [];
   let page = 0;
   let y = branded ? BS.FIRST_HEAD_MM + BS.SEC_BAR_MM + BS.SEC_GAP_MM : 62; // هيدر + بلوك العنوان + صف البيانات
-  const pageMm = branded ? 261 : DOCX_PAGE_MM; // مساحة النص الحقيقية في الورد (297 - هوامش 19.4/15.9)
+  // مساحة النص الحقيقية في الورد ناقص هامش الأمان (الورد أطول من الـPDF)
+  const pageMm = branded ? 261 - BS.WORD_SAFETY_MM : DOCX_PAGE_MM;
   const textH = (text, size) => Math.max(1, Math.ceil(measureMm(String(text || ''), { font: 'cairo-r', size }) / (contentMm - 10))) * lineMm(size);
   const qHeight = (q) => {
     const kind = brandedKindOf(q);

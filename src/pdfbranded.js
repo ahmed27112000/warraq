@@ -344,7 +344,8 @@ class Renderer {
   capacity(pageIndex) {
     // الصفحات بعد الأولى بتبدأ تحت الهيدر المصغّر مباشرة، فالمتاح فيها أكبر
     const start = pageIndex === 0 ? this.topOffset() + this.infoBlockHeight() : (8 * MM + 1.2 * MM + MINI_GAP);
-    return this.page.h - this.footerH - start - 1 * MM;
+    // هامش أمان للورد: بيطلع ~4% أطول من الـPDF، وبنخصمه هنا عشان ما يطفحش
+    return this.page.h - this.footerH - start - 1 * MM - BS.WORD_SAFETY_MM * MM;
   }
 
   /** كارت سؤال: خلية رقم ملوّنة + نص + اختيارات + قوس صح/خطأ */
