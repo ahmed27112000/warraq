@@ -658,15 +658,19 @@ async function renderBrandedPdf({ request = {}, brand = {}, questions = [], with
 
   // 4) فرد الصفحة: لو فيه مساحة فاضية في آخر صفحة بعد آخر كارت، بنكبّر الكروت
   // بتوع الصفحة دي بالتساوي (بحد أقصى معقول) والباقي يروح في المسافات بينهم.
-  const MAX_CARD_STRETCH = 4 * MM;
-  const MAX_GAP_STRETCH = 6 * MM;
+  const MAX_CARD_STRETCH = 3 * MM;
+  const MAX_GAP_STRETCH = 4 * MM;
   const stretchPlan = pages.map((items, idx) => {
     const cap = capOf(idx, items[0]);
-    const used = items.reduce((sum, b) => sum + b.h, 0);
+    // ارتفاع كل بلوك: شريط القسم كان بيتحسب صفر، فالصفحة كانت بتتمدد أكتر من مكانها وتطفح
+    const used = items.reduce((sum, b, k) => {
+      if (b.type === 'section') return sum + r.sectionBlockHeight() + (k > 0 ? sectionLeadMm * MM : 0);
+      return sum + (b.h || 0);
+    }, 0);
     const qKeys = items.map((b, k) => (b.type === 'question' ? k : -1)).filter((k) => k >= 0);
     const extras = new Map();
     // هامش أمان: مفيش حاجة تتلامس مع حد الصفحة (كان بيبان شريحة رقيقة تحت)
-    let left = Math.max(0, (cap - used) * 0.94);
+    let left = Math.max(0, (cap - used) * 0.85);
     if (!qKeys.length || left <= 0) return { extras, gapExtra: 0, filled: used, cap };
     const per = left / qKeys.length;
     qKeys.forEach((k) => {
@@ -677,7 +681,7 @@ async function renderBrandedPdf({ request = {}, brand = {}, questions = [], with
     });
     const gapCount = Math.max(0, qKeys.length - 1);
     // آخر صفحة: نوزّع الفراغ الفاضل على المسافات (بحد أقصى أكبر) عشان ماتطلعش نصها أبيض
-    const gapCap = idx === pages.length - 1 ? 18 * MM : MAX_GAP_STRETCH;
+    const gapCap = idx === pages.length - 1 ? 10 * MM : MAX_GAP_STRETCH;
     const gapExtra = gapCount ? Math.min(gapCap, left / gapCount) : 0;
     let filled = used + gapExtra * gapCount;
     extras.forEach((e) => { filled += e; });
