@@ -14,6 +14,7 @@ const PDFDocument = require('pdfkit');
 const { kindOf: sectionKindOf, sectionKey, sectionTitle, cleanText } = require('./sections');
 const { toDigits } = require('./digits');
 const STYLE = require('./paper-style');
+const BS = require('./branded-style');
 
 const FONT_DIR = path.join(__dirname, '..', 'public', 'assets', 'fonts');
 const MM = 72 / 25.4;
@@ -132,7 +133,7 @@ class DesignPdf {
 
     const textW = this.page.w - this.margin * 2 - badge - 6 * MM;
     const name = this.brand.name || '';
-    const sub = (H.showTagline && this.brand.tagline) ? this.brand.tagline : (this.brand.subject || '');
+    const sub = BS.designHeaderSub(this.brand);
     const nameH = this.height(name, textW, H.namePt, true);
     const blockH = nameH + (sub ? H.subPt * 1.5 : 0);
     let ty = (h - blockH) / 2;

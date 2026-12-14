@@ -37,6 +37,22 @@ function cleanTagline(t) {
 }
 module.exports.cleanTagline = cleanTagline;
 
+/**
+ * السطر التاني في هيدر الديزاين — مصدر واحد للـPDF والورد.
+ * لو المدرس معندوش سلوجان حقيقي (أو سلوجانه «الطالب» الافتراضي) بنعرض المادة،
+ * ولو مفيش مادة كمان بنخفي السطر خالص. قبل كده الـPDF كان بيطبع السلوجان الخام
+ * والورد بينضّفه، فالسطر كان بيختلف نصًا بين الملفين.
+ */
+function designHeaderSub(brand) {
+  const b = brand || {};
+  const H = (b.design && b.design.header) || {};
+  const tag = cleanTagline(b.tagline);
+  const subject = b.subject ? String(b.subject).trim() : '';
+  if (H.showTagline !== false && tag) return tag;
+  return subject;
+}
+module.exports.designHeaderSub = designHeaderSub;
+
 /** مقاس خط الاختيارات: بيصغر لحد ٨pt عشان كل اختيار يدخل سطر واحد في عموده. */
 function optionFontPt(options, cols, usableMm = 182) {
   const opts = Array.isArray(options) ? options : [];

@@ -1670,7 +1670,7 @@ function designHeader({ brand, assets }) {
   const D = brand.design;
   const H = D.header;
   const badge = assets && assets.letter;
-  const sub = (H.showTagline && tag) ? tag : subject;
+  const sub = BS.designHeaderSub(brand);
 
   const textCell = new TableCell({
     width: { size: badge ? 74 : 100, type: WidthType.PERCENTAGE },
