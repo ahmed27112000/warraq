@@ -216,7 +216,7 @@ class DesignPdf {
         const isCorrect = mark !== null && Number(mark) === r.idx;
         const ink = isCorrect ? color : this.color('ink');
         // الحرف في أقصى شمال الصندوق بلون ذهبي عادي، والنص على اليمين
-        this.text(r.letter, cx + 2.2 * MM, y + 1.4 * MM, { size: size * 1.35, bold: false, color: this.color('gold'), width: cw - 4.4 * MM, align: 'left' });
+        this.text(r.letter, cx + 2.2 * MM, y + 2 * MM, { size, bold: false, color: this.color('gold'), width: cw - 4.4 * MM, align: 'left' });
         this.text(r.opt, cx + 2.2 * MM, y + 2 * MM, { size, bold: isCorrect, color: ink, width: cw - 4.4 * MM, align: this.isRtl ? 'right' : 'left' });
       });
       this.y += rowH + 1 * MM;
