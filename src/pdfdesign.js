@@ -205,7 +205,8 @@ class DesignPdf {
 
     const text = typeName || sectionTitle(kind, index, typeName, this.isRtl);
     const textW = w * 0.62;
-    const tx = this.isRtl ? x : x + d + 6 * MM;
+    // العنوان ملزوق جنب الدايرة: في RTL طرفه اليمين عند شمال الدايرة، وفي LTR طرفه الشمال عند يمينها
+    const tx = this.isRtl ? (x + w - d - 4 * MM - textW) : (x + d + 6 * MM);
     const th = this.height(text, textW, size, true);
     this.text(text, tx, y + (d - th) / 2, { size, bold: true, color: this.color('primary'), width: textW, align: this.isRtl ? 'right' : 'left' });
     if (S.underline) {
