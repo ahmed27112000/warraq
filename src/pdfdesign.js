@@ -267,7 +267,9 @@ class DesignPdf {
         const ink = isCorrect ? color : this.color('ink');
         // الحرف في أقصى شمال الصندوق بلون ذهبي عادي، والنص على اليمين
         this.text(r.letter, cx + 2.2 * MM, y + 2 * MM, { size, bold: false, color: this.color('gold'), width: cw - 4.4 * MM, align: 'left' });
-        this.text(r.opt, cx + 2.2 * MM, y + 2 * MM, { size, bold: isCorrect, color: ink, width: cw - 4.4 * MM, align: this.isRtl ? 'right' : 'left' });
+        const textX = this.isRtl ? cx + 2.2 * MM : cx + 2.2 * MM + r.letterW + 1.2 * MM;
+        const textW = this.isRtl ? cw - 4.4 * MM : cw - 4.4 * MM - r.letterW - 1.2 * MM;
+        this.text(r.opt, textX, y + 2 * MM, { size, bold: isCorrect, color: ink, width: textW, align: this.isRtl ? 'right' : 'left' });
       });
       this.y += rowH + 1.4 * MM * this.density;
     }
