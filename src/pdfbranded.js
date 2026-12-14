@@ -125,7 +125,7 @@ class Renderer {
 
   /** نص السؤال زي ما بيتعرض: صح/خطأ بيتحط القوس في آخر العبارة (زي الـDOCX بالظبط). */
   questionDisplay(q, kind, withAnswers) {
-    const base = cleanText(q.text || '');
+    const base = toDigits(cleanText(q.text || ''), this.isRtl ? 'ar' : 'en');
     if (kind !== 'truefalse' || withAnswers) return base;
     return `${base}    (   )`;
   }
@@ -456,14 +456,14 @@ class Renderer {
         const cy = ty + row * rowH;
         const r = 3.0 * MM;
         const circleX = this.isRtl ? cx + colW - r : cx + r;
-        doc.circle(circleX, cy + r, r).lineWidth(0.3).strokeColor(COLORS.option).stroke();
-        this.text(letters[i] || toDigits(i + 1, this.isRtl ? 'ar' : 'en'), circleX - r, cy + r - 5.2, { size: 8, bold: true, color: COLORS.option, width: r * 2, align: 'center' });
-        const label = String(opt);
+        doc.circle(circleX, cy + r, r).lineWidth(0.3).strokeColor(COLORS.red).stroke();
+        this.text(letters[i] || toDigits(i + 1, this.isRtl ? 'ar' : 'en'), circleX - r, cy + r - 5.2, { size: 8, bold: true, color: COLORS.red, width: r * 2, align: 'center' });
+        const label = toDigits(String(opt), this.isRtl ? 'ar' : 'en');
         // نفس عرض نص الاختيار في الـDOCX (حشو 1.6مم + مكان الدايرة) عشان اللف يتطابق
         const padOpt = BS.CARD_PAD_MM * MM;
         const lx = this.isRtl ? cx + padOpt : cx + r * 2 + padOpt;
         const lw = colW - r * 2 - padOpt * 2;
-        this.richText(label, lx, cy + 1, { size: optDrawPt, color: withAnswers && Number(q.correct_index) === i ? COLORS.option : COLORS.ink, width: lw, align: this.isRtl ? 'right' : 'left' });
+        this.richText(label, lx, cy + 1, { size: optDrawPt, color: withAnswers && Number(q.correct_index) === i ? COLORS.red : COLORS.ink, width: lw, align: this.isRtl ? 'right' : 'left' });
       });
     }
 

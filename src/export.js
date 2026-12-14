@@ -993,6 +993,11 @@ function brandedQuestionBand(number, color, brand, children, opts = {}) {
 }
 
 /** الاختيارات في صف واحد، الحرف في دايرة بلون القسم. */
+/** نص السؤال بأرقام الورقة (عربي ٢ / إنجليزي 2) — نفس قاعدة البادجات والعلامات. */
+function qText(q, isRtl) {
+  return toDigits(cleanText((q && q.text) || ''), isRtl ? 'ar' : 'en');
+}
+
 function brandedOptions(options, { color, letters, brand, mark = null }) {
   const { isRtl } = brandedNames(brand);
   const P = BRANDED[isRtl ? 'ar' : 'en'];
@@ -1014,10 +1019,10 @@ function brandedOptions(options, { color, letters, brand, mark = null }) {
         spacing: { before: 0, after: 0, line: Math.round(optPt * BS.LINE_FACTOR * 20), lineRule: 'exact' },
         children: [
           ...mathRuns(isCorrect ? '\u2713 ' : '', { size: optPt * 2, bold: true, color }),
-          ...(circleRun(isRtl ? 'ar' : 'en', color, i)
-            ? [circleRun(isRtl ? 'ar' : 'en', color, i), new TextRun({ text: ' ', size: optPt * 2, font: FONT })]
+          ...(circleRun(isRtl ? 'ar' : 'en', 'C8102E', i)
+            ? [circleRun(isRtl ? 'ar' : 'en', 'C8102E', i), new TextRun({ text: ' ', size: optPt * 2, font: FONT })]
             : [new TextRun({ text: `(${letter})`, bold: true, size: optPt * 2, color, font: FONT, rightToLeft: isRtl }), new TextRun({ text: '\u00A0 ', size: optPt * 2, font: FONT })]),
-          ...mathRuns(opt, { size: optPt * 2, bold: isCorrect, color: isCorrect ? color : P.ink }),
+          ...mathRuns(toDigits(String(opt), isRtl ? 'ar' : 'en'), { size: optPt * 2, bold: isCorrect, color: isCorrect ? color : P.ink }),
         ],
       })],
     });
@@ -1258,7 +1263,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
         bidirectional: isRtl,
         alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
         spacing: { before: 0, after: 0, line: Math.round(BS.Q_PT * BS.LINE_FACTOR * 20), lineRule: 'exact' },
-        children: mathRuns(cleanText(question.text || ''), { size: BS.Q_PT * 2, bold: true, color: P.ink }),
+        children: mathRuns(qText(question, isRtl), { size: BS.Q_PT * 2, bold: true, color: P.ink }),
       })];
       // صح/خطأ: قوس واحد في آخر العبارة، والطالب يحط جواه ✓ أو ✗ (وفي نموذج الإجابة بنحطها إحنا)
       if (b.kind === 'truefalse') {
@@ -1269,7 +1274,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
           alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
           spacing: { before: 0, after: 0, line: Math.round(BS.Q_PT * BS.LINE_FACTOR * 20), lineRule: 'exact' },
           children: [
-            ...mathRuns(cleanText(question.text || ''), { size: BS.Q_PT * 2, bold: true, color: P.ink }),
+            ...mathRuns(qText(question, isRtl), { size: BS.Q_PT * 2, bold: true, color: P.ink }),
             // مسافة غير قابلة للكسر: القوسين ما ينزلوش لوحدهم سطر جديد في الورد
             ...mathRuns(`\u00A0\u00A0\u00A0( ${mark} )`, { size: BS.Q_PT * 2, bold: true, color: withAnswers ? color : P.ink }),
           ],
@@ -1357,7 +1362,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
     properties: {
       type: i === 0 ? undefined : 'nextPage',
       page: {
-        margin: { top: 1100, right: 420, bottom: 900, left: 420, header: 300, footer: 300 },
+        margin: { top: 900, right: 420, bottom: 900, left: 420, header: 0, footer: 300 },
       },
     },
     headers: { default: brandedHeader({ brand }) },
