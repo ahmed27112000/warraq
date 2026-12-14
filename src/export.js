@@ -300,7 +300,6 @@ function buildHeader({ brand, template }) {
               children: [
                 ...(logo ? [logo, rtl('  ', { size: 24 })] : []),
                 ...mathRuns(name, { bold: true, size: 26, color: 'FFFFFF' }),
-                ...(tagline ? mathRuns('   ' + tagline, { size: 15, color: 'E7DBF5' }) : []),
               ],
             })], 58),
             cell([new Paragraph({
