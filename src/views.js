@@ -502,6 +502,7 @@ function layout({ title, user, active = '', body, flash = '', csrf = '', theme =
     <main class="wq-main">
       ${body}
     </main>
+    <button class="side-scrim" id="wq-side-scrim" type="button" aria-label="إغلاق القائمة" tabindex="-1"></button>
     <aside class="wq-side" id="wq-side" aria-label="القائمة الجانبية">
       ${watermark(theme.wm)}
       <div class="side-in">

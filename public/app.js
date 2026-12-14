@@ -398,25 +398,33 @@
     if (!btn) return;
     const root = document.documentElement;
 
-    // حرس: على أي شاشة أضيق من 900px الزرار والقائمة الجانبية مش بيظهروا خالص،
-    // حتى لو المتصفح حاسب العرض غلط (متصفح جوه تطبيق مثلاً).
-    const guard = () => {
+    // على الموبايل (أقل من 900px) القائمة بتبقى drawer: الزرار ظاهر ويفتحها فوق المحتوى
+    const isNarrow = () => {
       const w = Math.min(window.innerWidth || 0, document.documentElement.clientWidth || 0);
-      const narrow = w > 0 && w < 900;
-      btn.style.display = narrow ? 'none' : '';
-      if (side) side.style.display = narrow ? 'none' : '';
+      return w > 0 && w < 900;
     };
-    guard();
-    window.addEventListener('resize', guard);
-    window.addEventListener('orientationchange', guard);
-
-    const sync = () => btn.setAttribute('aria-expanded', root.classList.contains('side-off') ? 'false' : 'true');
+    const scrim = document.getElementById('wq-side-scrim');
+    const closeDrawer = () => root.classList.remove('side-open');
+    const sync = () => {
+      const open = isNarrow() ? root.classList.contains('side-open') : !root.classList.contains('side-off');
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
     sync();
+    window.addEventListener('resize', sync);
+    window.addEventListener('orientationchange', sync);
     btn.addEventListener('click', () => {
-      root.classList.toggle('side-off');
-      try { localStorage.setItem('wrq_side', root.classList.contains('side-off') ? '0' : '1'); } catch (e) { /* مش مشكلة */ }
+      if (isNarrow()) {
+        root.classList.toggle('side-open');
+      } else {
+        root.classList.toggle('side-off');
+        try { localStorage.setItem('wrq_side', root.classList.contains('side-off') ? '0' : '1'); } catch (e) { /* مش مشكلة */ }
+      }
       sync();
     });
+    if (scrim) scrim.addEventListener('click', () => { closeDrawer(); sync(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeDrawer(); sync(); } });
+    // أي لينك في القائمة بيقفل الدراور بعد التنقل
+    if (side) side.querySelectorAll('a').forEach((a) => a.addEventListener('click', () => { closeDrawer(); sync(); }));
   })();
 
   /* --------------------------- طريقة الطلب: محتوى / أسئلة جاهزة --------------------------- */
