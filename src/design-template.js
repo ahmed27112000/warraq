@@ -51,7 +51,7 @@ const DEFAULT_DESIGN = {
   },
   section: {
     style: 'circle',         // circle = دايرة رقم + عنوان + خط ذهبي تحته
-    circleMm: 10,
+    circleMm: 8,
     sizePt: 13,
     underline: true,
     gapMm: 2.5,
@@ -61,11 +61,11 @@ const DEFAULT_DESIGN = {
     columns: 2,
     boxed: true,
     borderMm: 0.4,
-    heightMm: 9,
-    gapMm: 3,
+    heightMm: 6.5,
+    gapMm: 2.5,
     sizePt: 12,
   },
-  answers: { lines: STYLE.ANSWER_LINES, box: true, borderMm: 0.4, gapMm: 4 },
+  answers: { lines: 2, box: true, borderMm: 0.4, gapMm: 4 },
   footer: { style: 'line', pageNumbers: true, sizePt: 9 },
 };
 

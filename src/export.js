@@ -18,7 +18,7 @@ const {
 const path = require('path');
 const fs = require('fs');
 const { forceLtrDocx } = require('./docxltr');
-const { kindOf: sectionKindOf, sectionKey, sectionTitle } = require('./sections');
+const { kindOf: sectionKindOf, sectionKey, sectionTitle, cleanText } = require('./sections');
 const STYLE = require('./paper-style');
 const { postProcess } = require('./docxpost');
 const { prepareBadges } = require('./design-assets');
@@ -1938,7 +1938,7 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
           keepLines: true,
           spacing: { before: 0, after: 0, line: 250 },
           children: [
-            ...plainRuns(q.text || '', { size: STYLE.QUESTION_PT * 2, color: D.colors.ink }),
+            ...plainRuns(cleanText(q.text), { size: STYLE.QUESTION_PT * 2, color: D.colors.ink }),
             ...plainRuns(`    ( ${mark} )`, { size: STYLE.QUESTION_PT * 2, bold: true, color: withAnswers ? color : D.colors.ink }),
           ],
         }));
@@ -1950,7 +1950,7 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
           spacing: { before: 0, after: 0, line: 250 },
           children: [
             ...plainRuns(`${toDigits(qi + 1, brand.lang === 'en' ? 'en' : 'ar')}) `, { size: STYLE.QUESTION_PT * 2, bold: true, color: D.colors.primary }),
-            ...plainRuns(q.text || '', { size: STYLE.QUESTION_PT * 2, color: D.colors.ink }),
+            ...plainRuns(cleanText(q.text), { size: STYLE.QUESTION_PT * 2, color: D.colors.ink }),
           ],
         }));
       }

@@ -11,7 +11,7 @@
 const path = require('node:path');
 const fs = require('node:fs');
 const PDFDocument = require('pdfkit');
-const { kindOf: sectionKindOf, sectionKey, sectionTitle } = require('./sections');
+const { kindOf: sectionKindOf, sectionKey, sectionTitle, cleanText } = require('./sections');
 const { toDigits } = require('./digits');
 const STYLE = require('./paper-style');
 
@@ -229,7 +229,7 @@ class DesignPdf {
     const closeParen = this.isRtl ? '\u0028' : ')'; // في RTL القوس بيتعكس في الرسم، فبنكتب المقابل
     const prefix = kind === 'truefalse' ? '' : `${this.dg(number)}${closeParen} `;
     const prefixW = prefix ? this.width(prefix, size * 1.25, true) : 0;
-    const text = q.text || '';
+    const text = cleanText(q.text);
     const h = this.height(text, w - prefixW, size, false);
     if (prefix) {
       const pSize = size * 1.25; // الأرقام الهندية في Cairo بترسم أصغر من النص
@@ -240,10 +240,13 @@ class DesignPdf {
     this.y += h + 0.9 * MM * this.density;
     if (kind === 'truefalse') {
       // المربع ملزوق في آخر كلمة من السؤال مش في الطرف التاني من الورقة
-      const boxW = 10 * MM;
+      // مربع ( ) ملزوق في آخر كلمة من السؤال: بنرسمه مستطيل مرسوم بدل نص الأقواس
+      const boxW = 9 * MM;
+      const boxH = 5 * MM;
       const tw = Math.min(w - 4 * MM, this.width(text, size, false));
-      const boxX = this.isRtl ? (x + w - tw - boxW - 2 * MM) : (x + tw + 2 * MM);
-      this.text('(    )', boxX, this.y - h - 2, { size, bold: true, color: this.color('ink'), width: boxW, align: 'center' });
+      const boxX = this.isRtl ? (x + w - tw - boxW - 1.5 * MM) : (x + tw + 1.5 * MM);
+      const boxY = this.y - h - 0.9 * MM + 0.4 * MM;
+      doc.lineWidth(0.35 * MM).strokeColor(this.color('ink')).roundedRect(boxX, boxY, boxW, boxH, 0.8 * MM).stroke();
     }
   }
 

@@ -10,6 +10,19 @@
  * اتسجل اختيارات) كان بيتحط جوه قسم «اختر الإجابة الصحيحة» مع أسئلة MCQ.
  */
 
+/** تنظيف نص السؤال من كيانات HTML اللي بتيجي من المعاينة (&nbsp; وغيرها). */
+function cleanText(text) {
+  return String(text == null ? '' : text)
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 const AR_ORD = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس',
   'السابع', 'الثامن', 'التاسع', 'العاشر', 'الحادي عشر', 'الثاني عشر'];
 
@@ -61,4 +74,5 @@ function groupQuestions(questions = []) {
   return groups;
 }
 
-module.exports = { AR_ORD, kindOf, sectionKey, sameSection, sectionTitle, groupQuestions };
+module.exports = {
+  cleanText, AR_ORD, kindOf, sectionKey, sameSection, sectionTitle, groupQuestions };
