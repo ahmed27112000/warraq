@@ -1607,9 +1607,9 @@ function designInfoRow(request, brand) {
   const gapPx = Math.round(I.gapMm * 3.7795);
   const cellPx = Math.floor((CONTENT_PX - gapPx * 2) / 3);
   const items = [
-    [`${L.name}:`, dotted],
-    [`${L.klass}:`, dotted],
-    [`${L.marks}:`, brand.marks ? toDigits(brand.marks, brand.lang === 'en' ? 'en' : 'ar') : dotted],
+    [L.name, dotted],
+    [L.klass, dotted],
+    [L.marks, brand.marks ? toDigits(brand.marks, brand.lang === 'en' ? 'en' : 'ar') : dotted],
   ];
   const cells = items.map(([label, value]) => new TableCell({
     width: { size: Math.floor(100 / items.length), type: WidthType.PERCENTAGE },
@@ -1627,6 +1627,7 @@ function designInfoRow(request, brand) {
         spacing: { before: 0, after: 0 },
         children: [
           ...plainRuns(label, { size: I.sizePt * 2, bold: true, color: D.colors.ink }),
+          ...plainRuns(':', { size: I.sizePt * 2, bold: true, color: D.colors.ink, rtlText: false }),
           // الأرقام العربية الهندية في Cairo بترسم أصغر من النص — بنكبّرها عشان تتساوى معاه
           ...plainRuns(value, { size: I.sizePt * 2 * (isNumericValue(value) ? 1.55 : 1), color: D.colors.muted }),
         ],
@@ -1645,7 +1646,8 @@ function designSectionHead(index, color, text, brand, assets) {
   const { isRtl } = brandedNames(brand);
   const D = brand.design;
   const S = D.section;
-  const img = assets && assets.numbers && assets.numbers.get(String(index + 1));
+  const numGlyph = toDigits(index + 1, brand.lang === 'en' ? 'en' : 'ar');
+  const img = assets && assets.numbers && (assets.numbers.get(numGlyph) || assets.numbers.get(String(index + 1)));
   const titleSize = (S.sizePt || 13) * 2;
   // عرض الخط الذهبي = عرض نص العنوان بالظبط (مقاس بنفس خط الورقة)
   const titleMm = measureMm(text, { font: 'cairo-b', size: titleSize / 2 });
@@ -1845,7 +1847,7 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
   });
 
   const letter = String(D.header.badgeText || (brand.name || '').trim().charAt(0) || '');
-  const assets = await prepareBadges(D, { numbers: groups.map((g, i) => i + 1), letter });
+  const assets = await prepareBadges(D, { numbers: groups.map((g, i) => toDigits(i + 1, brand.lang === 'en' ? 'en' : 'ar')), letter });
 
   const body = [];
   body.push(designTitleBlock(request, brand));
@@ -1880,7 +1882,7 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
           keepLines: true,
           spacing: { before: 0, after: 0, line: 260 },
           children: [
-            ...plainRuns(`${qi + 1}) `, { size: STYLE.QUESTION_PT * 2, bold: true, color: D.colors.primary }),
+            ...plainRuns(`${toDigits(qi + 1, brand.lang === 'en' ? 'en' : 'ar')}) `, { size: STYLE.QUESTION_PT * 2, bold: true, color: D.colors.primary }),
             ...plainRuns(q.text || '', { size: STYLE.QUESTION_PT * 2, color: D.colors.ink }),
           ],
         }));
