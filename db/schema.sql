@@ -256,3 +256,9 @@ alter table public.requests add column if not exists results_fingerprint text;
 -- صور صفحات PDF المرندرة (المولّد بيقراها بصريًا)
 alter table public.files drop constraint if exists files_kind_check;
 alter table public.files add constraint files_kind_check check (kind in ('lesson', 'result', 'reference', 'page'));
+
+-- بند 27: الطلب بيتسجل «draft» قبل رفع أي ملف (عشان ما يضيعش لو السيرفر وقع)،
+-- و«failed» لو الرفع نفسه فشل. لازم نوسّع قيد الحالة الأول.
+alter table public.requests drop constraint if exists requests_status_check;
+alter table public.requests add constraint requests_status_check
+  check (status in ('draft', 'pending', 'in_progress', 'delivered', 'completed', 'rejected', 'failed'));

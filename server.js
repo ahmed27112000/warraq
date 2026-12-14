@@ -1824,15 +1824,11 @@ app.post('/teacher/requests', teacherOnly,
     const lessonTextFinal = lessonText || (sourceMode === 'content' && extractedText ? extractedText : null);
 
     let uploaded = [];
+    let requestId = null;
     try {
-      uploaded = await uploadFiles(lessonFiles, {
-        kind: 'lesson', prefix: `requests/new/lessons`, userId: teacher.id,
-      });
-      uploaded = uploaded.concat(await uploadFiles(referenceFiles, {
-        kind: 'reference', prefix: `requests/new/reference`, userId: teacher.id,
-      }));
-
-      const requestId = await db.tx(async (client) => {
+      // بند 27: الصف الأول — قبل رفع أي ملف. لو السيرفر وقع بعد كده، المدرس يلاقي طلبه
+      // موجود بحالته (draft) بدل ما شغله يضيع ويضطر يرفع تاني من الأول.
+      requestId = await db.tx(async (client) => {
         const out = await client.query(
           // الطلب بيتسجل «جاري التنفيذ» من لحظة الرفع — مفيش مرحلة انتظار خالص.
           // started_at بيفضل فاضي معناها «العامل لسه ماستلمش الطلب»؛ أول ما ينادي
@@ -1840,7 +1836,7 @@ app.post('/teacher/requests', teacherOnly,
           // لو العامل ماستلمهوش في مدة معقولة.
           `insert into requests (teacher_id, subject_id, title, duration_min, total_marks, credits_quoted, notes, credits_reserved,
              source_mode, ready_text, lesson_text, source_lang, source_lang_src, source_lang_estimated, source_text, status)
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'in_progress') returning id`,
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'draft') returning id`,
           [teacher.id, teacher.subject_id, title, duration, marks, cost, notes, cost, sourceMode,
             readyTextFinal, lessonTextFinal, sourceLang, sourceLangSrc, sourceLangEstimated, extractedText]
         );
@@ -1860,19 +1856,20 @@ app.post('/teacher/requests', teacherOnly,
           );
         }
 
-        // نقل الملفات من المجلد المؤقت لمجلد الطلب
-        const moved = [];
-        for (const file of uploaded) {
-          const folder = file.kind === 'reference' ? 'reference' : 'lessons';
-          const key = file.key.replace(`requests/new/${folder}`, `requests/${id}/${folder}`);
-          await storage.put(key, await storage.get(file.key), file.mime);
-          await storage.remove(file.key).catch(() => {});
-          moved.push({ ...file, key });
-        }
-        uploaded = moved;
-        await insertFileRows(client, id, uploaded);
         return id;
       });
+
+      // الملفات بترفع على مجلد الطلب مباشرة (مفيش مجلد مؤقت ولا نقل جوه transaction،
+      // والنقل القديم كان ممكن يخلي ملفات اتنقلت وصف الطلب مش موجود)
+      uploaded = await uploadFiles(lessonFiles, {
+        kind: 'lesson', prefix: `requests/${requestId}/lessons`, userId: teacher.id,
+      });
+      uploaded = uploaded.concat(await uploadFiles(referenceFiles, {
+        kind: 'reference', prefix: `requests/${requestId}/reference`, userId: teacher.id,
+      }));
+      await db.tx((client) => insertFileRows(client, requestId, uploaded));
+      // الحالة بتبقى in_progress بعد ما الملفات اتسجلت فعلًا
+      await db.q("update requests set status = 'in_progress' where id = $1 and status = 'draft'", [requestId]);
 
       // إشعار حدثي: الوكيل المسؤول عن التوليد يقوم على الطلب فورًا.
       // بيتبعت قبل رندر صفحات الـPDF عشان العامل يتصحّى في نفس ثانية الرفع؛
@@ -1901,8 +1898,20 @@ app.post('/teacher/requests', teacherOnly,
 
       return res.redirect(`/teacher/requests/${requestId}?flash=request_created${srcUnreadable ? '&warn=source_unreadable' : ''}`);
     } catch (err) {
-      await removeObjects(uploaded);
-      return res.redirect('/teacher/new?flash=invalid_input');
+      console.error('[upload] فشل رفع الطلب: %s', err && err.message);
+      await removeObjects(uploaded).catch(() => {});
+      // الطلب اتحفظ قبل الرفع، فهو موجود — بنعلّمه failed ونفك الحجز عشان رصيد المدرس
+      // ما يفضلش ماسك، والمدرس يشوف رسالة مفهومة بدل ما الطلب يختفي
+      if (requestId) {
+        await db.tx(async (client) => {
+          await client.query("update requests set status = 'failed' where id = $1 and status = 'draft'", [requestId]);
+          await client.query(
+            'update users set reserved_credits = greatest(reserved_credits - $1, 0) where id = $2',
+            [cost, teacher.id]
+          );
+        }).catch(() => {});
+      }
+      return res.redirect(`/teacher/new?flash=upload_failed${requestId ? `&request=${requestId}` : ''}`);
     }
   });
 
