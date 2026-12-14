@@ -25,7 +25,7 @@ const { postProcess } = require('./docxpost');
 const { prepareBadges } = require('./design-assets');
 const { ShapeRun } = require('docx/shapes');
 const { measureMm } = require('./measure');
-const { TabStopType } = require('docx');
+const { TabStopType, LeaderType } = require('docx');
 const { isDefaultDesign } = require('./design-template');
 const { measureDesignSheet, isFillBlank, designPlan: sharedDesignPlan } = require('./pdfdesign');
 const { toDigits } = require('./digits');
@@ -877,18 +877,14 @@ function brandedInfoRow(request, brand) {
   const { isRtl } = brandedNames(brand);
   const P = BRANDED[isRtl ? 'ar' : 'en'];
   const L = lb(brand);
-  const dotted = '......................';
-  const items = isRtl
-    ? [
-      [`${L.name}: `, dotted],
-      [`${L.klass}: `, dotted],
-      [`${L.marks}: `, brand.marks ? toDigits(String(brand.marks), isRtl ? 'ar' : 'en') : dotted],
-    ]
-    : [
-      [`${L.name}: `, dotted],
-      [`${L.klass}: `, dotted],
-      [`${L.marks}: `, brand.marks ? toDigits(String(brand.marks), isRtl ? 'ar' : 'en') : dotted],
-    ];
+  // سطر منقّط بنفس طريقة الـPDF: علامة تاب بخطوط منقّطة بتوصل لطرف الخلية،
+  // والقيمة (الدرجة) بتقف على الطرف — مش نص نقط ثابت زي الأول
+  const items = [
+    [`${L.name}: `, ''],
+    [`${L.klass}: `, ''],
+    [`${L.marks}: `, brand.marks ? toDigits(String(brand.marks), isRtl ? 'ar' : 'en') : ''],
+  ];
+  const cellTab = { type: TabStopType.RIGHT, position: 3300, leader: LeaderType.DOT };
 
   const border = { style: BorderStyle.SINGLE, size: 6, color: P.infoBorder };
   return new Table({
@@ -905,10 +901,12 @@ function brandedInfoRow(request, brand) {
         children: [new Paragraph({
           bidirectional: isRtl,
           alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
+          tabStops: [cellTab],
           spacing: { before: 0, after: 0 },
           children: [
             ...mathRuns(label, { size: 24, bold: true, color: '2B2B2B' }),
-            ...mathRuns(value, { size: 24, color: '6B6B6B' }),
+            new TextRun({ text: '\t', size: 24 }),
+            ...(value ? mathRuns(value, { size: 24, bold: true, color: '2B2B2B' }) : []),
           ],
         })],
       })),

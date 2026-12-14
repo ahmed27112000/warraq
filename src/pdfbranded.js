@@ -453,15 +453,19 @@ class Renderer {
         const cx = this.isRtl ? tx + textW - colW * (col + 1) : tx + colW * col;
         const cy = ty + row * rowH;
         const r = 3.0 * MM;
-        const circleX = this.isRtl ? cx + colW - r : cx + r;
-        doc.circle(circleX, cy + r, r).lineWidth(0.3).strokeColor(COLORS.red).stroke();
-        this.text(letters[i] || toDigits(i + 1, this.isRtl ? 'ar' : 'en'), circleX - r, cy + r - 5.2, { size: 8, bold: true, color: COLORS.red, width: r * 2, align: 'center' });
         const label = toDigits(String(opt), this.isRtl ? 'ar' : 'en');
-        // الحرف في دايرته وبعده مسافة ثابتة قبل النص — النص مايبدأش تحت الدايرة في أي اتجاه
         const padOpt = BS.CARD_PAD_MM * MM;
         const letterGap = 2.4 * MM;
-        const lx = this.isRtl ? cx + padOpt : cx + r * 2 + letterGap;
-        const lw = colW - r * 2 - padOpt - letterGap;
+        // حرف الاختيار مسطّر (نفس شكل الورد بالظبط) — قبل كده كان دايرة في الـPDF وحرف مسطّر في الورد
+        const letterStr = String(letters[i] || toDigits(i + 1, this.isRtl ? 'ar' : 'en'));
+        doc.font('arB').fontSize(8);
+        const letterW = doc.widthOfString(letterStr);
+        const letterX = this.isRtl ? cx + colW - padOpt - letterW : cx + padOpt;
+        doc.font('arB').fontSize(8).fillColor(COLORS.red);
+        // نفس تسطير الورد بالظبط (underline بتاع الفونت نفسه، مش خط مرسوم)
+        doc.text(letterStr, letterX, cy + 1.2, { lineBreak: false, features: [], underline: true });
+        const lx = this.isRtl ? cx + padOpt : cx + padOpt + letterW + letterGap;
+        const lw = colW - padOpt * 2 - letterW - letterGap;
         this.richText(label, lx, cy + 1, { size: optDrawPt, color: withAnswers && Number(q.correct_index) === i ? COLORS.red : COLORS.ink, width: lw, align: this.isRtl ? 'right' : 'left' });
       });
     }
