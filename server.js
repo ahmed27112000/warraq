@@ -571,12 +571,7 @@ async function deliverRequestCore({ bundle, mode = 'full', note = null, files = 
               duration_min: request.duration_min,
               total_marks: request.total_marks,
             };
-            pdf = isDefaultDesign(brand.design)
-              ? await renderBrandedPdf((() => {
-                const plan = docxPagePlan({ brand, questions, withAnswers });
-                return { request: pdfRequest, brand, questions, withAnswers, forcedPlan: plan, sectionLeadMm: plan.leadMm || 0 };
-              })())
-              : await renderDesignPdf({ request: pdfRequest, brand, questions, withAnswers, forcedPlan: docxPagePlan({ brand, questions, withAnswers }) });
+            pdf = await nativePdf({ request, brand, questions, withAnswers });
           } catch (err) {
             console.error('branded pdf failed, falling back to libreoffice:', err && err.message);
             pdf = null;
@@ -708,9 +703,26 @@ async function loadRequestBundle(id) {
 }
 
 /** بصمة محتوى الأسئلة + القالب: أي تغيير فيها معناه ملفات التسليم القديمة بايتة. */
-function questionsFingerprint(request, questions, layout) {
+/** بصمة هوية المدرس: أي تغيير في التصميم/الاسم/اللون/اللوغو لازم يجدّد الملفات المسلَّمة. */
+function brandFingerprint(brand) {
+  if (!brand) return null;
+  const b = brand || {};
+  return {
+    name: b.name || '',
+    tagline: b.tagline || '',
+    color: b.color || '',
+    phone: b.phone || '',
+    template: b.template || '',
+    letters: b.letters || null,
+    logo: b.logo && b.logo.data ? crypto.createHash('sha1').update(b.logo.data).digest('hex').slice(0, 12) : null,
+    design: b.design || null,
+  };
+}
+
+function questionsFingerprint(request, questions, layout, brand = null) {
   const payload = JSON.stringify({
     layout,
+    brand: brandFingerprint(brand),
     title: request.title || '',
     duration: request.duration_min || null,
     marks: request.total_marks || null,
@@ -721,6 +733,25 @@ function questionsFingerprint(request, questions, layout) {
     ]),
   });
   return crypto.createHash('sha1').update(payload).digest('hex');
+}
+
+/** PDF أصلي بنفس محرك الورد المستخدم في التسليم — مش تحويل LibreOffice. */
+async function nativePdf({ request, brand, questions, withAnswers }) {
+  const pdfRequest = {
+    title: request.title,
+    subtitle: request.subtitle || '',
+    duration_min: request.duration_min,
+    total_marks: request.total_marks,
+  };
+  if (isDefaultDesign(brand.design)) {
+    const plan = docxPagePlan({ brand, questions, withAnswers });
+    return renderBrandedPdf({
+      request: pdfRequest, brand, questions, withAnswers, forcedPlan: plan, sectionLeadMm: plan.leadMm || 0,
+    });
+  }
+  return renderDesignPdf({
+    request: pdfRequest, brand, questions, withAnswers, forcedPlan: docxPagePlan({ brand, questions, withAnswers }),
+  });
 }
 
 /**
@@ -736,7 +767,8 @@ async function refreshResultFiles(requestId, actorId) {
   if (!questions || !questions.length) return false;
 
   const layout = templateForRequest(bundle);
-  const fp = questionsFingerprint(request, questions, layout);
+  const brand = await brandFor(bundle.teacher, { subjectNameOverride: request.subject_name });
+  const fp = questionsFingerprint(request, questions, layout, brand);
   const results = bundle.resultFiles || [];
   // الملفات اللي ولّدها النظام بنفسه بس هي اللي بتتستبدل —
   // أي PDF المدرس/الأدمن رفعه مع التسليم بيفضل زي ما هو
@@ -749,7 +781,6 @@ async function refreshResultFiles(requestId, actorId) {
   const generatedResults = results.filter(isGenerated);
   if (request.results_fingerprint === fp && generatedResults.length >= 2) return false;
 
-  const brand = await brandFor(bundle.teacher, { subjectNameOverride: request.subject_name });
   const made = [];
   try {
     await renderqueue.enqueue(request.id, async () => {
@@ -764,8 +795,10 @@ async function refreshResultFiles(requestId, actorId) {
       made.push({
         kind: 'result', originalName: `${label}.docx`, key, mime, size: buffer.length, userId: actorId,
       });
+      // نفس محرك التسليم الأصلي — مش تحويل LibreOffice (ده اللي كان بيخلي الـPDF يختلف عن الورد)
       // eslint-disable-next-line no-await-in-loop
-      const pdf = await convertDocx(buffer);
+      const pdf = await nativePdf({ request, brand, questions, withAnswers }).catch(() => null)
+        || await convertDocx(buffer);
       if (pdf) {
         const pdfKey = `requests/${request.id}/results/${crypto.randomBytes(16).toString('hex')}.pdf`;
         // eslint-disable-next-line no-await-in-loop
