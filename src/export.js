@@ -1907,9 +1907,11 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
   // توزيع الفراغ: بنقيس الورقة بنفس مولّد الـPDF (نفس الأرقام) وبعدين نحط المسافة الزايدة
   // بين الأقسام كـspacer، زي ما الـPDF بيعمل بالظبط.
   let sectionGapTw = 0;
+  let designPlan = []; // خطة الصفحات من نفس مولّد الـPDF: صفحة كل سؤال بالترتيب
   try {
     // نفس منطق PDF: المسافة بين الأقسام من الفراغ الفاضي بسقف ٤مم (مفيش مسافة أساسية كبيرة)
     const m2 = measureDesignSheet({ request, brand, questions, withAnswers });
+    designPlan = Array.isArray(m2.plan) ? m2.plan : [];
     if (m2.sections > 1 && m2.freeMm > 4) {
       const slots = Math.max(1, m2.sections - 1);
       const extra = Math.min(m2.freeMm / (slots + 2), 4);
@@ -1919,14 +1921,24 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
     }
   } catch { /* القياس اختياري — من غيره الورقة عادي */ }
 
+  let qIdx = 0;
   groups.forEach((group, gi) => {
     const color = palette[gi % palette.length];
     const headText = group.typeName || brandedSectionTitle(group.kind, gi, brand, group.typeName);
+    // خطة الصفحات الواحدة: لو أول سؤال في القسم واقع في صفحة جديدة في الـPDF،
+    // الفصل بيتحط على عنوان القسم نفسه (عشان العنوان مايفضلش لوحده آخر الصفحة)
+    const headBreak = gi > 0 && qIdx > 0 && designPlan.length > qIdx && designPlan[qIdx] !== designPlan[qIdx - 1];
     if (gi > 0 && sectionGapTw > 0) body.push(spacerTwips(sectionGapTw));
+    if (headBreak) {
+      body.push(new Paragraph({ pageBreakBefore: true, bidirectional: true, spacing: { before: 0, after: 0, line: 20, lineRule: 'exact' }, children: [rtl(' ', { size: 2 })] }));
+    }
     body.push(designSectionHead(gi, color, headText, brand, assets));
     body.push(spacerTwips(60));
     group.items.forEach((q, qi) => {
       const isLastItem = gi === groups.length - 1 && qi === group.items.length - 1;
+      const breakHere = designPlan.length > qIdx && qIdx > 0 && designPlan[qIdx] !== designPlan[qIdx - 1];
+      const breakOnQuestion = breakHere && !(headBreak && qi === 0);
+      qIdx += 1;
       // إيقاع القالب المعتمد: مسافة ثابتة بين الأسئلة (زي الـPDF)
       const gap = () => { if (!isLastItem) body.push(spacerTwips(150)); };
       const qChildren = [];
@@ -1937,6 +1949,7 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
           bidirectional: isRtl,
           alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
           keepLines: true,
+          pageBreakBefore: breakOnQuestion,
           spacing: { before: 0, after: 0, line: 250 },
           children: [
             ...plainRuns(cleanText(q.text), { size: STYLE.QUESTION_PT * 2, color: D.colors.ink }),
@@ -1948,6 +1961,7 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
           bidirectional: isRtl,
           alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
           keepLines: true,
+          pageBreakBefore: breakOnQuestion,
           spacing: { before: 0, after: 0, line: 250 },
           children: [
             ...plainRuns(`${toDigits(qi + 1, brand.lang === 'en' ? 'en' : 'ar')}) `, { size: STYLE.QUESTION_PT * 2, bold: true, color: D.colors.primary }),

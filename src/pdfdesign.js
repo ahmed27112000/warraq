@@ -365,6 +365,8 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
   let pageIdx = 0;
   let itemsOnPage = 0;
   const pageStats = [];
+  const plan = [];      // رقم الصفحة اللي بيقع فيها كل سؤال (بالترتيب) — خطة واحدة للـPDF والـDOCX
+  let qGlobal = 0;
   const pageLimit = () => r.page.h - r.footerH;
 
   const groups = [];
@@ -418,6 +420,8 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
         itemsOnPage = 0;
       }
       itemsOnPage += 1;
+      plan[qGlobal] = pageIdx;
+      qGlobal += 1;
       r.questionBlock(q, qi + 1, group.kind, color);
       if (group.kind === 'options') r.optionsBlock(q.options || [], { letters, color, mark: withAnswers ? q.correct_index : null });
       else if (group.kind === 'text') {
@@ -442,7 +446,7 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
   });
 
   pageStats[pageIdx] = { items: itemsOnPage, free: pageLimit() - r.y };
-  return { r, sections: groups.length, pageStats };
+  return { r, sections: groups.length, pageStats, plan };
 }
 
 /** يقيس الورقة من غير ما يرجّع ملف: عدد الصفحات والمساحة الفاضية في آخر صفحة (مم). */
@@ -457,7 +461,7 @@ function measureDesignSheet({ request = {}, brand = {}, questions = [], withAnsw
   const pages = doc.bufferedPageRange().count;
   const freeMm = ((probe.r.page.h - probe.r.footerH) - probe.r.y) / MM;
   doc.end();
-  return { pages, freeMm, sections: probe.sections };
+  return { pages, freeMm, sections: probe.sections, plan: probe.plan || [] };
 }
 
 async function renderDesignPdf({ request = {}, brand = {}, questions = [], withAnswers = false } = {}) {
