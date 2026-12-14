@@ -19,6 +19,7 @@ function payloadFor(info) {
   return {
     event: 'request.created',
     request_id: info.requestId,
+    status: info.status || 'in_progress',
     title: info.title || '',
     teacher: info.teacherName || '',
     subject: info.subject || '',
@@ -39,6 +40,7 @@ function emailBody(p) {
     p.duration_min ? `الزمن: ${p.duration_min}` : '',
     p.total_marks ? `الدرجات: ${p.total_marks}` : '',
     p.items.length ? `البنود: ${p.items.map((i) => `${i.type_name} ×${i.requested}`).join(' / ')}` : '',
+    'الحالة: جاري التنفيذ — الطلب متسجّل باسم العامل من أول لحظة، ولسه محدش استلمه. ابدأ عليه فورًا.',
     p.url,
   ].filter(Boolean);
   return lines.join('\n');

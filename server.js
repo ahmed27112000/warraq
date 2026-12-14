@@ -786,11 +786,20 @@ app.get('/admin/requests/:id', adminOnly, async (req, res) => {
 
 app.post('/admin/requests/:id/start', adminOnly, auth.requireCsrf, async (req, res) => {
   const id = Number(req.params.id);
+  // idempotent: الطلب بيتعمل «جاري التنفيذ» من لحظة الرفع، فالنداء ده بيسجّل
+  // بس إن العامل استلمه (started_at) — وبيشتغل عادي لو الطلب رجع «جديد».
   const out = await db.q(
-    "update requests set status = 'in_progress', started_at = coalesce(started_at, now()) where id = $1 and status = 'pending' returning id",
+    `update requests set status = 'in_progress', started_at = coalesce(started_at, now())
+      where id = $1 and status in ('pending','in_progress') returning id`,
     [id]
   );
   res.redirect(`/admin/requests/${id}${out.length ? '?flash=request_started' : ''}`);
+});
+
+// تشغيل حارس التعليق يدويًا (نفس اللي بيشتغل كل دقيقتين لوحده).
+app.post('/admin/requests/reap', adminOnly, auth.requireCsrf, async (req, res) => {
+  await reapStalledRequests();
+  res.redirect('/admin?flash=reaped');
 });
 
 app.post('/admin/requests/:id/progress', adminOnly, auth.requireCsrf, async (req, res) => {
@@ -1663,9 +1672,13 @@ app.post('/teacher/requests', teacherOnly,
 
       const requestId = await db.tx(async (client) => {
         const out = await client.query(
+          // الطلب بيتسجل «جاري التنفيذ» من لحظة الرفع — مفيش مرحلة انتظار خالص.
+          // started_at بيفضل فاضي معناها «العامل لسه ماستلمش الطلب»؛ أول ما ينادي
+          // /start (أو يبدأ يكتب أسئلة) بيتحسب مستلَم. الحارس تحت بيرجّعه «جديد»
+          // لو العامل ماستلمهوش في مدة معقولة.
           `insert into requests (teacher_id, subject_id, title, duration_min, total_marks, credits_quoted, notes, credits_reserved,
-             source_mode, ready_text, lesson_text, source_lang, source_lang_src, source_lang_estimated, source_text)
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) returning id`,
+             source_mode, ready_text, lesson_text, source_lang, source_lang_src, source_lang_estimated, source_text, status)
+           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'in_progress') returning id`,
           [teacher.id, teacher.subject_id, title, duration, marks, cost, notes, cost, sourceMode,
             readyTextFinal, lessonTextFinal, sourceLang, sourceLangSrc, sourceLangEstimated, extractedText]
         );
@@ -1699,17 +1712,8 @@ app.post('/teacher/requests', teacherOnly,
         return id;
       });
 
-      // رندر صفحات الـPDF لصور بعد ما الطلب اتحفظ (لو فشل مش بيوقف الطلب)
-      try {
-        const pageFiles = await storePdfPages(uploaded, requestId, teacher.id);
-        if (pageFiles.length) {
-          await db.tx((client) => insertFileRows(client, requestId, pageFiles));
-        }
-      } catch (err) {
-        console.warn('[pdf-pages] تخطي الرندر للطلب %d: %s', requestId, err.message);
-      }
-
       // إشعار حدثي: الوكيل المسؤول عن التوليد يقوم على الطلب فورًا.
+      // بيتبعت قبل رندر صفحات الـPDF عشان العامل يتصحّى في نفس ثانية الرفع؛
       // فشل الإشعار بيتسجل وبس — الطلب نفسه اتحفظ خلاص.
       notifyNewRequest({
         requestId,
@@ -1720,7 +1724,18 @@ app.post('/teacher/requests', teacherOnly,
         marks,
         items: chosen.map((c) => ({ type_name: c.type.name, requested: c.count })),
         baseUrl: process.env.PUBLIC_BASE_URL || '',
+        status: 'in_progress',
       });
+
+      // رندر صفحات الـPDF لصور بعد ما الطلب اتحفظ (لو فشل مش بيوقف الطلب)
+      try {
+        const pageFiles = await storePdfPages(uploaded, requestId, teacher.id);
+        if (pageFiles.length) {
+          await db.tx((client) => insertFileRows(client, requestId, pageFiles));
+        }
+      } catch (err) {
+        console.warn('[pdf-pages] تخطي الرندر للطلب %d: %s', requestId, err.message);
+      }
 
       return res.redirect(`/teacher/requests/${requestId}?flash=request_created`);
     } catch (err) {
@@ -2026,12 +2041,16 @@ app.use('/api', (req, res, next) => {
 const API_STATUS = {
   new: ['pending'],
   pending: ['pending'],
+  open: ['pending', 'in_progress'],
   in_progress: ['in_progress'],
   delivered: ['delivered'],
   rejected: ['rejected'],
   completed: ['completed'],
   all: ['pending', 'in_progress', 'delivered', 'rejected', 'completed'],
 };
+// «مستني العامل»: الطلب اللي لسه محدش استلمه — جديد، أو جاري تنفيذ وstarted_at فاضي.
+// الطلب بيتسجل جاري تنفيذ من لحظة الرفع، فالفلتر ده هو اللي العامل بيسحب بيه.
+const API_QUEUE = new Set(['new', 'pending']);
 
 function apiFileRow(row) {
   return {
@@ -2060,6 +2079,8 @@ function apiRequestJson(bundle) {
     title: r.title,
     status: r.status,
     created_at: r.created_at,
+    started_at: r.started_at || null,
+    claimed: Boolean(r.started_at),
     subject: r.subject_name || null,
     teacher: {
       id: teacher.id,
@@ -2119,10 +2140,17 @@ app.get('/api/requests', async (req, res) => {
   const wanted = String(req.query.status || 'new').toLowerCase();
   const statuses = API_STATUS[wanted] || API_STATUS.new;
   const limit = Math.max(1, Math.min(100, Number(req.query.limit) || 50));
-  const rows = await db.q(
-    `select id from requests where status = any($1::text[]) order by created_at asc limit $2`,
-    [statuses, limit]
-  );
+  const rows = API_QUEUE.has(wanted)
+    ? await db.q(
+      `select id from requests
+        where status = 'pending' or (status = 'in_progress' and started_at is null)
+        order by created_at asc limit $1`,
+      [limit]
+    )
+    : await db.q(
+      `select id from requests where status = any($1::text[]) order by created_at asc limit $2`,
+      [statuses, limit]
+    );
   const out = [];
   for (const row of rows) {
     const bundle = await apiBundle(row.id);
@@ -2345,6 +2373,57 @@ app.use((err, req, res, next) => {
   res.status(500).send(views.errorPage({ code: 500, message: 'حصل خطأ غير متوقع. جرّب تاني.' }));
 });
 
+/* ------------------- بدء تلقائي للطلبات + حارس التعليق ------------------- */
+
+/**
+ * الطلب بيتسجل «جاري التنفيذ» من لحظة رفعه، وstarted_at بيفضل فاضي لحد ما
+ * العامل يلمسه (/start). الحارس ده بيمنع إن طلب يعلّق «جاري التنفيذ» من غير
+ * حد شغال عليه:
+ *   1) عامل ماستلمش الطلب خلال AUTO_START_CLAIM_MIN دقيقة → يرجع «جديد».
+ *   2) عامل استلمه وبعدين وقف من غير أي تقدّم خالص لمدة AUTO_START_STALL_MIN
+ *      دقيقة (مفيش أسئلة ولا بند اتولّد) → يرجع «جديد» ويسيب started_at فاضي
+ *      عشان عامل تاني يقدر يستلمه.
+ */
+const AUTO_START_CLAIM_MIN = Math.max(1, Number(process.env.AUTO_START_CLAIM_MIN || 10));
+const AUTO_START_STALL_MIN = Math.max(5, Number(process.env.AUTO_START_STALL_MIN || 90));
+
+async function reapStalledRequests() {
+  const reverted = [];
+  try {
+    // مايترجعش «جديد» لو العامل بدأ يكتب أسئلة أو سجّل تقدّم من غير ما ينادي
+    // /start — النشاط نفسه دليل إن حد شغال عليه.
+    const unclaimed = await db.q(
+      `update requests r set status = 'pending'
+        where r.status = 'in_progress' and r.started_at is null
+          and r.created_at < now() - ($1::int * interval '1 minute')
+          and not exists (select 1 from questions q where q.request_id = r.id)
+          and not exists (select 1 from request_items i where i.request_id = r.id and i.generated > 0)
+        returning r.id`,
+      [AUTO_START_CLAIM_MIN]
+    );
+    unclaimed.forEach((r) => reverted.push({ id: r.id, why: 'unclaimed' }));
+
+    const stalled = await db.q(
+      `update requests r set status = 'pending', started_at = null
+        where r.status = 'in_progress' and r.started_at is not null
+          and r.started_at < now() - ($1::int * interval '1 minute')
+          and not exists (select 1 from questions q where q.request_id = r.id)
+          and not exists (select 1 from request_items i where i.request_id = r.id and i.generated > 0)
+        returning r.id`,
+      [AUTO_START_STALL_MIN]
+    );
+    stalled.forEach((r) => reverted.push({ id: r.id, why: 'stalled' }));
+
+    if (reverted.length) {
+      console.warn('[auto-start] طلبات رجعت «جديد»: %s',
+        reverted.map((r) => `#${r.id} (${r.why})`).join(', '));
+    }
+  } catch (err) {
+    console.warn('[auto-start] فشل الحارس:', err.code || '', err.message);
+  }
+  return reverted;
+}
+
 /* --------------------------------- start ---------------------------------- */
 
 /** تعديلات سكيما آمنة بتتنفذ كل تشغيل (ADD COLUMN IF NOT EXISTS). */
@@ -2382,6 +2461,8 @@ async function boot() {
       .catch((e) => console.error('[db] فشل الاتصال:', e.code || '', e.message));
     auth.cleanupSessions().catch(() => {});
     setInterval(() => auth.cleanupSessions().catch(() => {}), 60 * 60 * 1000).unref();
+    reapStalledRequests();
+    setInterval(() => reapStalledRequests(), 2 * 60 * 1000).unref();
   });
   const shutdown = () => {
     server.close(async () => {

@@ -122,6 +122,7 @@ async function startHarness({ demo = false, verbose = false } = {}) {
     base,
     env,
     fake,
+    pglite,
     runScript,
     getAppLog: () => appLog,
     async stop() {
