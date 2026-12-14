@@ -12,6 +12,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const PDFDocument = require('pdfkit');
 const { kindOf: sectionKindOf, sectionKey, sectionTitle } = require('./sections');
+const { toDigits } = require('./digits');
 const STYLE = require('./paper-style');
 
 const FONT_DIR = path.join(__dirname, '..', 'public', 'assets', 'fonts');
@@ -119,6 +120,8 @@ class DesignPdf {
     this.y += boxH + 4.2 * MM;
   }
 
+  dg(v) { return toDigits(v, this.isRtl ? 'ar' : 'en'); }
+
   infoRow() {
     const { doc } = this;
     const I = this.design.info;
@@ -128,8 +131,8 @@ class DesignPdf {
     const cw = (w - gap * 2) / 3;
     const h = I.heightMm * MM;
     const labels = this.isRtl
-      ? [['الاسم:', null], ['الفصل:', null], ['الدرجة:', this.brand.marks ? String(this.brand.marks) : null]]
-      : [['Name:', null], ['Class:', null], ['Marks:', this.brand.marks ? String(this.brand.marks) : null]];
+      ? [['الاسم:', null], ['الفصل:', null], ['الدرجة:', this.brand.marks ? this.dg(this.brand.marks) : null]]
+      : [['Name:', null], ['Class:', null], ['Marks:', this.brand.marks ? this.dg(this.brand.marks) : null]];
     const y = this.y;
     labels.forEach((item, i) => {
       const cx = this.isRtl ? x + w - cw * (i + 1) - gap * i : x + cw * i + gap * i;
@@ -154,7 +157,7 @@ class DesignPdf {
     doc.circle(cx, y + d / 2, d / 2).fill(color);
     const size = S.sizePt;
     doc.font('arB').fontSize(size).fillColor('#FFFFFF');
-    const num = String(index + 1);
+    const num = this.dg(index + 1);
     const nw = doc.widthOfString(num);
     doc.text(num, cx - nw / 2, y + d / 2 - size * 0.62, { lineBreak: false });
 
@@ -177,7 +180,7 @@ class DesignPdf {
     const x = this.margin;
     const w = this.page.w - this.margin * 2;
     const size = Q.sizePt;
-    const prefix = kind === 'truefalse' ? '' : `${number}) `;
+    const prefix = kind === 'truefalse' ? '' : `${this.dg(number)}) `;
     const prefixW = prefix ? this.width(prefix, size, true) : 0;
     const text = q.text || '';
     const h = this.height(text, w - prefixW, size, false);
@@ -229,7 +232,7 @@ class DesignPdf {
     const A = this.design.answers;
     const x = this.margin;
     const w = this.page.w - this.margin * 2;
-    const lineGap = 2.0 * MM;
+    const lineGap = 4.6 * MM;
     const h = count * lineGap + 3.0 * MM;
     doc.lineWidth(A.borderMm * MM).strokeColor(this.color('border')).roundedRect(x, this.y, w, h, radiusOf(w, h)).stroke();
     for (let i = 0; i < count; i += 1) {
@@ -262,25 +265,20 @@ class DesignPdf {
     const size = F.sizePt;
     this.text(this.brand.name || '', this.margin, y + 2 * MM, { size, color: this.color('muted'), width: (this.page.w - this.margin * 2) / 2, align: 'left' });
     if (F.pageNumbers) {
-      const label = this.isRtl ? `صفحة ${pageNo} من ${totalPages}` : `Page ${pageNo} of ${totalPages}`;
+      const label = this.isRtl ? `صفحة ${this.dg(pageNo)} من ${this.dg(totalPages)}` : `Page ${pageNo} of ${totalPages}`;
       this.text(label, this.page.w / 2, y + 2 * MM, { size, color: this.color('muted'), width: (this.page.w - this.margin * 2) / 2, align: 'right' });
     }
   }
 }
 
-async function renderDesignPdf({ request = {}, brand = {}, questions = [], withAnswers = false } = {}) {
-  const isRtl = String(brand.lang || 'ar').toLowerCase() !== 'en';
-  // نفس مصدر الدرجة اللي الـDOCX بياخده (الطلب) — عشان الرقم يظهر في الاتنين
-  if (!brand.marks && request && request.total_marks != null && request.total_marks !== '') {
-    brand = { ...brand, marks: request.total_marks };
-  }
+function makeDesignDoc() {
   const doc = new PDFDocument({ size: 'A4', margin: 0, autoFirstPage: true, bufferPages: true });
   doc.registerFont('ar', path.join(FONT_DIR, 'Cairo-Regular.ttf'));
   doc.registerFont('arB', path.join(FONT_DIR, 'Cairo-Bold.ttf'));
-  const chunks = [];
-  doc.on('data', (c) => chunks.push(c));
-  const done = new Promise((resolve, reject) => { doc.on('end', () => resolve(Buffer.concat(chunks))); doc.on('error', reject); });
+  return doc;
+}
 
+function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, extraGap }) {
   const r = new DesignPdf(doc, { brand });
   r.request = request;
   r.header();
@@ -303,6 +301,8 @@ async function renderDesignPdf({ request = {}, brand = {}, questions = [], withA
 
   groups.forEach((group, gi) => {
     const color = palette[gi % palette.length];
+    // المسافة الزايدة بتتوزع بين الأقسام (مش أول قسم) عشان الورقة تتفرش على طول الصفحة
+    if (gi > 0 && extraGap > 0) r.y += extraGap;
     r.ensure(30 * MM);
     r.sectionHead(gi, group.kind, color, group.typeName);
     r.currentSection = { gi, kind: group.kind, color, typeName: group.typeName };
@@ -329,6 +329,48 @@ async function renderDesignPdf({ request = {}, brand = {}, questions = [], withA
     });
     r.y += 1 * MM;
   });
+
+  return { r, sections: groups.length };
+}
+
+async function renderDesignPdf({ request = {}, brand = {}, questions = [], withAnswers = false } = {}) {
+  const isRtl = String(brand.lang || 'ar').toLowerCase() !== 'en';
+  // نفس مصدر الدرجة اللي الـDOCX بياخده (الطلب) — عشان الرقم يظهر في الاتنين
+  if (!brand.marks && request && request.total_marks != null && request.total_marks !== '') {
+    brand = { ...brand, marks: request.total_marks };
+  }
+
+  const opts = { request, brand, questions, withAnswers, isRtl };
+
+  // قياس أول: نرسم نسخة مؤقتة عشان نعرف المساحة الفاضية الحقيقية قبل التوزيع
+  const probeDoc = makeDesignDoc();
+  probeDoc.on('data', () => {});
+  const probe = paintDesignSheet(probeDoc, { ...opts, extraGap: 0 });
+  const probePages = probeDoc.bufferedPageRange().count;
+  let extraGap = 0;
+  if (probePages === 1) {
+    const free = (probe.r.page.h - probe.r.footerH) - probe.r.y;
+    const slots = Math.max(1, probe.sections - 1);
+    if (free > 6 * MM) extraGap = Math.min(free / slots, 10 * MM);
+  }
+  probeDoc.end();
+  // لو التوزيع زوّد الصفحات، بنقلّل المسافة ونعيد القياس لحد ما تفضل صفحة واحدة
+  for (let attempt = 0; attempt < 3 && extraGap > 0; attempt += 1) {
+    const checkDoc = makeDesignDoc();
+    checkDoc.on('data', () => {});
+    paintDesignSheet(checkDoc, { ...opts, extraGap });
+    const pages = checkDoc.bufferedPageRange().count;
+    checkDoc.end();
+    if (pages === probePages) break;
+    extraGap = extraGap * 0.6;
+    if (extraGap < 2 * MM) { extraGap = 0; break; }
+  }
+
+  const doc = makeDesignDoc();
+  const chunks = [];
+  doc.on('data', (c) => chunks.push(c));
+  const done = new Promise((resolve, reject) => { doc.on('end', () => resolve(Buffer.concat(chunks))); doc.on('error', reject); });
+  const { r } = paintDesignSheet(doc, { ...opts, extraGap });
 
   const total = doc.bufferedPageRange().count;
   for (let i = 0; i < total; i += 1) {
