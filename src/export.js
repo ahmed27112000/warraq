@@ -1706,7 +1706,8 @@ function designSectionHead(index, color, text, brand, assets) {
       ...(S.underline ? [new Paragraph({
         alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
         keepNext: true,
-        spacing: { before: 30, after: 0 },
+        // ارتفاع السطر مضبوط على ارتفاع الخط الذهبي نفسه — السطر الافتراضي بيسيب ~٥مم فراغ تحت العنوان
+        spacing: { before: 30, after: 0, line: 70, lineRule: 'exact' },
         children: [new ShapeRun({
           type: 'rectangle',
           transformation: { width: underlinePx, height: Math.max(4, Math.round(mmPx(0.8))) },
