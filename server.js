@@ -648,6 +648,12 @@ async function deliverRequestCore({ bundle, mode = 'full', note = null, files = 
     });
   } catch (err) {
     await removeObjects(uploaded);
+    // بند 27: سبب الفشل يتسجل على الطلب عشان الأدمن (والمدرس) يشوفوا ليه الطلب واقف،
+    // مش يفضل «جاري التنفيذ» من غير تفسير. الحالة بتتساب زي ما هي عشان الحارس
+    // يقدر يرجّعه «جديد» ويعيد المحاولة تلقائيًا.
+    await db.q('update requests set qa_error = $1 where id = $2', [
+      String((err && (err.code || err.message)) || 'delivery_failed').slice(0, 300), request.id,
+    ]).catch(() => {});
     throw err;
   }
 
