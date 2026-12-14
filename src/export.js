@@ -1131,6 +1131,16 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
   body.push(spacerTwips(mmTw(BS.FIRST_HEAD_MM)));
   let headsSoFar = 0;
   let lastPlanPage = 0;
+  // صفحة أول سؤال في كل قسم حسب الخطة — عشان شريط القسم ينزل معاه مش يفضل لوحده
+  const firstPageOfSection = new Map();
+  {
+    let qi2 = 0;
+    blocks.forEach((b) => {
+      if (b.type !== 'q') return;
+      if (!firstPageOfSection.has(b.index) && planPages && planPages[qi2] != null) firstPageOfSection.set(b.index, planPages[qi2]);
+      qi2 += 1;
+    });
+  }
   // فاصل صفحة حسب الخطة المشتركة (مش <w:br> صريح — pageBreakBefore مسموح في حارس الجودة)
   const breakHere = () => {
     body.push(new Paragraph({
@@ -1198,6 +1208,9 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
     remainingH -= b.h;
     if (b.type === 'head') {
       const color = palette[b.index % palette.length];
+      // شريط القسم ما يقعدش آخر صفحة لوحده: بينزل أول الصفحة اللي فيها أول سؤال منه
+      const targetPage = firstPageOfSection.has(b.index) ? firstPageOfSection.get(b.index) : lastPlanPage;
+      if (targetPage > lastPlanPage) { lastPlanPage = targetPage; breakHere(); }
       pushSectionHead(b.index, b.kind, color, b.typeName);
       return;
     }
