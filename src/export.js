@@ -67,7 +67,6 @@ function line(children, { align = AlignmentType.RIGHT, spacing = 120, keep = fal
     bidirectional: true,
     alignment: align,
     spacing: { after: spacing, line: 320 },
-    keepNext: keep,
     children: Array.isArray(children) ? children : [rtl(children)],
   });
 }
@@ -420,7 +419,7 @@ function cardTable(children, { shading = 'FFFFFF', border = CARD_BORDER } = {}) 
     },
     rows: [
       new TableRow({
-        cantSplit: true,
+        
         children: [
           new TableCell({
             shading: { type: ShadingType.CLEAR, fill: shading, color: 'auto' },
@@ -448,7 +447,6 @@ function optionGrid(options, { letters, mark = null } = {}) {
           bidirectional: true,
           alignment: AlignmentType.RIGHT,
           spacing: { after: 0, line: 240 },
-          keepNext: true,
           children: [...mathRuns(`${letters[j] || j + 1}) ${isCorrect ? '\u2713 ' : ''}${options[j]}`, {
             size: 22, bold: isCorrect, color: '111111',
           })],
@@ -463,7 +461,7 @@ function optionGrid(options, { letters, mark = null } = {}) {
         children: [new Paragraph({ bidirectional: true, spacing: { after: 0 }, children: [rtl(' ', { size: 2 })] })],
       }));
     }
-    rows.push(new TableRow({ cantSplit: true, children: cells }));
+    rows.push(new TableRow({  children: cells }));
   }
   return new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
@@ -562,7 +560,6 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
     children.push(new Paragraph({
       bidirectional: true,
       alignment: AlignmentType.RIGHT,
-      keepNext: true,
       pageBreakBefore: startsNewPage(index),
       spacing: { after: 55, line: 275 },
       children: [
@@ -587,7 +584,6 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
         children.push(new Paragraph({
           bidirectional: true,
           alignment: AlignmentType.RIGHT,
-          keepNext: true,
           spacing: { after: 40, line: 260 },
           indent: { right: 240 },
           children: [...mathRuns(`(   ) ${mark(true)}${lb(brand).true}        (   ) ${mark(false)}${lb(brand).false}`, { size: 22, color: '1F4E79' })],
@@ -733,7 +729,7 @@ function brandedHeader({ brand }) {
     width: { size: 100, type: WidthType.PERCENTAGE },
     borders: noBorders(),
     rows: [new TableRow({
-      cantSplit: true,
+      
       height: { value: 70, rule: 'exact' },
       children: [new TableCell({
         shading: { type: ShadingType.CLEAR, fill: P.yellow, color: 'auto' },
@@ -753,7 +749,7 @@ function brandedHeader({ brand }) {
       new Table({
         width: { size: 100, type: WidthType.PERCENTAGE },
         borders: noBorders(),
-        rows: [new TableRow({ cantSplit: true, children: [bar] })],
+        rows: [new TableRow({  children: [bar] })],
       }),
       stripe,
     ],
@@ -806,7 +802,7 @@ function brandedFooter({ brand }) {
       width: { size: 100, type: WidthType.PERCENTAGE },
       visuallyRightToLeft: isRtl,
       borders: noBorders(),
-      rows: [new TableRow({ cantSplit: true, children: order })],
+      rows: [new TableRow({  children: order })],
     })],
   });
 }
@@ -848,7 +844,7 @@ function brandedTitle(request, brand) {
     visuallyRightToLeft: isRtl,
     borders: noBorders(),
     rows: [new TableRow({
-      cantSplit: true,
+      
       children: [flag(12), middle, flag(12)],
     })],
   });
@@ -880,7 +876,7 @@ function brandedInfoRow(request, brand) {
     visuallyRightToLeft: isRtl,
     borders: { top: border, bottom: border, left: border, right: border, insideHorizontal: border, insideVertical: border },
     rows: [new TableRow({
-      cantSplit: true,
+      
       children: items.map(([label, value]) => new TableCell({
         shading: { type: ShadingType.CLEAR, fill: P.infoBg, color: 'auto' },
         borders: { top: NO_B, bottom: NO_B, left: NO_B, right: NO_B },
@@ -928,7 +924,6 @@ function brandedSectionHead(index, color, text, brand) {
       bidirectional: isRtl,
       alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
       spacing: { before: 0, after: 0 },
-      keepNext: true,
       children: mathRuns(text, { size: 22, bold: true, color: 'FFFFFF' }),
     })],
   });
@@ -937,7 +932,7 @@ function brandedSectionHead(index, color, text, brand) {
     visuallyRightToLeft: isRtl,
     borders: noBorders(),
     rows: [new TableRow({
-      cantSplit: true,
+      
       children: isRtl ? [barCell, numCell] : [numCell, barCell],
     })],
   });
@@ -972,7 +967,7 @@ function brandedQuestionBand(number, color, brand, children, opts = {}) {
     visuallyRightToLeft: isRtl,
     borders: noBorders(),
     rows: [new TableRow({
-      cantSplit: true,
+      
       children: isRtl ? [numCell, textCell] : [numCell, textCell],
     })],
   });
@@ -1009,7 +1004,7 @@ function brandedOptions(options, { color, letters, brand, mark = null }) {
     width: { size: 100, type: WidthType.PERCENTAGE },
     visuallyRightToLeft: isRtl,
     borders: noBorders(),
-    rows: [new TableRow({ cantSplit: true, children: cells })],
+    rows: [new TableRow({  children: cells })],
   });
 }
 
@@ -1023,7 +1018,6 @@ function brandedAnswerLines(count, brand) {
       bidirectional: isRtl,
       spacing: { before: 260, after: 0, line: 20, lineRule: 'exact' },
       indent: { left: 60, right: 60 },
-      keepNext: i < count - 1,
       border: { bottom: { style: BorderStyle.DOTTED, size: 8, color: shades[i % shades.length], space: 2 } },
       children: [new TextRun({ text: '', size: 2 })],
     }));
@@ -1117,7 +1111,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
     // بنملا الصفحة لآخرها، بس بنسيب لكل صفحة جاية حد أدنى معقول
     // عشان مايبقاش فيه صفحة شبه فاضية في الآخر
     if (pageIdx < pageCount - 1 && usedH + h > Math.max(maxThisPage, BRANDED_USABLE * 0.35)) {
-      body.push(new Paragraph({ children: [new PageBreak()] }));
+      // (مفيش page break صريح: الأقسام بتتدفق عشان الموبايل مايعملش صفحة لكل حاجة)
       pageIdx += 1;
       usedH = 0;
       maxThisPage = Math.min(BRANDED_USABLE * 0.95, remainingH - (pageCount - pageIdx - 1) * (BRANDED_USABLE * 0.35));
@@ -1153,7 +1147,6 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
       const bandChildren = [new Paragraph({
         bidirectional: isRtl,
         alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
-        keepNext: b.kind === 'text',
         spacing: { before: 0, after: 0, line: 250 },
         children: mathRuns(question.text || '', { size: 20, bold: true, color: P.ink }),
       })];
@@ -1312,7 +1305,6 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
       bidirectional: true,
       alignment: AlignmentType.RIGHT,
       spacing: { before: 120, after: 40 },
-      keepNext: true,
       children: [rtl(group.label, { bold: true, size: 26, color })],
     }));
 
@@ -1322,7 +1314,6 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
         bidirectional: true,
         alignment: AlignmentType.RIGHT,
         spacing: { before: 14, after: 26 + spread, line: 265 },
-        keepNext: true,
         children: [
           // رقم السؤال في دايرة/بادج بنفسجي زي التصميم
           new TextRun({
@@ -1347,7 +1338,7 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
             insideHorizontal: NONE_B, insideVertical: NONE_B,
           },
           rows: [new TableRow({
-            cantSplit: true,
+            
             children: options.map((opt, i) => {
               const isCorrect = withAnswers && Number(question.correct_index) === i;
               return new TableCell({
