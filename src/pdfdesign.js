@@ -544,7 +544,9 @@ async function renderDesignPdf({ request = {}, brand = {}, questions = [], withA
   // خطة المسافات: الفراغ الفاضل في كل صفحة بيتوزّع بالتساوي بين أسئلتها،
   // وبنقلّلها لو اتسببت إن سؤال يتزحزح لصفحة تانية (يعني عدد أسئلة الصفحة قل)
   const baseStats = (probe && probe.pageStats) ? probe.pageStats : [];
-  let gaps = baseStats.map((st, i) => {
+  // مع خطة مفروضة من الورد: مفيش توزيع فراغ — الفواصل هي اللي بتحكم، فأي مسافة زيادة
+  // كانت بتزق سؤال لصفحة كمان وتكسر التطابق
+  let gaps = Array.isArray(forcedPlan) && forcedPlan.length ? baseStats.map(() => 0) : baseStats.map((st, i) => {
     if (!st || !st.items || st.items < 2 || st.free <= 3 * MM) return 0;
     // آخر صفحة: مفيش سؤال هيتزحزح بعدها، فالمسافة تقدر توصل لحد أكبر
     // سقف الزيادة: ١.٥× مسافة الديزاين الأصلية بين الأسئلة — والباقي يفضل في آخر الصفحة

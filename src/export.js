@@ -1819,7 +1819,7 @@ function designInfoRow(request, brand) {
     visuallyRightToLeft: isRtl,
     borders: noBorders(),
     // نفس ارتفاع صندوق البيانات في الـPDF (info.heightMm) — كان في الورد بيطلع أقصر وأفطس
-    rows: [new TableRow({ height: { value: mmTw(I.heightMm), rule: 'atLeast' }, children: spaced })],
+    rows: [new TableRow({ height: { value: mmTw(I.heightMm), rule: 'exact' }, children: spaced })],
   });
 }
 
@@ -2042,18 +2042,20 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
 
   const body = [];
   body.push(designTitleBlock(request, brand));
-  body.push(spacerTwips(240));
+  body.push(spacerTwips(97));
   body.push(designInfoRow(request, brand));
   body.push(spacerTwips(300));
 
   // توزيع الفراغ: بنقيس الورقة بنفس مولّد الـPDF (نفس الأرقام) وبعدين نحط المسافة الزايدة
   // بين الأقسام كـspacer، زي ما الـPDF بيعمل بالظبط.
   let sectionGapTw = 0;
-  // خطة الصفحات: من قياس الـDOCX نفسه — وهي نفس الخطة اللي الـPDF بيمشي عليها
+  // خطة الصفحات: من قياس الـPDF الحقيقي (أدق من التقدير)، والـPDF بيمشي على نفس الخطة
   let designPlan = docxPagePlan({ brand, questions, withAnswers });
   try {
     // نفس منطق PDF: المسافة بين الأقسام من الفراغ الفاضي بسقف ٤مم (مفيش مسافة أساسية كبيرة)
     const m2 = measureDesignSheet({ request, brand, questions, withAnswers });
+    // الخطة الحقيقية: توزيع الأسئلة على الصفحات من قياس الـPDF نفسه (مش تقدير)
+    if (Array.isArray(m2.plan) && m2.plan.length === questions.length) designPlan = m2.plan;
     if (m2.sections > 1 && m2.freeMm > 4) {
       const slots = Math.max(1, m2.sections - 1);
       const extra = Math.min(m2.freeMm / (slots + 2), 4);
@@ -2155,7 +2157,8 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
         page: {
           // الهيدر بياخد مساحته فوق، فالمحتوى بيبدأ تحته بدل ما يتراكب معاه في الصفحات بعد الأولى
           margin: {
-            top: mmTw((Number(D.header && D.header.heightMm) || 26) + (Number(D.header && D.header.stripeMm) || 2) + 3),
+            // المسافة بعد الشريط صفر: الـPDF بيبدأ العنوان فورًا بعد الشريط، فأي زيادة بتزحزح الصفحة كلها
+            top: mmTw((Number(D.header && D.header.heightMm) || 26) + (Number(D.header && D.header.stripeMm) || 2)),
             right: mmTw(12), bottom: mmTw(16), left: mmTw(12), header: 0, footer: mmTw(6),
           },
         },
