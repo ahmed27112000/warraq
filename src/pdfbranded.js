@@ -298,6 +298,19 @@ class Renderer {
     this.y = y + h + BS.SEC_GAP_MM * MM;
   }
 
+  /** عدد أعمدة الاختيارات: ٤ لو كل اختيار بيدخل سطر واحد، وإلا ٢×٢ مضغوط. */
+  optionCols(q, textW) {
+    const opts = q.options || [];
+    if (opts.length <= 2) return Math.max(1, opts.length);
+    const cell = textW / opts.length;
+    const inner = cell - 10 * MM;
+    if (inner < 18 * MM) return 2;
+    const { doc } = this;
+    doc.font('ar').fontSize(O_SIZE);
+    const fits = opts.every((o) => doc.widthOfString(shape(String(o || ''), this.isRtl)) <= inner);
+    return fits ? opts.length : 2;
+  }
+
   /** عرض عمود نص السؤال جوه الكارت. */
   textWidth() {
     return this.page.w - this.margin * 2 - 10 * MM - 8 * MM;
@@ -311,13 +324,19 @@ class Renderer {
     const qLines = this.wrapQuestion(this.questionDisplay(q, kind, withAnswers), Q_SIZE, textW);
     let h = pad + this.questionLinesH(qLines, Q_SIZE) + 1.4 * MM;
     if (kind === 'options') {
-      // ارتفاع صف الاختيارات = أطول اختيار بعد اللف في عموده
+      // ارتفاع صفوف الاختيارات: ٤ أعمدة لو الاختيارات قصيرة، وإلا ٢×٢
       const opts = q.options || [];
-      const colW = textW / Math.max(opts.length, 1);
+      const cols = this.optionCols(q, textW);
+      const colW = textW / Math.max(cols, 1);
       const lw = Math.max(10 * MM, colW - 10 * MM);
-      const tallest = opts.reduce((m, o) => Math.max(m, this.richHeight(String(o), lw, O_SIZE)), 0);
+      const rows = Math.ceil(opts.length / Math.max(cols, 1));
+      let rowsH = 0;
+      for (let r = 0; r < rows; r += 1) {
+        const row = opts.slice(r * cols, r * cols + cols);
+        rowsH += Math.max(OPTS_H, ...row.map((o) => this.richHeight(String(o), lw, O_SIZE)));
+      }
       // ارتفاع الكارت لازم يطابق مكان رسم الاختيارات بالظبط (OPT_TOP مش 1.4مم)
-      h += (BS.OPT_TOP_MM - 1.4) * MM + Math.max(OPTS_H, tallest);
+      h += (BS.OPT_TOP_MM - 1.4) * MM + rowsH;
     }
     if (kind === 'text' && !withAnswers) h += LINES_H;
     if (withAnswers && kind === 'text') h += 5.5 * MM;
@@ -370,12 +389,17 @@ class Renderer {
     const qLines = this.questionLinesH(qLineArr, Q_SIZE);
     let h = pad + qLines + 1.4 * MM;
     if (kind === 'options') {
-      // نفس حساب questionHeight بالظبط: أطول اختيار بعد اللف + مسافة OPT_TOP
+      // نفس حساب questionHeight بالظبط: صفوف الاختيارات + مسافة OPT_TOP
       const optsH = q.options || [];
-      const colW = textW / Math.max(optsH.length, 1);
-      const lwH = Math.max(10 * MM, colW - 10 * MM);
-      const tallestH = optsH.reduce((m, o) => Math.max(m, this.richHeight(String(o), lwH, O_SIZE)), 0);
-      h += (BS.OPT_TOP_MM - 1.4) * MM + Math.max(OPTS_H, tallestH);
+      const colsH = this.optionCols(q, textW);
+      const colWH = textW / Math.max(colsH, 1);
+      const lwH = Math.max(10 * MM, colWH - 10 * MM);
+      const rowsH = Math.ceil(optsH.length / Math.max(colsH, 1));
+      let totalRowsH = 0;
+      for (let r = 0; r < rowsH; r += 1) {
+        totalRowsH += Math.max(OPTS_H, ...optsH.slice(r * colsH, r * colsH + colsH).map((o) => this.richHeight(String(o), lwH, O_SIZE)));
+      }
+      h += (BS.OPT_TOP_MM - 1.4) * MM + totalRowsH;
     }
     if (kind === 'text' && !withAnswers) h += LINES_H;
     if (withAnswers && kind === 'text') h += 6 * MM;
@@ -418,11 +442,15 @@ class Renderer {
 
     if (kind === 'options') {
       const opts = q.options || [];
-      const colW = textW / Math.max(opts.length, 1);
+      const cols = this.optionCols(q, textW);
+      const colW = textW / Math.max(cols, 1);
+      const rowH = Math.max(OPTS_H, ...opts.slice(0, cols).map((o) => this.richHeight(String(o), Math.max(10 * MM, colW - 10 * MM), O_SIZE)));
       const letters = this.brand.letters || (this.isRtl ? ['أ', 'ب', 'ج', 'د'] : ['A', 'B', 'C', 'D']);
       opts.forEach((opt, i) => {
-        const cx = this.isRtl ? tx + textW - colW * (i + 1) : tx + colW * i;
-        const cy = ty;
+        const row = Math.floor(i / cols);
+        const col = i % cols;
+        const cx = this.isRtl ? tx + textW - colW * (col + 1) : tx + colW * col;
+        const cy = ty + row * rowH;
         const r = 3.0 * MM;
         const circleX = this.isRtl ? cx + colW - r : cx + r;
         doc.circle(circleX, cy + r, r).lineWidth(0.3).strokeColor(COLORS.option).stroke();

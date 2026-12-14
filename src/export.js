@@ -452,7 +452,7 @@ function optionGrid(options, { letters, mark = null } = {}) {
       cells.push(new TableCell({
         width: { size: 50, type: WidthType.PERCENTAGE },
         borders: { top: NONE_BORDER, bottom: NONE_BORDER, left: NONE_BORDER, right: NONE_BORDER },
-        margins: { top: 20, bottom: 20, left: 60, right: 60 },
+        margins: { top: 8, bottom: 8, left: 50, right: 50 },
         children: [new Paragraph({
           bidirectional: true,
           alignment: AlignmentType.RIGHT,
@@ -1003,7 +1003,7 @@ function brandedOptions(options, { color, letters, brand, mark = null }) {
     return new TableCell({
       width: { size: width, type: WidthType.PERCENTAGE },
       borders: noBorders(),
-      margins: { top: 20, bottom: 20, left: 60, right: 60 },
+      margins: { top: 8, bottom: 8, left: 50, right: 50 },
       verticalAlign: VerticalAlign.CENTER,
       children: [new Paragraph({
         bidirectional: isRtl,
