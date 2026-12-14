@@ -766,7 +766,7 @@ function brandedHeader({ brand }) {
   });
 }
 
-function brandedFooter({ brand }) {
+function brandedFooter({ brand, pageLabel = null }) {
   const { isRtl, name } = brandedNames(brand);
   const P = BRANDED[isRtl ? 'ar' : 'en'];
   const phone = brand.phone || '';
@@ -790,7 +790,10 @@ function brandedFooter({ brand }) {
     36, P.purple, isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
   );
   // نفس صيغة الـPDF: «1 من 1»
-  const pageCell = cell((isRtl ? [
+  const pageCell = cell((pageLabel ? [
+    // سكشن لكل صفحة: النص ثابت ورقمه معروف من خطة الصفحات، فبيطلع عربي-هندي زي الـPDF
+    new TextRun({ text: pageLabel, size: 24, bold: true, color: '1F1F1F', font: NUM_FONT }),
+  ] : isRtl ? [
     // RTL: أول ران بيظهر على اليمين — عشان كده الترتيب معكوس ليطلع «1 من 2»
     new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 24, bold: true, color: '1F1F1F', font: FONT }),
     new TextRun({ text: ' من ', size: 24, bold: true, color: '1F1F1F', font: FONT }),
@@ -1157,14 +1160,12 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
       qi2 += 1;
     });
   }
-  // فاصل صفحة حسب الخطة المشتركة (مش <w:br> صريح — pageBreakBefore مسموح في حارس الجودة)
+  // فاصل صفحة: بنسجّل بداية كل صفحة، وبعد البناء بنعمل سكشن لكل صفحة
+  // (سكشن لكل صفحة = فوتر بنص ثابت «١ من ٢» بأرقام عربي-هندي زي الـPDF)
+  const pageBreaks = [];
   const breakHere = () => {
-    body.push(new Paragraph({
-      pageBreakBefore: true,
-      bidirectional: isRtl,
-      spacing: { before: 0, after: 0, line: 20, lineRule: 'exact' },
-      children: [new TextRun({ text: '', size: 2 })],
-    }));
+    if (pageBreaks.length === 0 && body.length > 0) pageBreaks.push(body.length);
+    else if (body.length > (pageBreaks[pageBreaks.length - 1] || 0)) pageBreaks.push(body.length);
   };
   // مساحة القسم بتتظبط على الفراغ الحقيقي — نفس الرقم اللي الـPDF بيمشي عليه
   // نفس رقم الخطة بالظبط (لو الخطة محسوبة) عشان الـDOCX والـPDF يمشوا على مسافة واحدة
@@ -1321,20 +1322,44 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
     body.push(line([rtl(lb(brand).noQuestions, { size: 26, color: '7A8794' })]));
   }
 
+  // تقسيم الصفحات على سكاشن: كل سكشن = صفحة، وفوترة بنص ثابت عربي-هندي
+  const pageChunks = [];
+  {
+    let st = 0;
+    pageBreaks.forEach((idx) => {
+      if (idx > st && idx <= body.length) { pageChunks.push(body.slice(st, idx)); st = idx; }
+    });
+    pageChunks.push(body.slice(st));
+  }
+  const tailParagraph = () => new Paragraph({
+    bidirectional: isRtl,
+    spacing: { before: 0, after: 0, line: 20, lineRule: 'exact' },
+    children: [new TextRun({ text: '', size: 2 })],
+  });
+  const totalPages = pageChunks.length;
+  const pageWord = isRtl ? 'من' : 'of';
+  const sections = pageChunks.map((children, i) => ({
+    properties: {
+      type: i === 0 ? undefined : 'nextPage',
+      page: {
+        margin: { top: 1100, right: 420, bottom: 900, left: 420, header: 300, footer: 300 },
+      },
+    },
+    headers: { default: brandedHeader({ brand }) },
+    footers: {
+      default: brandedFooter({
+        brand,
+        pageLabel: `${toDigits(i + 1, isRtl ? 'ar' : 'en')} ${pageWord} ${toDigits(totalPages, isRtl ? 'ar' : 'en')}`,
+      }),
+    },
+    children: [...children, tailParagraph()],
+  }));
+
   const doc = new Document({
     creator: brand.name || 'ورّاق',
     title: (request && request.title) || lb(brand).exam,
     styles: { default: { document: { run: { font: FONT, size: 26 } } } },
-    sections: [{
-      properties: {
-        page: {
-          margin: { top: 1100, right: 420, bottom: 900, left: 420, header: 300, footer: 300 },
-        },
-      },
-      headers: { default: brandedHeader({ brand }) },
-      footers: { default: brandedFooter({ brand }) },
-      children: body,
-    }],
+    sections,
   });
 
   return Packer.toBuffer(doc)
