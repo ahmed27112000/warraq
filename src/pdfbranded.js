@@ -91,6 +91,48 @@ class Renderer {
 
 
   /** نص عادي بمحاذاة الجهة الصحيحة (المحرك بيتولى تشكيل العربي وترتيبه). */
+  /** لف نص السؤال يدويًا: بنعرف آخر سطر بالظبط (مكان القوسين) ونمنع سطر بكلمة واحدة. */
+  wrapQuestion(str, size, width) {
+    const { doc } = this;
+    doc.font('arB').fontSize(size);
+    const measure = (t) => doc.widthOfString(shape(t, this.isRtl));
+    const words = String(str).split(/\s+/).filter(Boolean);
+    const lines = [];
+    let cur = '';
+    words.forEach((w) => {
+      const next = cur ? `${cur} ${w}` : w;
+      if (!cur || measure(next) <= width) cur = next;
+      else { lines.push(cur); cur = w; }
+    });
+    if (cur) lines.push(cur);
+    // سطر أخير ضيق (كلمة واحدة أو قوسين لوحدهم): بننقل كلمات من السطر اللي قبله
+    // عشان التقسيم يبان متوازن ومايبقاش فيه سطر شبه فاضي
+    let guard = 0;
+    while (lines.length > 1 && guard < 6) {
+      guard += 1;
+      const last = lines[lines.length - 1];
+      const prev = lines[lines.length - 2].split(' ');
+      if (prev.length <= 1) break;
+      if (measure(last) >= width * 0.3) break;
+      const moved = prev.pop();
+      lines[lines.length - 2] = prev.join(' ');
+      lines[lines.length - 1] = `${moved} ${last}`;
+    }
+    return lines;
+  }
+
+  /** نص السؤال زي ما بيتعرض: صح/خطأ بيتحط القوس في آخر العبارة (زي الـDOCX بالظبط). */
+  questionDisplay(q, kind, withAnswers) {
+    const base = cleanText(q.text || '');
+    if (kind !== 'truefalse' || withAnswers) return base;
+    return `${base}    (   )`;
+  }
+
+  /** ارتفاع سطور السؤال (نقاط) بنفس لفّنا اليدوي. */
+  questionLinesH(lines, size) {
+    return lines.length * size * BS.LINE_FACTOR;
+  }
+
   richText(str, x, y, { size = 10, bold = false, color = COLORS.ink, width = 0, align = 'right' } = {}) {
     const { doc } = this;
     doc.font(bold ? 'arB' : 'ar').fontSize(size).fillColor(color);
@@ -263,7 +305,8 @@ class Renderer {
     const textW = this.textWidth();
     const kind = kindOf(q);
     const pad = PAD;
-    let h = pad + this.richHeight(cleanText(q.text || ''), textW, Q_SIZE) + 1.4 * MM;
+    const qLines = this.wrapQuestion(this.questionDisplay(q, kind, withAnswers), Q_SIZE, textW);
+    let h = pad + this.questionLinesH(qLines, Q_SIZE) + 1.4 * MM;
     if (kind === 'options') {
       // ارتفاع صف الاختيارات = أطول اختيار بعد اللف في عموده
       const opts = q.options || [];
@@ -317,8 +360,9 @@ class Renderer {
     if (withAnswers && kind === 'text') body.push({ t: 'ans', s: q.model_answer || '' });
 
     // الارتفاع محسوب برّه في questionHeight (تخطيط الصفحات بقى مسؤول عن تقسيمها)
-    const qStr = cleanText(q.text || '');
-    const qLines = this.richHeight(qStr, textW, Q_SIZE);
+    const qStr = this.questionDisplay(q, kind, withAnswers);
+    const qLineArr = this.wrapQuestion(qStr, Q_SIZE, textW);
+    const qLines = this.questionLinesH(qLineArr, Q_SIZE);
     let h = pad + qLines + 1.4 * MM;
     if (kind === 'options') {
       // نفس حساب questionHeight بالظبط: أطول اختيار بعد اللف + مسافة OPT_TOP
@@ -344,13 +388,26 @@ class Renderer {
 
     const tx = this.isRtl ? x + pad : x + numW + pad;
     let ty = y + padTop;
-    const used = this.richText(qStr, tx, ty, { size: Q_SIZE, bold: true, width: textW, align: this.isRtl ? 'right' : 'left' });
-    if (kind === 'truefalse') {
-      const mark = withAnswers ? (String(q.tf_answer || q.model_answer || '').toLowerCase() === 'false' ? '✗' : '✓') : '     ';
-      const bw = 16 * MM;
-      const bx = this.isRtl ? tx + textW - used - bw : tx + used + 1 * MM;
+    const lineH = Q_SIZE * BS.LINE_FACTOR;
+    doc.font('arB').fontSize(Q_SIZE).fillColor(COLORS.ink);
+    qLineArr.forEach((line, li) => {
+      doc.text(shape(line, this.isRtl), tx, ty + li * lineH, {
+        width: textW, align: this.isRtl ? 'right' : 'left', lineGap: 0, features: [], lineBreak: false,
+      });
+    });
+    if (kind === 'truefalse' && withAnswers) {
+      // القوسين بعد آخر كلمة في آخر سطر، جوّه حدود المحتوى
+      const mark = String(q.tf_answer || q.model_answer || '').toLowerCase() === 'false' ? '✗' : '✓';
+      const lastLine = qLineArr[qLineArr.length - 1] || '';
+      doc.font('arB').fontSize(Q_SIZE);
+      const lastW = doc.widthOfString(shape(lastLine, this.isRtl));
+      const bw = 12 * MM;
+      const lastY = ty + (qLineArr.length - 1) * lineH;
+      const bx = this.isRtl
+        ? Math.max(tx, tx + textW - lastW - bw - 1 * MM)
+        : Math.min(tx + textW - bw, tx + lastW + 1 * MM);
       doc.font('sym').fontSize(10.5).fillColor(COLORS.ink);
-      doc.text(`( ${mark} )`, bx, ty, { lineBreak: false, width: bw, features: [] });
+      doc.text(`( ${mark} )`, bx, lastY, { lineBreak: false, width: bw, features: [] });
     }
     ty += qLines + 2 * MM;
 
