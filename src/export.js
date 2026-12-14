@@ -871,12 +871,12 @@ function brandedInfoRow(request, brand) {
     ? [
       [`${L.name}: `, dotted],
       [`${L.klass}: `, dotted],
-      [`${L.marks}: `, brand.marks ? String(brand.marks) : dotted],
+      [`${L.marks}: `, brand.marks ? toDigits(String(brand.marks), isRtl ? 'ar' : 'en') : dotted],
     ]
     : [
       [`${L.name}: `, dotted],
       [`${L.klass}: `, dotted],
-      [`${L.marks}: `, brand.marks ? String(brand.marks) : dotted],
+      [`${L.marks}: `, brand.marks ? toDigits(String(brand.marks), isRtl ? 'ar' : 'en') : dotted],
     ];
 
   const border = { style: BorderStyle.SINGLE, size: 6, color: P.infoBorder };
@@ -920,7 +920,7 @@ function brandedSectionHead(index, color, text, brand) {
     children: [new Paragraph({
       alignment: AlignmentType.CENTER,
       spacing: { before: 0, after: 0, line: mmTw(BS.NUM_PT * 0.3528), lineRule: 'exact' },
-      children: [new TextRun({ text: String(index + 1), bold: true, size: BS.NUM_PT * 2, color, font: FONT })],
+      children: [new TextRun({ text: toDigits(index + 1, isRtl ? 'ar' : 'en'), bold: true, size: BS.NUM_PT * 2, color, font: FONT })],
     })],
   });
   const barCell = new TableCell({
@@ -960,7 +960,7 @@ function brandedQuestionBand(number, color, brand, children, opts = {}) {
     children: [new Paragraph({
       alignment: AlignmentType.CENTER,
       spacing: { before: 0, after: 0 },
-      children: [new TextRun({ text: String(number), bold: true, size: 26, color: 'FFFFFF', font: FONT })],
+      children: [new TextRun({ text: toDigits(number, isRtl ? 'ar' : 'en'), bold: true, size: 26, color: 'FFFFFF', font: FONT })],
     })],
   });
   const textCell = new TableCell({
@@ -988,7 +988,7 @@ function brandedOptions(options, { color, letters, brand, mark = null }) {
   const width = Math.floor(100 / Math.max(1, options.length));
   const cells = options.map((opt, i) => {
     const isCorrect = mark !== null && Number(mark) === i;
-    const letter = letters[i] || i + 1;
+    const letter = letters[i] || toDigits(i + 1, isRtl ? 'ar' : 'en');
     return new TableCell({
       width: { size: width, type: WidthType.PERCENTAGE },
       borders: noBorders(),
@@ -1064,7 +1064,21 @@ function brandedEstimate(question, kind, withAnswers) {
 }
 
 // أقصى ارتفاع للمحتوى في صفحة A4 بالتويبس (بعد الهيدر والفوتر)
-const BRANDED_USABLE = 15300;
+const BRANDED_USABLE = Math.round(BS.USABLE_MM * 56.6929);
+
+/**
+ * مساحة قسم جديد: بتتوسّع لحد SEC_LEAD_MM لو فيه فراغ، وبتصغر لصفر لو المحتوى مضغوط.
+ * نفس الرقم بيتستخدم في الـDOCX وفي خطة الصفحات اللي الـPDF بيمشي عليها.
+ */
+function brandedLeadMm(groups, withAnswers) {
+  if (!groups.length) return 0;
+  const qH = groups.reduce((sum, g) => sum + g.items.reduce((s2, q) => s2 + brandedEstimate(q, g.kind, withAnswers), 0), 0);
+  const headTw = groups.length * mmTw(BS.SEC_BAR_MM + BS.SEC_GAP_MM);
+  const avail = BRANDED_USABLE - headTw - qH;
+  if (groups.length < 2) return 0;
+  const per = (avail / (groups.length - 1)) / MM_TW;
+  return Math.max(0, Math.min(BS.SEC_LEAD_MM, per));
+}
 
 async function buildBrandedDoc({ request, brand, questions = [], withAnswers = false }) {
   if (!isDefaultDesign(brand.design)) {
@@ -1090,11 +1104,13 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
 
   // بلوكات الصفحة: عنوان قسم أو سؤال
   const blocks = [];
+  let qNo = 0;
   groups.forEach((group, gi) => {
     blocks.push({ type: 'head', index: gi, kind: group.kind, typeName: group.typeName, h: 760 });
     group.items.forEach((q, qi) => {
+      qNo += 1;
       blocks.push({
-        type: 'q', q, index: gi, number: qi + 1, kind: group.kind, typeName: group.typeName,
+        type: 'q', q, index: gi, number: qNo, kind: group.kind, typeName: group.typeName,
         h: brandedEstimate(q, group.kind, withAnswers),
       });
     });
@@ -1107,8 +1123,10 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
   // نفس مساحة الـPDF بين بوكس البيانات وأول شريط قسم
   body.push(spacerTwips(mmTw(BS.FIRST_HEAD_MM)));
   let headsSoFar = 0;
+  // مساحة القسم بتتظبط على الفراغ الحقيقي — نفس الرقم اللي الـPDF بيمشي عليه
+  const leadTw = mmTw(brandedLeadMm(groups, withAnswers));
   const pushSectionHead = (gi, kind, color, typeName, lead = true) => {
-    if (lead && headsSoFar > 0) body.push(spacerTwips(mmTw(BS.SEC_LEAD_MM)));
+    if (lead && headsSoFar > 0 && leadTw > 0) body.push(spacerTwips(leadTw));
     body.push(brandedSectionHead(gi, color, brandedSectionTitle(kind, gi, brand, typeName), brand));
     body.push(spacerTwips(mmTw(BS.SEC_GAP_MM)));
     headsSoFar += 1;
@@ -2049,8 +2067,12 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
 const DOCX_PAGE_MM = 228; // ارتفاع آمن للصفحة جوه الـDOCX (أقل من مساحة الـPDF)
 function docxPagePlan({ brand = {}, questions = [], withAnswers = false } = {}) {
   const D = brand.design || {};
+  const branded = isDefaultDesign(brand.design);
   const contentMm = 186;
-  const lineMm = (pt) => Number(pt || 12) * 0.352778 * 1.32;
+  // القالب الافتراضي بيقيس بنفس أرقام branded-style المشتركة مع الـPDF
+  const lineMm = branded
+    ? (pt) => Number(pt || 12) * 0.352778 * BS.LINE_FACTOR
+    : (pt) => Number(pt || 12) * 0.352778 * 1.32;
   const groups = [];
   questions.forEach((q) => {
     const key = sectionKey(q);
@@ -2060,10 +2082,27 @@ function docxPagePlan({ brand = {}, questions = [], withAnswers = false } = {}) 
   });
   const plan = [];
   let page = 0;
-  let y = 62; // هيدر + بلوك العنوان + صف البيانات
+  let y = branded ? BS.FIRST_HEAD_MM + BS.SEC_BAR_MM + BS.SEC_GAP_MM : 62; // هيدر + بلوك العنوان + صف البيانات
+  const pageMm = branded ? 267 : DOCX_PAGE_MM;
   const textH = (text, size) => Math.max(1, Math.ceil(measureMm(String(text || ''), { font: 'cairo-r', size }) / (contentMm - 10))) * lineMm(size);
   const qHeight = (q) => {
     const kind = brandedKindOf(q);
+    if (branded) {
+      const textH2 = Math.max(1, Math.ceil(measureMm(String(q.text || ''), { font: 'cairo-r', size: BS.Q_PT }) / (contentMm - 2 * BS.CARD_PAD_MM - 10))) * lineMm(BS.Q_PT);
+      let h = textH2 + 2 * BS.CARD_PAD_MM + BS.CARD_GAP_MM;
+      if (kind === 'options') {
+        const opts = Array.isArray(q.options) ? q.options : [];
+        const cols = Math.max(1, opts.length);
+        const cellMm = (contentMm - 2 * BS.CARD_PAD_MM) / cols;
+        const lines = Math.max(1, ...opts.map((o) => Math.ceil(measureMm(String(o || ''), { font: 'cairo-r', size: BS.OPT_PT }) / Math.max(4, cellMm - 8))));
+        h += BS.OPT_TOP_MM + Math.max(BS.OPT_ROW_MM, lines * lineMm(BS.OPT_PT));
+      } else if (kind === 'text' && !withAnswers) {
+        h += BS.Q_AFTER_MM + BS.ANS_BLOCK_MM;
+      } else if (withAnswers) {
+        h += 5;
+      }
+      return h;
+    }
     const size = (D.question && D.question.sizePt) || 13;
     let h = textH(q.text, size) + 1.2;
     if (kind === 'options') {
@@ -2085,18 +2124,19 @@ function docxPagePlan({ brand = {}, questions = [], withAnswers = false } = {}) 
     }
     return h;
   };
+  const planLeadMm = branded ? brandedLeadMm(groups.map((g) => ({ ...g, kind: brandedKindOf(g.items[0]) })), withAnswers) : 0;
   groups.forEach((g, gi) => {
-    const headH = 14;
+    const headH = branded ? BS.SEC_BAR_MM + BS.SEC_GAP_MM + (gi > 0 ? planLeadMm : 0) : 14;
     const firstH = g.items.length ? qHeight(g.items[0]) : 0;
-    if (gi > 0 && y + headH + firstH > DOCX_PAGE_MM) { page += 1; y = 18; }
+    if (gi > 0 && y + headH + firstH > pageMm) { page += 1; y = branded ? 4 : 18; }
     y += headH;
     g.items.forEach((q) => {
       const h = qHeight(q);
-      if (y + h > DOCX_PAGE_MM) { page += 1; y = 18; }
+      if (y + h > pageMm) { page += 1; y = branded ? 4 : 18; }
       plan.push(page);
-      y += h + 2.7;
+      y += h + (branded ? 0 : 2.7);
     });
-    y += 2;
+    y += branded ? 0 : 2;
   });
   return plan;
 }

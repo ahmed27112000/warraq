@@ -10,6 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const PDFDocument = require('pdfkit');
 const { kindOf: sectionKindOf, sectionKey, sectionTitle, cleanText } = require('./sections');
+const { toDigits } = require('./digits');
 
 
 const FONT_DIR = path.join(__dirname, '..', 'public', 'assets', 'fonts');
@@ -206,9 +207,10 @@ class Renderer {
     const x = this.margin;
     const w = this.page.w - this.margin * 2;
     doc.rect(x, y, w, h).fill(COLORS.info);
+    const marksText = toDigits(String(request.total_marks || ''), this.isRtl ? 'ar' : 'en');
     const cells = this.isRtl
-      ? [['الاسم:', null], ['الفصل:', null], ['الدرجة:', String(request.total_marks || '')]]
-      : [['Name:', null], ['Class:', null], ['Marks:', String(request.total_marks || '')]];
+      ? [['الاسم:', null], ['الفصل:', null], ['الدرجة:', marksText]]
+      : [['Name:', null], ['Class:', null], ['Marks:', marksText]];
     const cw = w / cells.length;
     cells.forEach((c, i) => {
       const cx = this.isRtl ? x + w - cw * (i + 1) : x + cw * i;
@@ -238,7 +240,7 @@ class Renderer {
     const barW = w - numW;
     doc.rect(barX, y, barW, h).fill(color);
     doc.rect(numX, y, numW, h).lineWidth(0.5 * MM).strokeColor('#111111').stroke();
-    this.text(String(index + 1), numX, y + (h - 12) / 2, { size: 12, bold: true, width: numW, align: 'center' });
+    this.text(toDigits(index + 1, this.isRtl ? 'ar' : 'en'), numX, y + (h - 12) / 2, { size: 12, bold: true, width: numW, align: 'center' });
     this.symbolLine(sectionTitle(kind, index, typeName, this.isRtl), barX + 3 * MM, y + (h - 11) / 2 + 1, {
       size: 12, bold: true, color: '#FFFFFF', width: barW - 6 * MM, align: this.isRtl ? 'right' : 'left',
     });
@@ -324,7 +326,7 @@ class Renderer {
     doc.rect(cellX, y, numW, h).fill(color);
     const cardX = this.isRtl ? x : x + numW;
     doc.rect(cardX, y, w - numW, h).fill(COLORS.card);
-    this.text(String(number), cellX, y + padTop, { size: 12, bold: true, color: '#FFFFFF', width: numW, align: 'center' });
+    this.text(toDigits(number, this.isRtl ? 'ar' : 'en'), cellX, y + padTop, { size: 12, bold: true, color: '#FFFFFF', width: numW, align: 'center' });
 
     const tx = this.isRtl ? x + pad : x + numW + pad;
     let ty = y + padTop;
@@ -348,11 +350,12 @@ class Renderer {
         const r = 3.0 * MM;
         const circleX = this.isRtl ? cx + colW - r : cx + r;
         doc.circle(circleX, cy + r, r).lineWidth(0.3).strokeColor(COLORS.option).stroke();
-        this.text(letters[i] || String(i + 1), circleX - r, cy + r - 5.2, { size: 8, bold: true, color: COLORS.option, width: r * 2, align: 'center' });
+        this.text(letters[i] || toDigits(i + 1, this.isRtl ? 'ar' : 'en'), circleX - r, cy + r - 5.2, { size: 8, bold: true, color: COLORS.option, width: r * 2, align: 'center' });
         const label = String(opt);
-        const gap = 2 * MM;
-        const lx = this.isRtl ? cx : cx + r * 2 + gap;
-        const lw = colW - r * 2 - gap * 2;
+        // نفس عرض نص الاختيار في الـDOCX (حشو 1.6مم + مكان الدايرة) عشان اللف يتطابق
+        const padOpt = BS.CARD_PAD_MM * MM;
+        const lx = this.isRtl ? cx + padOpt : cx + r * 2 + padOpt;
+        const lw = colW - r * 2 - padOpt * 2;
         this.richText(label, lx, cy + 1, { size: O_SIZE, color: withAnswers && Number(q.correct_index) === i ? COLORS.option : COLORS.ink, width: lw, align: this.isRtl ? 'right' : 'left' });
       });
     }
@@ -399,12 +402,14 @@ class Renderer {
 
     this.text(this.brand.name || '', nameX + 6 * MM, y + (h - 10) / 2, { size: 9, bold: true, color: '#FFFFFF', width: nameW - 12 * MM, align: this.isRtl ? 'right' : 'left' });
     this.text(this.brand.phone || '—', phoneX + 6 * MM, y + (h - 10) / 2, { size: 9, bold: true, color: '#FFFFFF', width: phoneW - 12 * MM, align: this.isRtl ? 'left' : 'right' });
-    const pageLabel = this.isRtl ? `${pageNo} من ${totalPages}` : `${pageNo} of ${totalPages}`;
+    const pageLabel = this.isRtl
+      ? `${toDigits(pageNo, 'ar')} من ${toDigits(totalPages, 'ar')}`
+      : `${pageNo} of ${totalPages}`;
     this.text(pageLabel, pageX, y + (h - 10) / 2, { size: 9, bold: true, color: '#1F1F1F', width: pageW, align: 'center' });
   }
 }
 
-async function renderBrandedPdf({ request = {}, brand = {}, questions = [], withAnswers = false, onLayout = null } = {}) {
+async function renderBrandedPdf({ request = {}, brand = {}, questions = [], withAnswers = false, onLayout = null, forcedPlan = null } = {}) {
   const isRtl = String(brand.lang || '').toLowerCase() !== 'en';
   const doc = new PDFDocument({ size: 'A4', margin: 0, autoFirstPage: true, bufferPages: true });
   // Amiri هو الأساس (نسخ فيه presentation forms وبيرسم صح في pdfkit)، وDejaVu احتياطي لو الملف مش موجود
@@ -447,7 +452,7 @@ async function renderBrandedPdf({ request = {}, brand = {}, questions = [], with
       if (key !== skey) {
         sgi += 1;
         skey = key;
-        num = 0;
+        // الترقيم متصل على مستوى الورقة: ١..٢٠ مش بيبدأ من جديد مع كل قسم
         list.push({ type: 'section', gi: sgi, kind, typeName, color: palette[sgi % palette.length], h: r.sectionBlockHeight() });
       }
       num += 1;
@@ -522,11 +527,37 @@ async function renderBrandedPdf({ request = {}, brand = {}, questions = [], with
     return { pages, totalH };
   };
 
+  // خطة صفحات واحدة للاتنين: لو جات خطة من مولّد الـDOCX بنمشي عليها بالظبط،
+  // وبنرجع للتقسيم التلقائي بس لو الخطة مش متسقة مع قياسات الـPDF (صفحة مش مستوعبة).
+  const paginateByPlan = (blks) => {
+    const qs = blks.filter((b) => b.type === 'question');
+    if (!Array.isArray(forcedPlan) || forcedPlan.length !== qs.length) return null;
+    const pages = [];
+    let pending = null;
+    let qi = -1;
+    blks.forEach((b) => {
+      if (b.type === 'section') { pending = b; return; }
+      qi += 1;
+      const target = Math.max(0, Number(forcedPlan[qi]) || 0);
+      while (pages.length <= target) pages.push([]);
+      if (pending) { pages[target].push(pending); pending = null; }
+      pages[target].push(b);
+    });
+    for (let i = 0; i < pages.length; i += 1) {
+      if (!pages[i].length) return null;
+      const cap = capOf(i, pages[i][0]);
+      const used = pages[i].reduce((sum, b) => sum + b.h, 0);
+      if (used > cap) return null;
+    }
+    return { pages, totalH: blks.reduce((sum, b) => sum + b.h, 0) };
+  };
+
   // لو تقليل المسافة بين الكروت شوية بيوفّر صفحة كاملة، نعملها (مفيش صفحة شبه فاضية)
   let blocks = buildBlocks();
-  let layout = paginate(blocks);
+  let layout = paginateByPlan(blocks) || paginate(blocks);
   let bestGap = r.cardGap;
   for (const gapMm of [3.0, 2.5, 2.0]) {
+    if (forcedPlan) break;
     if (layout.pages.length <= 1) break;
     r.cardGap = gapMm * MM;
     const trialBlocks = buildBlocks();
