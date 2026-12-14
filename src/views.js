@@ -503,9 +503,10 @@ function layout({ title, user, active = '', body, flash = '', csrf = '', theme =
         <svg viewBox="0 0 18 18"><path d="M3 4.6h12M3 9h12M3 13.4h12"/></svg>
       </button>
       <div class="sp"></div>
+      <!-- عيب #24: أزرار حقيقية بدل <i> — بتشتغل بالكيبورد وليها aria-pressed -->
       <div class="tgl" id="wq-theme" role="group" aria-label="الوضع الليلي">
-        <i class="on" data-theme="light" title="نهاري"><svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="3.1"/><path d="M9 1.6v1.8M9 14.6v1.8M1.6 9h1.8M14.6 9h1.8M3.8 3.8l1.3 1.3M12.9 12.9l1.3 1.3M14.2 3.8l-1.3 1.3M5.1 12.9l-1.3 1.3"/></svg></i>
-        <i data-theme="dark" title="ليلي"><svg viewBox="0 0 18 18"><path d="M14.6 11.2A6.6 6.6 0 0 1 6.8 3.4a6.6 6.6 0 1 0 7.8 7.8z"/></svg></i>
+        <button class="on" type="button" data-theme="light" title="نهاري" aria-label="الوضع النهاري" aria-pressed="true"><svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="3.1"/><path d="M9 1.6v1.8M9 14.6v1.8M1.6 9h1.8M14.6 9h1.8M3.8 3.8l1.3 1.3M12.9 12.9l1.3 1.3M14.2 3.8l-1.3 1.3M5.1 12.9l-1.3 1.3"/></svg></button>
+        <button type="button" data-theme="dark" title="ليلي" aria-label="الوضع الليلي" aria-pressed="false"><svg viewBox="0 0 18 18"><path d="M14.6 11.2A6.6 6.6 0 0 1 6.8 3.4a6.6 6.6 0 1 0 7.8 7.8z"/></svg></button>
       </div>
       <div class="av">${esc((user && user.name ? user.name.trim().charAt(0) : '?'))}</div>
       <form method="post" action="/logout">

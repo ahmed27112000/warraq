@@ -38,10 +38,11 @@
 .wq .brand span{display:block;font:500 12px/1 'IBM Plex Sans Arabic';letter-spacing:2.2px;color:var(--mut);margin-top:5px}
 .wq .top .sp{flex:1}
 .wq .tgl{display:flex;align-items:center;gap:2px;padding:3px;border-radius:999px;border:1px solid var(--bord);background:var(--card)}
-.wq .tgl i{width:22px;height:22px;border-radius:50%;display:grid;place-items:center}
+.wq .tgl button{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:none;border:0;padding:0;cursor:pointer;color:inherit}
 .wq .tgl svg{width:12px;height:12px;stroke:var(--mut);fill:none;stroke-width:1.5}
-.wq .tgl i.on{background:var(--chip)}
-.wq .tgl i.on svg{stroke:var(--ink)}
+.wq .tgl button.on{background:var(--chip)}
+.wq .tgl button.on svg{stroke:var(--ink)}
+.wq .tgl button:focus-visible{outline:2px solid var(--acc,#1a73a7);outline-offset:2px}
 .wq .lang{display:flex;align-items:center;gap:5px;height:28px;padding:0 9px;border-radius:999px;border:1px solid var(--bord);background:var(--card);
   font:600 12px/1 'IBM Plex Sans Arabic';color:var(--ink2)}
 .wq .lang svg{width:12px;height:12px;stroke:var(--mut);fill:none;stroke-width:1.4}
@@ -388,7 +389,9 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
     padding-inline-start: 252px;
     transition: padding-inline-start .18s ease;
   }
-  html.side-off #wq.d, html.side-off #wq.wq { padding-inline-start: 0; }
+  /* فوق 900 القائمة ثابتة — مفيش «قائمة مخفية» تتفتح بهامبرجر (كانت بتفضل مخفية
+     والزرار نفسه مخفي، فالمستخدم يقدر يوصلها بالكيبورد بس) */
+  html.side-off #wq.d, html.side-off #wq.wq { padding-inline-start: 252px; }
   #wq .wq-side { display: flex !important; }
   /* فوق 900 القائمة ثابتة دايمًا: مفيش هامبرجر ومفيش سكريم */
   #wq .side-toggle { display: none !important; }
@@ -519,6 +522,34 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
 .wq .side-toggle { width: 36px; height: 36px; }
 .wq .tab { min-height: 34px; display: inline-flex; align-items: center; }
 .wq .quick-nav { min-height: 40px; display: inline-flex; align-items: center; }
+
+/* عيب #19: شريط التثبيت كان من غير أي تنسيق (بيتكسر ويغطي الهيدر على الموبايل) */
+.wq .install-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  margin: 0 0 10px; padding: 10px 12px; border-radius: 12px;
+  background: var(--card); border: 1px solid var(--bord); box-shadow: 0 2px 10px rgba(16,24,40,.06);
+  font-size: 13px; color: var(--ink);
+}
+.wq .install-bar-text { font-weight: 600; }
+.wq .install-bar-actions { display: flex; align-items: center; gap: 8px; }
+.wq .install-bar-btn {
+  border: 0; border-radius: 10px; background: var(--acc, #1a73a7); color: #fff;
+  font: inherit; cursor: pointer;
+}
+.wq .install-bar-close {
+  border: 1px solid var(--bord); border-radius: 10px; background: none;
+  color: var(--ink2); font: inherit; line-height: 1; cursor: pointer;
+}
+@media (max-width: 520px) {
+  .wq .install-bar { margin-inline: 0; padding: 8px 10px; font-size: 12.5px; }
+}
+
+/* عيب #10: إجراءات الطلب في الأدمن (حذف/أرشفة) كانت متكسرة المحاذاة */
+.wq .danger-zone { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap;
+  border-top: 1px dashed var(--bord); padding-top: 10px; margin-top: 10px; }
+.wq .danger-zone .field { margin: 0; min-width: 150px; }
+.wq .danger-zone .field input { padding: 6px 8px; }
+
 .wq .install-bar-close { min-width: 34px; min-height: 34px; }
 .wq .install-bar-btn { min-height: 34px; padding: 0 12px; font-size: 13px; }
 
@@ -545,8 +576,8 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
   .wq .lang, .wq .side-toggle, .wq select,
   .wq input:not([type=checkbox]):not([type=radio]) { min-height: 44px; }
   .wq .btn-sm, .wq .btn-xs { min-height: 44px; }
-  .wq .tgl i { width: 44px; height: 44px; }
-  .wq .tgl i svg { width: 18px; height: 18px; }
+  .wq .tgl button { width: 44px; height: 44px; }
+  .wq .tgl button svg { width: 18px; height: 18px; }
   .wq .nav a { min-height: 56px; }
   .wq .back, .wq .cell-link, .wq .hd a, .wq .row a { display: inline-flex; align-items: center; min-height: 44px; }
 }

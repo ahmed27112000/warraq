@@ -248,16 +248,20 @@
     if (!root || !box) return;
     const apply = (mode) => {
       root.classList.toggle('dark', mode === 'dark');
-      box.querySelectorAll('i').forEach((i) => i.classList.toggle('on', i.dataset.theme === mode));
+      box.querySelectorAll('[data-theme]').forEach((el) => {
+        const on = el.dataset.theme === mode;
+        el.classList.toggle('on', on);
+        el.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
       try { localStorage.setItem(KEY, mode); } catch (e) {}
     };
     let saved = null;
     try { saved = localStorage.getItem(KEY); } catch (e) {}
     apply(saved === 'dark' ? 'dark' : 'light');
     box.addEventListener('click', (e) => {
-      const i = e.target.closest('i[data-theme]');
-      if (!i) return;
-      apply(i.dataset.theme);
+      const btn = e.target.closest('[data-theme]');
+      if (!btn) return;
+      apply(btn.dataset.theme);
     });
   })();
 
