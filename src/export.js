@@ -26,6 +26,7 @@ const { ShapeRun } = require('docx/shapes');
 const { measureMm } = require('./measure');
 const { TabStopType } = require('docx');
 const { isDefaultDesign } = require('./design-template');
+const { toDigits } = require('./digits');
 
 const { detectSheetLang, lettersFor, labelsFor } = require('./sheetlang');
 
@@ -1608,7 +1609,7 @@ function designInfoRow(request, brand) {
   const items = [
     [`${L.name}:`, dotted],
     [`${L.klass}:`, dotted],
-    [`${L.marks}:`, brand.marks ? String(brand.marks) : dotted],
+    [`${L.marks}:`, brand.marks ? toDigits(brand.marks, brand.lang === 'en' ? 'en' : 'ar') : dotted],
   ];
   const cells = items.map(([label, value]) => new TableCell({
     width: { size: Math.floor(100 / items.length), type: WidthType.PERCENTAGE },
