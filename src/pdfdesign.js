@@ -216,7 +216,7 @@ class DesignPdf {
         const isCorrect = mark !== null && Number(mark) === r.idx;
         const ink = isCorrect ? color : this.color('ink');
         // الحرف في أقصى شمال الصندوق بلون ذهبي عادي، والنص على اليمين
-        this.text(r.letter, cx + 2.2 * MM, y + 1.4 * MM, { size: size * 1.15, bold: false, color: this.color('gold'), width: cw - 4.4 * MM, align: 'left' });
+        this.text(r.letter, cx + 2.2 * MM, y + 1.4 * MM, { size: size * 1.35, bold: false, color: this.color('gold'), width: cw - 4.4 * MM, align: 'left' });
         this.text(r.opt, cx + 2.2 * MM, y + 2 * MM, { size, bold: isCorrect, color: ink, width: cw - 4.4 * MM, align: this.isRtl ? 'right' : 'left' });
       });
       this.y += rowH + 1 * MM;
@@ -270,6 +270,10 @@ class DesignPdf {
 
 async function renderDesignPdf({ request = {}, brand = {}, questions = [], withAnswers = false } = {}) {
   const isRtl = String(brand.lang || 'ar').toLowerCase() !== 'en';
+  // نفس مصدر الدرجة اللي الـDOCX بياخده (الطلب) — عشان الرقم يظهر في الاتنين
+  if (!brand.marks && request && request.total_marks != null && request.total_marks !== '') {
+    brand = { ...brand, marks: request.total_marks };
+  }
   const doc = new PDFDocument({ size: 'A4', margin: 0, autoFirstPage: true, bufferPages: true });
   doc.registerFont('ar', path.join(FONT_DIR, 'Cairo-Regular.ttf'));
   doc.registerFont('arB', path.join(FONT_DIR, 'Cairo-Bold.ttf'));

@@ -1728,7 +1728,7 @@ function designOptions(options, { brand, letters, mark = null, color }) {
           ...(isCorrect ? plainRuns('\u2713 ', { size: O.sizePt * 2, bold: true, color }) : []),
           ...plainRuns(opt, { size: O.sizePt * 2, bold: isCorrect, color: isCorrect ? color : D.colors.ink }),
           new TextRun({ text: '\t', font: DESIGN_FONT, size: O.sizePt * 2 }),
-          ...plainRuns(letter, { size: Math.round(O.sizePt * 2 * 1.15), bold: false, color: D.colors.gold }),
+          ...plainRuns(letter, { size: Math.round(O.sizePt * 2 * 1.35), bold: false, color: D.colors.gold }),
         ],
       });
       return new TableCell({
