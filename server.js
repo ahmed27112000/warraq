@@ -793,9 +793,12 @@ async function refreshResultFiles(requestId, actorId) {
  * محمي بمفتاح في الهيدر (x-internal-key) — مش بكوكي ومش بجلسة.
  */
 app.get('/internal/queue', async (req, res) => {
+  // بيقبل مفتاح في الهيدر (للمنفّذ الآلي) أو جلسة أدمن شغالة (زي باقي مسارات الأدمن)
   const expected = String(process.env.INTERNAL_QUEUE_KEY || process.env.SESSION_SECRET || '');
   const given = String(req.get('x-internal-key') || '');
-  if (!expected || given !== expected) return res.status(401).json({ error: 'unauthorized' });
+  const byKey = Boolean(expected) && given === expected;
+  const bySession = Boolean(!byKey && req.user && req.user.role === 'admin');
+  if (!byKey && !bySession) return res.status(401).json({ error: 'unauthorized' });
   try {
     const rows = await db.q(
       `select r.id, r.title, r.status, r.created_at, r.total_marks, r.duration_min,
