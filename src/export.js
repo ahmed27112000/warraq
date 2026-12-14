@@ -674,6 +674,14 @@ const BRANDED = (() => {
 const AR_ORDINAL = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن'];
 
 const NO_B = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+
+/** حدود خلايا الهيدر بلون الخلفية — بتمنع الخط الأبيض الفاصل بين الخانتين */
+function headerCellBorders(color) {
+  const c = String(color).replace('#', '');
+  const b = { style: BorderStyle.SINGLE, size: 12, color: c };
+  return { top: b, bottom: b, left: b, right: b };
+}
+
 function noBorders() {
   return { top: NO_B, bottom: NO_B, left: NO_B, right: NO_B, insideHorizontal: NO_B, insideVertical: NO_B };
 }
@@ -1006,9 +1014,9 @@ function brandedOptions(options, { color, letters, brand, mark = null }) {
         spacing: { before: 0, after: 0, line: Math.round(optPt * BS.LINE_FACTOR * 20), lineRule: 'exact' },
         children: [
           ...mathRuns(isCorrect ? '\u2713 ' : '', { size: optPt * 2, bold: true, color }),
-          ...(circleRun(isRtl ? 'ar' : 'en', 'C8102E', i)
-            ? [circleRun(isRtl ? 'ar' : 'en', 'C8102E', i), new TextRun({ text: ' ', size: optPt * 2, font: FONT })]
-            : [new TextRun({ text: `(${letter})`, bold: true, size: optPt * 2, color, font: FONT, rightToLeft: isRtl }), new TextRun({ text: '\u00A0 ', size: optPt * 2, font: FONT })]),
+          // حرف عريان ملوّن زي الـPDF بالظبط — كان بيتحط جوه دايرة في الورد بس
+          new TextRun({ text: letter, bold: true, size: optPt * 2, color, font: FONT, rightToLeft: isRtl }),
+          new TextRun({ text: '  ', size: optPt * 2, font: FONT }),
           ...mathRuns(toDigits(String(opt), isRtl ? 'ar' : 'en'), { size: optPt * 2, bold: isCorrect, color: isCorrect ? color : P.ink }),
         ],
       })],
@@ -1659,7 +1667,8 @@ function designHeader({ brand, assets }) {
   const textCell = new TableCell({
     width: { size: badge ? 74 : 100, type: WidthType.PERCENTAGE },
     shading: { type: ShadingType.CLEAR, fill: D.colors.primary, color: 'auto' },
-    borders: noBorders(),
+    // حدود بلون الهيدر نفسه: LibreOffice بيرسم خط أبيض رفيع بين خانتين متجاورتين لو الحدود none
+    borders: headerCellBorders(D.colors.primary),
     margins: { top: 0, bottom: 0, left: mmTw(12), right: mmTw(8) },
     verticalAlign: VerticalAlign.CENTER,
     children: [
@@ -1680,7 +1689,8 @@ function designHeader({ brand, assets }) {
   const badgeCell = new TableCell({
     width: { size: badge ? 26 : 1, type: WidthType.PERCENTAGE },
     shading: { type: ShadingType.CLEAR, fill: D.colors.primary, color: 'auto' },
-    borders: noBorders(),
+    // حدود بلون الهيدر نفسه: LibreOffice بيرسم خط أبيض رفيع بين خانتين متجاورتين لو الحدود none
+    borders: headerCellBorders(D.colors.primary),
     margins: { top: 0, bottom: 0, left: mmTw(8), right: mmTw(12) },
     verticalAlign: VerticalAlign.CENTER,
     children: [new Paragraph({
