@@ -1468,6 +1468,33 @@ function roundedShape({ widthPx, fill, lineColor, lineMm, children, padMm = 3, c
 
 const DESIGN_FONT = 'Cairo';
 
+// صندوق بخلفية وإطار كخلية جدول عادية — النص جواها فقرة عادية مش textbox
+// (الـtextbox في LibreOffice كان بيكسّر شكل الحروف العربية)
+function boxTable({ fill = 'FFFFFF', lineColor, lineMm = 0.35, padMm = 3, children }) {
+  const b = designBoxBorder(lineColor, lineMm);
+  return new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    borders: b,
+    rows: [new TableRow({
+      children: [new TableCell({
+        shading: { type: ShadingType.CLEAR, fill: String(fill).replace('#', ''), color: 'auto' },
+        borders: b,
+        margins: { top: mmTw(padMm), bottom: mmTw(padMm), left: mmTw(padMm), right: mmTw(padMm) },
+        children,
+      })],
+    })],
+  });
+}
+
+// نفس الصندوق لكن كخصائص خلية موجودة (عشان صف البيانات والاختيارات)
+function boxedCellProps({ fill, lineColor, lineMm = 0.35, padMm = 2 }) {
+  return {
+    shading: { type: ShadingType.CLEAR, fill: String(fill).replace('#', ''), color: 'auto' },
+    borders: designBoxBorder(lineColor, lineMm),
+    margins: { top: mmTw(padMm), bottom: mmTw(padMm), left: mmTw(padMm), right: mmTw(padMm) },
+  };
+}
+
 /** run عادي بخط الورقة — من غير OMML، فالأرقام العربية بتطلع بنفس مقاس النص. */
 function plainRuns(text, { size = 26, bold = false, color = '0C2230', rtlText = true } = {}) {
   const src = String(text == null ? '' : text);
@@ -1593,13 +1620,11 @@ function designTitleBlock(request, brand) {
       rows: [new TableRow({ children: [new TableCell({ borders: noBorders(), children: inner })] })],
     });
   }
-  return roundedShape({
-    widthPx: CONTENT_PX,
+  return boxTable({
     fill: 'FFFFFF',
     lineColor: D.colors.accent,
     lineMm: T.borderMm,
     padMm: T.paddingMm,
-    contentPt: T.sizePt * 1.3 + (sub ? T.subPt * 1.3 : 0),
     children: inner,
   });
 }
@@ -1621,16 +1646,8 @@ function designInfoRow(request, brand) {
   ];
   const cells = items.map(([label, value]) => new TableCell({
     width: { size: Math.floor(100 / items.length), type: WidthType.PERCENTAGE },
-    borders: noBorders(),
-    margins: { top: 0, bottom: 0, left: mmTw(I.gapMm / 2), right: mmTw(I.gapMm / 2) },
-    children: [roundedShape({
-      widthPx: cellPx,
-      fill: I.fill,
-      lineColor: I.border,
-      lineMm: 0.35,
-      padMm: 2.2,
-      contentPt: I.sizePt * 1.25 * 1.45,
-      children: [new Paragraph({
+    ...boxedCellProps({ fill: I.fill, lineColor: I.border, lineMm: 0.35, padMm: 1.6 }),
+    children: [new Paragraph({
         bidirectional: isRtl,
         alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
         spacing: { before: 0, after: 0 },
@@ -1639,7 +1656,6 @@ function designInfoRow(request, brand) {
           // الأرقام العربية الهندية في Cairo بترسم أصغر من النص — بنكبّرها عشان تتساوى معاه
           ...plainRuns(value, { size: I.sizePt * 2 * (isNumericValue(value) ? 1.2 : 1), color: D.colors.muted }),
         ],
-      })],
     })],
   }));
   return new Table({
@@ -1742,11 +1758,10 @@ function designOptions(options, { brand, letters, mark = null, color }) {
       });
       return new TableCell({
         width: { size: Math.floor(100 / cols), type: WidthType.PERCENTAGE },
-        borders: noBorders(),
-        margins: { top: 0, bottom: mmTw(0.3), left: mmTw(O.gapMm / 2), right: mmTw(O.gapMm / 2) },
-        children: [O.boxed
-          ? roundedShape({ widthPx: cellPx, fill: 'FFFFFF', lineColor: D.colors.border, lineMm: O.borderMm, padMm: 1.8, heightMm: O.heightMm, children: [inner] })
-          : inner],
+        ...(O.boxed
+          ? boxedCellProps({ fill: 'FFFFFF', lineColor: D.colors.border, lineMm: O.borderMm, padMm: 1.2 })
+          : { borders: noBorders(), margins: { top: 0, bottom: mmTw(0.3), left: mmTw(O.gapMm / 2), right: mmTw(O.gapMm / 2) } }),
+        children: [inner],
       });
     });
     while (cells.length < cols) {
@@ -1784,22 +1799,13 @@ function designAnswerBox(count, brand) {
       rows: [new TableRow({ children: [new TableCell({ borders: noBorders(), children: lines })] })],
     });
   }
-  // ارتفاع ثابت محسوب: قد السطور بالظبط (fitText بيقيس أول فقرة بس)
-  const hPx = Math.round(mmPx(count * 4.6 + 3));
-  return new Paragraph({
-    spacing: { before: 0, after: 0 },
-    children: [new ShapeRun({
-      type: 'roundedRectangle',
-      adjustments: { cornerRadius: CORNER_ADJ },
-      transformation: { width: CONTENT_PX, height: hPx },
-      fill: { color: 'FFFFFF' },
-      line: { color: String(D.colors.border).replace('#', ''), width: Math.max(0.5, Number(A.borderMm) * 2.835) },
-      textOptions: {
-        margins: { top: 1, bottom: 1, left: 4, right: 4 },
-        verticalAlignment: 'center',
-      },
-      children: lines,
-    })],
+  // الصندوق كخلية جدول عادية — النص/السطور فقرات عادية مش textbox
+  return boxTable({
+    fill: 'FFFFFF',
+    lineColor: D.colors.border,
+    lineMm: A.borderMm,
+    padMm: 2.2,
+    children: lines,
   });
 }
 
