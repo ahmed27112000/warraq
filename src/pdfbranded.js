@@ -31,6 +31,12 @@ const COLORS = {
 
 const AR_ORD = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن'];
 const MM = 72 / 25.4;
+// كثافة القالب الافتراضي: مضبوطة على ١٠ أسئلة / ٦ أقسام في صفحة A4 واحدة (r13-v2)
+const PAD = 1.6 * MM;
+const OPTS_H = 4.6 * MM;
+const LINES_H = 6.6 * MM;
+const Q_SIZE = 13;   // مقاس نص السؤال
+const O_SIZE = 11.5; // مقاس الاختيارات
 
 /**
  * pdfkit/fontkit بيشكّل العربي ويرتّب RTL بنفسه. بيعكس كل النص في سياق RTL،
@@ -50,7 +56,7 @@ function kindOf(q) {
 class Renderer {
   constructor(doc, { isRtl, brand }) {
     this.doc = doc;
-    this.cardGap = 2.2 * MM;
+    this.cardGap = 0.9 * MM;
     this.isRtl = isRtl;
     this.brand = brand || {};
     this.page = { w: doc.page.width, h: doc.page.height };
@@ -247,18 +253,25 @@ class Renderer {
   questionHeight(q, withAnswers) {
     const textW = this.textWidth();
     const kind = kindOf(q);
-    const pad = 4 * MM;
-    let h = pad + this.richHeight(cleanText(q.text || ''), textW, 10.5) + 2 * MM;
-    if (kind === 'options') h += 7 * MM;
-    if (kind === 'text' && !withAnswers) h += 12 * MM;
-    if (withAnswers && kind === 'text') h += 6 * MM;
+    const pad = PAD;
+    let h = pad + this.richHeight(cleanText(q.text || ''), textW, Q_SIZE) + 1.4 * MM;
+    if (kind === 'options') {
+      // ارتفاع صف الاختيارات = أطول اختيار بعد اللف في عموده
+      const opts = q.options || [];
+      const colW = textW / Math.max(opts.length, 1);
+      const lw = Math.max(10 * MM, colW - 10 * MM);
+      const tallest = opts.reduce((m, o) => Math.max(m, this.richHeight(String(o), lw, O_SIZE)), 0);
+      h += Math.max(OPTS_H, tallest + 1.6 * MM);
+    }
+    if (kind === 'text' && !withAnswers) h += LINES_H;
+    if (withAnswers && kind === 'text') h += 5.5 * MM;
     h += pad;
     return h + this.cardGap;
   }
 
   /** ارتفاع شريط القسم + الفاصل اللي بعده. */
   sectionBlockHeight() {
-    return 9 * MM + 1.8 * MM;
+    return 4.2 * MM + 0.6 * MM;
   }
 
   /** من أول الصفحة لحد أول محتوى (هيدر + شريط العنوان). */
@@ -283,7 +296,7 @@ class Renderer {
     const x = this.margin;
     const w = this.page.w - this.margin * 2;
     const numW = 10 * MM;
-    const pad = 4 * MM;
+    const pad = PAD;
     const textW = w - numW - pad * 2;
     const kind = kindOf(q);
 
@@ -295,10 +308,10 @@ class Renderer {
 
     // الارتفاع محسوب برّه في questionHeight (تخطيط الصفحات بقى مسؤول عن تقسيمها)
     const qStr = cleanText(q.text || '');
-    const qLines = this.richHeight(qStr, textW, 10.5);
-    let h = pad + qLines + 2 * MM;
-    if (kind === 'options') h += 7 * MM;
-    if (kind === 'text' && !withAnswers) h += 12 * MM;
+    const qLines = this.richHeight(qStr, textW, Q_SIZE);
+    let h = pad + qLines + 1.4 * MM;
+    if (kind === 'options') h += OPTS_H;
+    if (kind === 'text' && !withAnswers) h += LINES_H;
     if (withAnswers && kind === 'text') h += 6 * MM;
     h += pad;
     // مساحة زيادة بتتوزّع على الكارت (توسيط رأسي) عشان الصفحة تتفرد لآخرها
@@ -314,7 +327,7 @@ class Renderer {
 
     const tx = this.isRtl ? x + pad : x + numW + pad;
     let ty = y + padTop;
-    const used = this.richText(qStr, tx, ty, { size: 14, bold: true, width: textW, align: this.isRtl ? 'right' : 'left' });
+    const used = this.richText(qStr, tx, ty, { size: Q_SIZE, bold: true, width: textW, align: this.isRtl ? 'right' : 'left' });
     if (kind === 'truefalse') {
       const mark = withAnswers ? (String(q.tf_answer || q.model_answer || '').toLowerCase() === 'false' ? '✗' : '✓') : '     ';
       const bw = 16 * MM;
@@ -339,7 +352,7 @@ class Renderer {
         const gap = 2 * MM;
         const lx = this.isRtl ? cx : cx + r * 2 + gap;
         const lw = colW - r * 2 - gap * 2;
-        this.richText(label, lx, cy + 1, { size: 12.5, color: withAnswers && Number(q.correct_index) === i ? COLORS.option : COLORS.ink, width: lw, align: this.isRtl ? 'right' : 'left' });
+        this.richText(label, lx, cy + 1, { size: O_SIZE, color: withAnswers && Number(q.correct_index) === i ? COLORS.option : COLORS.ink, width: lw, align: this.isRtl ? 'right' : 'left' });
       });
     }
 
