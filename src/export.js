@@ -1022,7 +1022,7 @@ function brandedAnswerLines(count, brand) {
       spacing: { before: STYLE.ANSWER_LINE_GAP_TWIPS, after: 0, line: 20, lineRule: 'exact' },
       indent: { left: 60, right: 60 },
       border: { bottom: { style: BorderStyle.DOTTED, size: 8, color: shades[i % shades.length], space: 2 } },
-      children: [new TextRun({ text: '\u00A0', size: 2, font: DESIGN_FONT })],
+      children: [new TextRun({ text: '', size: 2 })],
     }));
   }
   return rows;
