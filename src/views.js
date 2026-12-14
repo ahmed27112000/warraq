@@ -2715,7 +2715,8 @@ function pdfHeader({ brand, template, T = pdfLabels(false), lang = 'ar' }) {
     ? (brand.teacher_name_en || latinName(brand.name || '') || brand.name || '')
     : (brand.name || '');
   const subject = toDigits(lang === 'en' ? subjectEn(brand.subject || '') : (brand.subject || ''), lang);
-  const right = subject; // الهيدر: اسم المدرس | المادة — من غير سلوجان ولا اسم منصة
+  const tagline = brand.tagline ? String(brand.tagline) : '';
+  const right = [subject, tagline].filter(Boolean).join(' — '); // الهيدر: اسم المدرس | المادة — السلوجن
   return `
     <header class="pdf-head">
       <img class="pdf-globe" src="/assets/assets/globe.png" alt="">

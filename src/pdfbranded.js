@@ -154,8 +154,9 @@ class Renderer {
 
     const name = this.brand.name || '';
     const subject = this.brand.subject || '';
-    // الهيدر: اسم المدرس | المادة بس
-    const line = [name, subject].filter(Boolean).join('  |  ');
+    // الهيدر: اسم المدرس | المادة — السلوجن
+    const tag = this.brand.tagline || '';
+    const line = [name, [subject, tag].filter(Boolean).join(' — ')].filter(Boolean).join('  |  ');
     const textW = this.page.w - this.margin * 2 - globe - 4 * MM;
     const tx = this.isRtl ? this.margin : this.margin + globe + 4 * MM;
     this.richText(line, tx, (h - 12) / 2 + 1, { size: 13, bold: true, color: '#FFFFFF', width: textW, align: this.isRtl ? 'right' : 'left' });
