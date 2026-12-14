@@ -62,17 +62,18 @@ class DesignPdf {
 
   textMixed(str, x, y, { size = 10, bold = false, color = '#000000', width = 0, align = 'right' } = {}) {
     const { doc } = this;
-    const segs = this.mixedSegments(str);
+    const segs = this.mixedSegments(str).map((t) => t.trim()).filter(Boolean);
     doc.font(bold ? 'arB' : 'ar').fontSize(size).fillColor(color);
+    const gap = segs.length > 1 ? doc.widthOfString(' ') : 0;
     const widths = segs.map((t) => doc.widthOfString(t));
-    const total = widths.reduce((a, b) => a + b, 0);
+    const total = widths.reduce((a, b) => a + b, 0) + gap * Math.max(0, segs.length - 1);
     // الترتيب البصري: لو الاتجاه RTL بنبلّد القطع، ولو LTR بنسيبها زي ما هي
     // القطع بترتيبها المنطقي في سطر LTR، وبالعكس في سطر RTL محاذي لليمين
-    const order = (this.isRtl && align === 'right') ? segs.map((t, i) => i).reverse() : segs.map((t, i) => i);
+    const order = this.isRtl ? segs.map((t, i) => i).reverse() : segs.map((t, i) => i);
     let cx = align === 'right' ? x + width - total : (align === 'center' ? x + (width - total) / 2 : x);
     order.forEach((i) => {
       doc.text(segs[i], cx, y, { lineBreak: false, features: [] });
-      cx += widths[i];
+      cx += widths[i] + gap;
     });
     return total;
   }
