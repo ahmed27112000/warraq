@@ -1442,18 +1442,21 @@ const mmPx = (mm) => Math.round(Number(mm) * 3.7795); // بكسل عند 96dpi �
 const CONTENT_PX = Math.round(186 * 3.7795); // عرض النص في A4 بعد هوامش ١٢ مم
 const CORNER_ADJ = 10;
 
-function roundedShape({ widthPx, fill, lineColor, lineMm, children, padMm = 3 }) {
+function roundedShape({ widthPx, fill, lineColor, lineMm, children, padMm = 3, contentPt = 0 }) {
+  // fitText بيقيس أول فقرة بس، فلو الشكل جواه أكتر من سطر أو خط أكبر بنحسب الارتفاع بنفسنا
+  const padPt = Number(padMm) * 2.8346; // الهوامش الداخلية للشكل بالبوينت
+  const heightPx = contentPt > 0 ? Math.ceil((Number(contentPt) + Number(padMm) * 2.8346 * 2) * (96 / 72)) : 'fitText';
   return new Paragraph({
     spacing: { before: 0, after: 0 },
     children: [new ShapeRun({
       type: 'roundedRectangle',
       adjustments: { cornerRadius: CORNER_ADJ },
-      transformation: { width: Math.round(widthPx), height: 'fitText' },
+      transformation: { width: Math.round(widthPx), height: heightPx },
       fill: fill ? { color: String(fill).replace('#', '') } : { color: 'FFFFFF' },
       line: { color: String(lineColor).replace('#', ''), width: Math.max(0.5, Number(lineMm) * 2.835) },
       textOptions: {
-        margins: { top: mmTw(padMm) / 15, bottom: mmTw(padMm) / 15, left: mmTw(padMm) / 15, right: mmTw(padMm) / 15 },
-        verticalAlignment: 'center',
+        margins: { top: padPt, bottom: padPt, left: padPt, right: padPt },
+        verticalAnchor: 'ctr',
       },
       children,
     })],
@@ -1593,6 +1596,7 @@ function designTitleBlock(request, brand) {
     lineColor: D.colors.accent,
     lineMm: T.borderMm,
     padMm: T.paddingMm,
+    contentPt: T.sizePt * 1.45 + (sub ? T.subPt * 1.45 : 0),
     children: inner,
   });
 }
@@ -1622,6 +1626,7 @@ function designInfoRow(request, brand) {
       lineColor: I.border,
       lineMm: 0.35,
       padMm: 2.2,
+      contentPt: I.sizePt * 1.25 * 1.45,
       children: [new Paragraph({
         bidirectional: isRtl,
         alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
@@ -1629,7 +1634,7 @@ function designInfoRow(request, brand) {
         children: [
           ...plainRuns(label, { size: I.sizePt * 2, bold: true, color: D.colors.ink }),
           // الأرقام العربية الهندية في Cairo بترسم أصغر من النص — بنكبّرها عشان تتساوى معاه
-          ...plainRuns(value, { size: I.sizePt * 2 * (isNumericValue(value) ? 1.55 : 1), color: D.colors.muted }),
+          ...plainRuns(value, { size: I.sizePt * 2 * (isNumericValue(value) ? 1.2 : 1), color: D.colors.muted }),
         ],
       })],
     })],
@@ -1739,7 +1744,7 @@ function designOptions(options, { brand, letters, mark = null, color }) {
         borders: noBorders(),
         margins: { top: 0, bottom: mmTw(1.2), left: mmTw(O.gapMm / 2), right: mmTw(O.gapMm / 2) },
         children: [O.boxed
-          ? roundedShape({ widthPx: cellPx, fill: 'FFFFFF', lineColor: D.colors.border, lineMm: O.borderMm, padMm: 2.6, children: [inner] })
+          ? roundedShape({ widthPx: cellPx, fill: 'FFFFFF', lineColor: D.colors.border, lineMm: O.borderMm, padMm: 2.6, contentPt: O.sizePt * 1.5, children: [inner] })
           : inner],
       });
     });
@@ -1860,10 +1865,10 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
   let sectionGapTw = 0;
   try {
     const m = measureDesignSheet({ request, brand, questions, withAnswers });
-    if (m.pages === 1 && m.sections > 1 && m.freeMm > 4) {
-      const perSectionMm = Math.min(m.freeMm / (m.sections - 1), 4);
+    if (m.pages === 1 && m.sections > 1 && m.freeMm > 9) {
+      const perSectionMm = Math.min((m.freeMm - 5) / (m.sections - 1), 4);
       // ٦مم مسافة أساسية ثابتة بين الأقسام + الزايد الموزّع (بحد أقصى ٤مم)
-      sectionGapTw = Math.round((6 + perSectionMm) * 56.6929);
+      sectionGapTw = Math.round((5 + perSectionMm) * 56.6929);
     }
   } catch { /* القياس اختياري — من غيره الورقة عادي */ }
 

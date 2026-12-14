@@ -78,21 +78,32 @@ function postProcess(buffer, { mathSize = 24, embedFonts = true, fontFamily = 'p
   set(entries, 'word/fonts/font1.odttf', obfuscate(fs.readFileSync(regular), gRegular));
   set(entries, 'word/fonts/font2.odttf', obfuscate(fs.readFileSync(bold), gBold));
 
-  const rels = get(entries, 'word/_rels/document.xml.rels');
-  if (rels) {
-    let xml = rels.toString('utf8');
-    if (!xml.includes('fonts/font1.odttf')) {
-      const rel = (id, target) => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/font" Target="${target}"/>`;
-      xml = xml.replace('</Relationships>', `${rel('rIdFont1', 'fonts/font1.odttf')}${rel('rIdFont2', 'fonts/font2.odttf')}</Relationships>`);
-      set(entries, 'word/_rels/document.xml.rels', Buffer.from(xml, 'utf8'));
+  // العلاقات الخاصة بالخطوط لازم تكون في rels بتاعة fontTable نفسه (document.xml.rels مش بتتحسب هنا)
+  const fontRelsPath = 'word/_rels/fontTable.xml.rels';
+  const fontRels = get(entries, fontRelsPath);
+  const relXml = (id, target) => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/font" Target="${target}"/>`;
+  let relsOut;
+  if (fontRels) {
+    relsOut = fontRels.toString('utf8');
+  } else {
+    relsOut = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"></Relationships>';
+  }
+  if (!relsOut.includes('fonts/font1.odttf')) {
+    const add = `${relXml('rIdFont1', 'fonts/font1.odttf')}${relXml('rIdFont2', 'fonts/font2.odttf')}`;
+    if (relsOut.includes('</Relationships>')) {
+      relsOut = relsOut.replace('</Relationships>', `${add}</Relationships>`);
+    } else {
+      // العلاقات فاضية ومقفولة على نفسها <Relationships .../>
+      relsOut = relsOut.replace(/<Relationships\b([^>]*)\/>/, `<Relationships$1>${add}</Relationships>`);
     }
+    set(entries, fontRelsPath, Buffer.from(relsOut, 'utf8'));
   }
 
   const fontTable = get(entries, 'word/fontTable.xml');
   if (fontTable) {
     let xml = fontTable.toString('utf8');
     if (!xml.includes('embedRegular')) {
-      const entry = `<w:font w:name="${FAMILY.name}"><w:altName w:val="Tahoma"/><w:panose1 w:val="020B0503020204020204"/><w:charset w:val="00"/><w:family w:val="swiss"/><w:pitch w:val="variable"/><w:embedRegular r:id="rIdFont1" w:fontKey="${gRegular}"/><w:embedBold r:id="rIdFont2" w:fontKey="${gBold}"/></w:font>`;
+      const entry = `<w:font w:name="${FAMILY.name}"><w:panose1 w:val="020B0503020204020204"/><w:charset w:val="00"/><w:family w:val="swiss"/><w:pitch w:val="variable"/><w:embedRegular r:id="rIdFont1" w:fontKey="${gRegular}"/><w:embedBold r:id="rIdFont2" w:fontKey="${gBold}"/></w:font>`;
       xml = xml.replace(new RegExp(`<w:font w:name="${FAMILY.name}"[\\s\\S]*?</w:font>`), '');
       if (xml.includes('</w:fonts>')) {
         xml = xml.replace('</w:fonts>', `${entry}</w:fonts>`);
