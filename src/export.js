@@ -1861,8 +1861,9 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
   try {
     const m = measureDesignSheet({ request, brand, questions, withAnswers });
     if (m.pages === 1 && m.sections > 1 && m.freeMm > 4) {
-      const perSectionMm = Math.min(m.freeMm / (m.sections - 1), 10);
-      sectionGapTw = Math.round(perSectionMm * 56.6929);
+      const perSectionMm = Math.min(m.freeMm / (m.sections - 1), 4);
+      // ٦مم مسافة أساسية ثابتة بين الأقسام + الزايد الموزّع (بحد أقصى ٤مم)
+      sectionGapTw = Math.round((6 + perSectionMm) * 56.6929);
     }
   } catch { /* القياس اختياري — من غيره الورقة عادي */ }
 

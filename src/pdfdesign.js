@@ -187,7 +187,7 @@ class DesignPdf {
     if (prefix) this.text(prefix, this.isRtl ? x + w - prefixW : x, this.y, { size, bold: true, color: this.color('primary'), width: prefixW, align: this.isRtl ? 'right' : 'left', lineBreak: false });
     const tx = this.isRtl ? x : x + prefixW;
     this.text(text, tx, this.y, { size, bold: false, color: this.color('ink'), width: w - prefixW, align: this.isRtl ? 'right' : 'left' });
-    this.y += h + 0.7 * MM;
+    this.y += h + 1.2 * MM;
     if (kind === 'truefalse') {
       this.text('(    )', this.isRtl ? x : x + w - 10 * MM, this.y - h - 2, { size, bold: true, color: this.color('ink'), width: 10 * MM, align: 'center' });
     }
@@ -222,9 +222,9 @@ class DesignPdf {
         this.text(r.letter, cx + 2.2 * MM, y + 2 * MM, { size, bold: false, color: this.color('gold'), width: cw - 4.4 * MM, align: 'left' });
         this.text(r.opt, cx + 2.2 * MM, y + 2 * MM, { size, bold: isCorrect, color: ink, width: cw - 4.4 * MM, align: this.isRtl ? 'right' : 'left' });
       });
-      this.y += rowH + 1 * MM;
+      this.y += rowH + 2.0 * MM;
     }
-    this.y += 1 * MM;
+    this.y += 2.2 * MM;
   }
 
   answerBox(count) {
@@ -302,7 +302,7 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
   groups.forEach((group, gi) => {
     const color = palette[gi % palette.length];
     // المسافة الزايدة بتتوزع بين الأقسام (مش أول قسم) عشان الورقة تتفرش على طول الصفحة
-    if (gi > 0 && extraGap > 0) r.y += extraGap;
+    if (gi > 0) r.y += 6 * MM + extraGap;
     r.ensure(30 * MM);
     r.sectionHead(gi, group.kind, color, group.typeName);
     r.currentSection = { gi, kind: group.kind, color, typeName: group.typeName };
@@ -327,7 +327,6 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
       }
       r.y += 1.2 * MM;
     });
-    r.y += 1 * MM;
   });
 
   return { r, sections: groups.length };
@@ -366,7 +365,7 @@ async function renderDesignPdf({ request = {}, brand = {}, questions = [], withA
   if (probePages === 1) {
     const free = (probe.r.page.h - probe.r.footerH) - probe.r.y;
     const slots = Math.max(1, probe.sections - 1);
-    if (free > 6 * MM) extraGap = Math.min(free / slots, 10 * MM);
+    if (free > 6 * MM) extraGap = Math.min(free / slots, 4 * MM);
   }
   probeDoc.end();
   // لو التوزيع زوّد الصفحات، بنقلّل المسافة ونعيد القياس لحد ما تفضل صفحة واحدة
