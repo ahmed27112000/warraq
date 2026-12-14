@@ -1890,12 +1890,9 @@ function designOptions(options, { brand, letters, mark = null, color }) {
         alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
         spacing: { before: 0, after: 0 },
         tabStops: [{ type: TabStopType.RIGHT, position: tabPos }],
-        children: isRtl ? [
-          ...(isCorrect ? plainRuns('\u2713 ', { size: O.sizePt * 2, bold: true, color }) : []),
-          ...plainRuns(opt, { size: O.sizePt * 2, bold: isCorrect, color: isCorrect ? color : D.colors.ink }),
-          new TextRun({ text: '\t', font: DESIGN_FONT, size: O.sizePt * 2 }),
-          ...plainRuns(letter, { size: Math.round(O.sizePt * 2), bold: false, color: D.colors.gold }),
-        ] : [
+        // الحرف الأول في الفقرة بيظهر على جهة البداية: يمين في العربي وشمال في الإنجليزي —
+        // نفس ترتيب الـPDF. قبل كده كان بيتزقّ بطاب على الطرف التاني في العربي.
+        children: [
           ...(isCorrect ? plainRuns('\u2713 ', { size: O.sizePt * 2, bold: true, color }) : []),
           ...plainRuns(letter + ' ', { size: Math.round(O.sizePt * 2), bold: false, color: D.colors.gold }),
           ...plainRuns(opt, { size: O.sizePt * 2, bold: isCorrect, color: isCorrect ? color : D.colors.ink }),
