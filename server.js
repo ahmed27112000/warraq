@@ -1896,10 +1896,41 @@ app.get('/teacher/brand', teacherOnly, async (req, res) => {
     templates: await templatesFor(teacher.subject_id),
     subjectName: await subjectName(teacher.subject_id),
     canEdit: globalAllow && teacher.allow_self_branding,
+    design: teacher.design_template ? normalizeDesign(teacher.design_template) : null,
     user: req.user,
     csrf: req.session.csrf,
     flash: flashFrom(req),
   }));
+});
+
+// حفظ قالب الديزاين اللي المدرس رفعه (الألوان والهيدر والقياسات بتيجي من المتصفح)
+app.post('/teacher/brand/design', teacherOnly, auth.requireCsrf, async (req, res) => {
+  const teacher = await userRow(req.user.id);
+  const globalAllow = await allowSelfBrandingGlobal();
+  if (!globalAllow || !teacher.allow_self_branding) return res.redirect('/teacher/brand?flash=branding_locked');
+  let parsed = null;
+  try { parsed = JSON.parse(String(req.body.design_json || 'null')); } catch { parsed = null; }
+  if (!parsed || typeof parsed !== 'object') return res.redirect('/teacher/brand?flash=design_invalid');
+  const design = normalizeDesign(parsed);
+  const hex = (v) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v.toUpperCase() : null);
+  design.colors.primary = hex(design.colors.primary) || '#0B5D57';
+  design.colors.accent = design.colors.primary;
+  design.colors.gold = hex(design.colors.gold) || '#E0A526';
+  design.colors.ink = hex(design.colors.ink) || '#12242E';
+  design.colors.band = hex(design.colors.band) || '#F4F8F8';
+  design.colors.border = hex(design.colors.border) || '#CFD8DD';
+  design.colors.muted = hex(design.colors.muted) || '#7A8B96';
+  design.colors.sections = [design.colors.primary];
+  design.header.badgeColor = design.colors.gold;
+  design.id = 'custom';
+  await db.q('update users set design_template = $1 where id = $2', [JSON.stringify(design), teacher.id]);
+  res.redirect('/teacher/brand?flash=design_saved');
+});
+
+app.post('/teacher/brand/design/reset', teacherOnly, auth.requireCsrf, async (req, res) => {
+  const teacher = await userRow(req.user.id);
+  await db.q('update users set design_template = null where id = $1', [teacher.id]);
+  res.redirect('/teacher/brand?flash=design_reset');
 });
 
 app.post('/teacher/brand', teacherOnly, uploadLogo.single('logo'), auth.requireCsrf, async (req, res) => {

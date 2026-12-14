@@ -350,6 +350,9 @@ const FLASH = {
   template_deleted: ['ok', 'تم حذف القالب.'],
   reference_added: ['ok', 'تم رفع صورة التصميم المرجعي.'],
   reference_removed: ['ok', 'تم حذف صورة التصميم المرجعي.'],
+  design_saved: ['ok', 'تم حفظ قالب الديزاين — الورق الجاي هيتولّد بيه.'],
+  design_reset: ['ok', 'رجّعت الورق للقالب المعتمد.'],
+  design_invalid: ['err', 'قالب الديزاين مش مفهوم — جرّب تاني.'],
 };
 
 function flashBlock(code) {
@@ -2407,7 +2410,7 @@ function examSheet({ brand, template = 'classic', sample = true }) {
     </div>`;
 }
 
-function brandPage({ teacher, templates, user, csrf, flash, canEdit, subjectName }) {
+function brandPage({ teacher, templates, user, csrf, flash, canEdit, subjectName, design }) {
   const selectedTemplate = teacher.template_key || (templates[0] && templates[0].key) || 'classic';
 
   const templateCards = templates.map((t) => `
@@ -2505,6 +2508,290 @@ function brandPage({ teacher, templates, user, csrf, flash, canEdit, subjectName
             data-confirm="تحذف اللوغو الحالي؟">حذف اللوغو</button>` : ''}
       </form>
 
+
+      <form class="card stack" method="post" action="/teacher/brand/design" id="design-form">
+        <input type="hidden" name="_csrf" value="${esc(csrf)}">
+        <input type="hidden" name="design_json" id="design-json" value="">
+        <div class="card-head"><h2>قالب الديزاين</h2><span class="muted small">ارفع صورة ورقة عاجبانك، وهنطلع منها القالب</span></div>
+
+        <label class="field"><span>صورة الديزاين (اختياري — بتتقرا هنا في المتصفح ومابتترفعش)</span>
+          <span class="file-drop">
+            <span class="file-cta">اختار صورة الديزاين</span>
+            <span class="file-name" id="design-file-name">مفيش ملف مختار</span>
+            <input type="file" id="design-image" accept="image/*" ${canEdit ? '' : 'disabled'} class="file-native">
+          </span>
+          <span class="hint">بعد ما تختار الصورة بنقرا الألوان والهيدر تلقائيًا، وتقدر تعدّل أي رقم بإيدك.</span></label>
+
+        <div class="grid-2">
+          <label class="field"><span>اسم القالب</span>
+            <input name="design_name" value="${esc((design && design.name) || 'قالبي')}" maxlength="40" ${canEdit ? '' : 'disabled'} data-d="name"></label>
+          <label class="field"><span>حرف الشعار جوه الدايرة</span>
+            <input name="badge_text" value="${esc((design && design.header && design.header.badgeText) || '')}" maxlength="2" ${canEdit ? '' : 'disabled'} data-d="header.badgeText"></label>
+        </div>
+
+        <div class="grid-2">
+          <label class="field"><span>لون الهيدر</span>
+            <input type="color" value="${esc((design && design.colors && design.colors.primary) || '#0B5D57')}" ${canEdit ? '' : 'disabled'} data-d="colors.primary"></label>
+          <label class="field"><span>اللون الذهبي (الشريط والخط)</span>
+            <input type="color" value="${esc((design && design.colors && design.colors.gold) || '#E0A526')}" ${canEdit ? '' : 'disabled'} data-d="colors.gold"></label>
+          <label class="field"><span>لون النص</span>
+            <input type="color" value="${esc((design && design.colors && design.colors.ink) || '#12242E')}" ${canEdit ? '' : 'disabled'} data-d="colors.ink"></label>
+          <label class="field"><span>خلفية صناديق البيانات</span>
+            <input type="color" value="${esc((design && design.colors && design.colors.band) || '#F4F8F8')}" ${canEdit ? '' : 'disabled'} data-d="colors.band"></label>
+          <label class="field"><span>لون الحدود</span>
+            <input type="color" value="${esc((design && design.colors && design.colors.border) || '#CFD8DD')}" ${canEdit ? '' : 'disabled'} data-d="colors.border"></label>
+          <label class="field"><span>لون النص الخفيف</span>
+            <input type="color" value="${esc((design && design.colors && design.colors.muted) || '#7A8B96')}" ${canEdit ? '' : 'disabled'} data-d="colors.muted"></label>
+        </div>
+
+        <div class="grid-2">
+          <label class="field"><span>ارتفاع الهيدر (مم)</span>
+            <input type="number" min="10" max="60" step="0.5" value="${esc((design && design.header && design.header.heightMm) || 38)}" ${canEdit ? '' : 'disabled'} data-d="header.heightMm"></label>
+          <label class="field"><span>سُمك الشريط الذهبي (مم)</span>
+            <input type="number" min="0.5" max="8" step="0.1" value="${esc((design && design.header && design.header.stripeMm) || 2.8)}" ${canEdit ? '' : 'disabled'} data-d="header.stripeMm"></label>
+          <label class="field"><span>قطر دايرة الشعار (مم)</span>
+            <input type="number" min="8" max="40" step="0.5" value="${esc((design && design.header && design.header.badgeMm) || 22)}" ${canEdit ? '' : 'disabled'} data-d="header.badgeMm"></label>
+          <label class="field"><span>قطر دايرة رقم القسم (مم)</span>
+            <input type="number" min="5" max="20" step="0.5" value="${esc((design && design.section && design.section.circleMm) || 10)}" ${canEdit ? '' : 'disabled'} data-d="section.circleMm"></label>
+          <label class="field"><span>أعمدة الاختيارات</span>
+            <select ${canEdit ? '' : 'disabled'} data-d="options.columns">
+              ${[1, 2, 3, 4].map((n) => `<option value="${n}" ${Number((design && design.options && design.options.columns) || 2) === n ? 'selected' : ''}>${n}</option>`).join('')}
+            </select></label>
+          <label class="field"><span>سطور الإجابة لكل سؤال</span>
+            <input type="number" min="1" max="8" value="${esc((design && design.answers && design.answers.lines) || 3)}" ${canEdit ? '' : 'disabled'} data-d="answers.lines"></label>
+        </div>
+
+        <label class="field field-inline"><span>خط ذهبي تحت عنوان القسم</span>
+          <input type="checkbox" ${((design && design.section && design.section.underline) || !design) ? 'checked' : ''} ${canEdit ? '' : 'disabled'} data-d="section.underline"></label>
+
+        <div class="card-head"><h2>معاينة القالب</h2><span class="muted small">شكل تقريبي — الملف النهائي بيتولّد بنفس الأرقام دي</span></div>
+        <div class="design-preview" id="design-preview"></div>
+
+        <button class="btn btn-primary btn-lg" type="submit" ${canEdit ? '' : 'disabled'}>حفظ قالب الديزاين</button>
+        ${design ? `<button class="btn btn-ghost btn-sm" type="submit" formaction="/teacher/brand/design/reset"
+          data-confirm="ترجّع الورق للقالب المعتمد؟">رجّع القالب المعتمد</button>` : ''}
+      </form>
+
+
+    <script>
+      (function () {
+        var form = document.getElementById('design-form');
+        if (!form) return;
+        var hidden = document.getElementById('design-json');
+        var preview = document.getElementById('design-preview');
+        var imgInput = document.getElementById('design-image');
+        var fileName = document.getElementById('design-file-name');
+        var MM = 2.2; // بكسل لكل مليمتر في المعاينة
+
+        function field(path) { return form.querySelector('[data-d="' + path + '"]'); }
+        function get(path) {
+          var el = field(path);
+          if (!el) return null;
+          if (el.type === 'checkbox') return el.checked;
+          if (el.type === 'number') return Number(el.value) || 0;
+          if (el.tagName === 'SELECT') return Number(el.value) || 1;
+          return el.value;
+        }
+        function set(path, val) {
+          var el = field(path);
+          if (!el) return;
+          if (el.type === 'checkbox') el.checked = !!val; else el.value = val;
+        }
+
+        function collect() {
+          var primary = get('colors.primary');
+          return {
+            id: 'custom',
+            name: get('name') || 'قالبي',
+            colors: {
+              primary: primary,
+              accent: primary,
+              gold: get('colors.gold'),
+              ink: get('colors.ink'),
+              band: get('colors.band'),
+              border: get('colors.border'),
+              muted: get('colors.muted'),
+              sections: [primary]
+            },
+            header: {
+              heightMm: get('header.heightMm'),
+              stripeMm: get('header.stripeMm'),
+              badgeMm: get('header.badgeMm'),
+              badgeText: get('header.badgeText'),
+              badgeColor: get('colors.gold')
+            },
+            section: { circleMm: get('section.circleMm'), underline: get('section.underline') },
+            options: { columns: get('options.columns') },
+            answers: { lines: get('answers.lines') }
+          };
+        }
+
+        function render() {
+          var d = collect();
+          hidden.value = JSON.stringify(d);
+          var nameEl = form.querySelector('[data-brand-name]');
+          var tagEl = form.querySelector('[data-brand-tagline]');
+          var name = (nameEl && nameEl.value) || 'اسم المدرسة';
+          var sub = (tagEl && tagEl.value) || 'اسم القسم';
+          var letter = d.header.badgeText || name.trim().charAt(0);
+          var badge = d.header.badgeMm * MM;
+          var cols = d.options.columns;
+          var lines = '';
+          for (var i = 0; i < d.answers.lines; i += 1) {
+            lines += '<div style="border-bottom:1px dotted #9AA6B2;height:9px"></div>';
+          }
+          var opts = ['أ) أفريقيا', 'ب) أستراليا', 'ج) آسيا', 'د) أوروبا'].slice(0, cols * 2).map(function (t) {
+            return '<div style="border:1px solid ' + d.colors.border + ';border-radius:3px;padding:4px 6px;font-size:11px;color:' + d.colors.ink + '">' + t + '</div>';
+          }).join('');
+          preview.innerHTML =
+            '<div style="border:1px solid #E3E8EA;background:#fff;overflow:hidden">' +
+              '<div style="background:' + d.colors.primary + ';height:' + (d.header.heightMm * MM) + 'px;display:flex;align-items:center;justify-content:space-between;padding:0 12px">' +
+                '<div style="color:#fff"><div style="font-weight:700;font-size:14px">' + name + '</div>' +
+                '<div style="font-size:10px;color:#D9E8E5;margin-top:2px">' + sub + '</div></div>' +
+                '<div style="width:' + badge + 'px;height:' + badge + 'px;border-radius:50%;background:' + d.header.badgeColor + ';color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:' + (badge * 0.5) + 'px">' + letter + '</div>' +
+              '</div>' +
+              '<div style="height:' + (d.header.stripeMm * MM) + 'px;background:' + d.colors.gold + '"></div>' +
+              '<div style="padding:10px">' +
+                '<div style="border:1px solid ' + d.colors.accent + ';border-radius:4px;padding:8px;text-align:center">' +
+                  '<div style="color:' + d.colors.accent + ';font-weight:700;font-size:13px">امتحان نهاية الفصل الدراسي</div>' +
+                  '<div style="color:' + d.colors.muted + ';font-size:10px;margin-top:2px">مادة — الصف</div>' +
+                '</div>' +
+                '<div style="display:flex;gap:6px;margin-top:8px">' +
+                  ['الاسم: ......', 'الفصل: ......', 'الدرجة: ٤٠'].map(function (t) {
+                    return '<div style="flex:1;background:' + d.colors.band + ';border:1px solid ' + d.colors.border + ';border-radius:3px;padding:5px 6px;font-size:10px;color:' + d.colors.ink + '">' + t + '</div>';
+                  }).join('') +
+                '</div>' +
+                '<div style="display:flex;align-items:center;gap:8px;justify-content:flex-end;margin-top:10px">' +
+                  '<div style="color:' + d.colors.primary + ';font-weight:700;font-size:12px">' + (d.section.underline ? 'أكمل ما يأتي' : 'أكمل ما يأتي') + '</div>' +
+                  '<div style="width:' + (d.section.circleMm * MM) + 'px;height:' + (d.section.circleMm * MM) + 'px;border-radius:50%;background:' + d.colors.primary + ';color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:11px">1</div>' +
+                '</div>' +
+                (d.section.underline ? '<div style="height:2px;background:' + d.colors.gold + ';margin:2px 0 8px 40%"></div>' : '<div style="height:6px"></div>') +
+                '<div style="font-size:11px;color:' + d.colors.ink + ';margin-bottom:6px">١) اتخذ الملك مينا مدينة ...... عاصمة لمصر الموحدة.</div>' +
+                '<div style="border:1px solid ' + d.colors.border + ';border-radius:3px;padding:6px 8px">' + lines + '</div>' +
+                '<div style="display:grid;grid-template-columns:repeat(' + cols + ',1fr);gap:6px;margin-top:8px">' + opts + '</div>' +
+              '</div>' +
+            '</div>';
+        }
+
+        function rgb(c) { return 'rgb(' + c[0] + ',' + c[1] + ',' + c[2] + ')'; }
+        function hexOf(c) {
+          return '#' + [c[0], c[1], c[2]].map(function (v) { return ('0' + v.toString(16)).slice(-2); }).join('').toUpperCase();
+        }
+        function lum(c) { return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]; }
+        function near(a, b) { return Math.abs(a[0] - b[0]) < 24 && Math.abs(a[1] - b[1]) < 24 && Math.abs(a[2] - b[2]) < 24; }
+
+        function rowMode(data, width, y) {
+          var counts = {};
+          for (var x = 0; x < width; x += 2) {
+            var i = (y * width + x) * 4;
+            var key = (data[i] >> 3) + ',' + (data[i + 1] >> 3) + ',' + (data[i + 2] >> 3);
+            counts[key] = (counts[key] || 0) + 1;
+          }
+          var best = null, bestN = -1;
+          for (var k in counts) if (counts[k] > bestN) { bestN = counts[k]; best = k; }
+          var p = best.split(',').map(function (v) { return Number(v) * 8 + 4; });
+          return { color: p, share: bestN / Math.ceil(width / 2) };
+        }
+
+        function analyse(file) {
+          var img = new Image();
+          img.onload = function () {
+            var w = Math.min(700, img.width);
+            var h = Math.round(img.height * (w / img.width));
+            var canvas = document.createElement('canvas');
+            canvas.width = w; canvas.height = h;
+            var ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            var data = ctx.getImageData(0, 0, w, h).data;
+            var mmPerPx = 297 / h;
+
+            // الهيدر: صفوف ملونة متتالية من فوق
+            var headRows = 0, primary = null;
+            for (var y = 0; y < h; y += 1) {
+              var m = rowMode(data, w, y);
+              if (lum(m.color) > 245) break;
+              if (!primary) primary = m.color;
+              if (!near(m.color, primary)) break;
+              headRows += 1;
+            }
+            // الشريط: الصفوف اللي بعده بلون مختلف
+            var stripeRows = 0, gold = null;
+            for (var y2 = headRows; y2 < Math.min(h, headRows + 40); y2 += 1) {
+              var m2 = rowMode(data, w, y2);
+              if (lum(m2.color) > 245) break;
+              if (!gold) gold = m2.color;
+              if (!near(m2.color, gold)) break;
+              stripeRows += 1;
+            }
+
+            // ألوان الجسم: أكتر ألوان متكررة بعد الهيدر
+            var counts = {};
+            for (var yy = headRows + stripeRows + 4; yy < h; yy += 3) {
+              for (var xx = 0; xx < w; xx += 3) {
+                var i = (yy * w + xx) * 4;
+                var key = (data[i] >> 3) + ',' + (data[i + 1] >> 3) + ',' + (data[i + 2] >> 3);
+                counts[key] = (counts[key] || 0) + 1;
+              }
+            }
+            var list = Object.keys(counts).map(function (k) {
+              return { c: k.split(',').map(function (v) { return Number(v) * 8 + 4; }), n: counts[k] };
+            }).sort(function (a, b) { return b.n - a.n; });
+            var ink = null, band = null, border = null, muted = null;
+            list.forEach(function (item) {
+              var L = lum(item.c);
+              if (L > 245) return;
+              if (L < 90 && !ink) ink = item.c;
+              else if (L >= 235 && !band) band = item.c;
+              else if (L >= 195 && L < 235 && !border) border = item.c;
+              else if (L >= 90 && L < 195 && !muted) muted = item.c;
+            });
+
+            // دايرة الشعار: أطول مقطع بلون الشريط في نص الهيدر
+            var badgePx = 0;
+            if (gold && headRows > 4) {
+              var my = Math.round(headRows / 2);
+              var run = 0, best = 0;
+              for (var x3 = 0; x3 < w; x3 += 1) {
+                var i3 = (my * w + x3) * 4;
+                if (near([data[i3], data[i3 + 1], data[i3 + 2]], gold)) { run += 1; if (run > best) best = run; }
+                else run = 0;
+              }
+              badgePx = best;
+            }
+
+            if (primary) set('colors.primary', hexOf(primary));
+            if (gold) { set('colors.gold', hexOf(gold)); }
+            if (ink) set('colors.ink', hexOf(ink));
+            if (band) set('colors.band', hexOf(band));
+            if (border) set('colors.border', hexOf(border));
+            if (muted) set('colors.muted', hexOf(muted));
+            if (headRows) set('header.heightMm', Math.round(headRows * mmPerPx * 10) / 10);
+            if (stripeRows) set('header.stripeMm', Math.round(stripeRows * mmPerPx * 10) / 10);
+            if (badgePx > 6) set('header.badgeMm', Math.round(badgePx * mmPerPx * 10) / 10);
+            render();
+          };
+          img.src = URL.createObjectURL(file);
+        }
+
+        if (imgInput) {
+          imgInput.addEventListener('change', function () {
+            var file = imgInput.files && imgInput.files[0];
+            if (!file) return;
+            fileName.textContent = file.name;
+            analyse(file);
+          });
+        }
+
+        form.querySelectorAll('[data-d]').forEach(function (el) {
+          el.addEventListener('input', render);
+          el.addEventListener('change', render);
+        });
+        var nameInput = form.querySelector('[data-brand-name]');
+        var tagInput = form.querySelector('[data-brand-tagline]');
+        [nameInput, tagInput].forEach(function (el) { if (el) el.addEventListener('input', render); });
+        render();
+      })();
+    </script>
       <form id="brand-reference-form" method="post" action="/teacher/brand/reference" enctype="multipart/form-data">
         <input type="hidden" name="_csrf" value="${esc(csrf)}">
       </form>

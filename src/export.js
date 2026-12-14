@@ -22,6 +22,7 @@ const { kindOf: sectionKindOf, sectionKey, sectionTitle } = require('./sections'
 const STYLE = require('./paper-style');
 const { postProcess } = require('./docxpost');
 const { prepareBadges } = require('./design-assets');
+const { ShapeRun } = require('docx/shapes');
 const { isDefaultDesign } = require('./design-template');
 
 const { detectSheetLang, lettersFor, labelsFor } = require('./sheetlang');
@@ -1426,6 +1427,29 @@ const MM_TW = 56.6929;              // تويبس في المليمتر
 const mmTw = (mm) => Math.round(Number(mm) * MM_TW);
 const mmPx = (mm) => Math.round(Number(mm) * 3.7795); // بكسل عند 96dpi لصور الـWord
 
+
+// الشكل المدوّر: Word بيرسمه كشكل حقيقي (roundRect) مش حدود خلية، فبيطلع مدوّر زي التصميم.
+const CONTENT_PX = Math.round(186 * 3.7795); // عرض النص في A4 بعد هوامش ١٢ مم
+const CORNER_ADJ = 10;
+
+function roundedShape({ widthPx, fill, lineColor, lineMm, children, padMm = 3 }) {
+  return new Paragraph({
+    spacing: { before: 0, after: 0 },
+    children: [new ShapeRun({
+      type: 'roundedRectangle',
+      adjustments: { cornerRadius: CORNER_ADJ },
+      transformation: { width: Math.round(widthPx), height: 'fitText' },
+      fill: fill ? { color: String(fill).replace('#', '') } : { color: 'FFFFFF' },
+      line: { color: String(lineColor).replace('#', ''), width: Math.max(0.5, Number(lineMm) * 2.835) },
+      textOptions: {
+        margins: { top: mmTw(padMm) / 15, bottom: mmTw(padMm) / 15, left: mmTw(padMm) / 15, right: mmTw(padMm) / 15 },
+        verticalAlignment: 'center',
+      },
+      children,
+    })],
+  });
+}
+
 function designBoxBorder(color, mm) {
   const size = Math.max(2, Math.round(mmTw(mm) / 2.8)); // تقريبًا: 0.35مم = 2 (حدود Word بالثُمن بوينت)
   const b = { style: BorderStyle.SINGLE, size, color: String(color).replace('#', '') };
@@ -1528,18 +1552,21 @@ function designTitleBlock(request, brand) {
       children: mathRuns(sub, { size: T.subPt * 2, color: D.colors.muted }),
     }));
   }
-  const cell = new TableCell({
-    width: { size: 100, type: WidthType.PERCENTAGE },
-    borders: T.box ? designBoxBorder(D.colors.accent, T.borderMm) : noBorders(),
-    margins: { top: mmTw(T.paddingMm), bottom: mmTw(T.paddingMm), left: mmTw(T.paddingMm), right: mmTw(T.paddingMm) },
-    verticalAlign: VerticalAlign.CENTER,
+  if (!T.box) {
+    return new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      visuallyRightToLeft: isRtl,
+      borders: noBorders(),
+      rows: [new TableRow({ children: [new TableCell({ borders: noBorders(), children: inner })] })],
+    });
+  }
+  return roundedShape({
+    widthPx: CONTENT_PX,
+    fill: 'FFFFFF',
+    lineColor: D.colors.accent,
+    lineMm: T.borderMm,
+    padMm: T.paddingMm,
     children: inner,
-  });
-  return new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
-    visuallyRightToLeft: isRtl,
-    borders: noBorders(),
-    rows: [new TableRow({ children: [cell] })],
   });
 }
 
@@ -1549,6 +1576,8 @@ function designInfoRow(request, brand) {
   const I = D.info;
   const L = lb(brand);
   const dotted = '...................';
+  const gapPx = Math.round(I.gapMm * 3.7795);
+  const cellPx = Math.floor((CONTENT_PX - gapPx * 2) / 3);
   const items = [
     [`${L.name}: `, dotted],
     [`${L.klass}: `, dotted],
@@ -1556,28 +1585,30 @@ function designInfoRow(request, brand) {
   ];
   const cells = items.map(([label, value]) => new TableCell({
     width: { size: Math.floor(100 / items.length), type: WidthType.PERCENTAGE },
-    shading: { type: ShadingType.CLEAR, fill: String(I.fill).replace('#', ''), color: 'auto' },
-    borders: designBoxBorder(I.border, 0.35),
-    margins: { top: mmTw(1.5), bottom: mmTw(1.5), left: mmTw(3), right: mmTw(3) },
-    verticalAlign: VerticalAlign.CENTER,
-    children: [new Paragraph({
-      bidirectional: isRtl,
-      alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
-      spacing: { before: 0, after: 0 },
-      children: [
-        ...mathRuns(label, { size: I.sizePt * 2, bold: true, color: D.colors.ink }),
-        ...mathRuns(value, { size: I.sizePt * 2, color: D.colors.muted }),
-      ],
+    borders: noBorders(),
+    margins: { top: 0, bottom: 0, left: mmTw(I.gapMm / 2), right: mmTw(I.gapMm / 2) },
+    children: [roundedShape({
+      widthPx: cellPx,
+      fill: I.fill,
+      lineColor: I.border,
+      lineMm: 0.35,
+      padMm: 2.2,
+      children: [new Paragraph({
+        bidirectional: isRtl,
+        alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
+        spacing: { before: 0, after: 0 },
+        children: [
+          ...mathRuns(label, { size: I.sizePt * 2, bold: true, color: D.colors.ink }),
+          ...mathRuns(value, { size: I.sizePt * 2, color: D.colors.muted }),
+        ],
+      })],
     })],
   }));
   return new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
     visuallyRightToLeft: isRtl,
     borders: noBorders(),
-    rows: [new TableRow({
-      height: { value: mmTw(I.heightMm), rule: 'atLeast' },
-      children: cells,
-    })],
+    rows: [new TableRow({ children: cells })],
   });
 }
 
@@ -1632,6 +1663,8 @@ function designOptions(options, { brand, letters, mark = null, color }) {
   const D = brand.design;
   const O = D.options;
   const cols = O.columns;
+  const gapPx = Math.round(O.gapMm * 3.7795);
+  const cellPx = Math.floor((CONTENT_PX - gapPx * (cols - 1)) / cols);
   const rows = [];
   for (let i = 0; i < options.length; i += cols) {
     const slice = options.slice(i, i + cols);
@@ -1639,30 +1672,29 @@ function designOptions(options, { brand, letters, mark = null, color }) {
       const idx = i + j;
       const isCorrect = mark !== null && Number(mark) === idx;
       const letter = letters[idx] || String(idx + 1);
+      const inner = new Paragraph({
+        bidirectional: isRtl,
+        alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
+        spacing: { before: 0, after: 0 },
+        children: [
+          ...(isCorrect ? mathRuns('\u2713 ', { size: O.sizePt * 2, bold: true, color }) : []),
+          ...mathRuns(`${letter}) `, { size: O.sizePt * 2, bold: true, color: isCorrect ? color : D.colors.ink }),
+          ...mathRuns(opt, { size: O.sizePt * 2, bold: isCorrect, color: isCorrect ? color : D.colors.ink }),
+        ],
+      });
       return new TableCell({
         width: { size: Math.floor(100 / cols), type: WidthType.PERCENTAGE },
-        borders: O.boxed ? designBoxBorder(D.colors.border, O.borderMm) : noBorders(),
-        margins: { top: mmTw(2), bottom: mmTw(2), left: mmTw(3), right: mmTw(3) },
-        verticalAlign: VerticalAlign.CENTER,
-        children: [new Paragraph({
-          bidirectional: isRtl,
-          alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
-          spacing: { before: 0, after: 0 },
-          children: [
-            ...(isCorrect ? mathRuns('\u2713 ', { size: O.sizePt * 2, bold: true, color }) : []),
-            ...mathRuns(`${letter}) `, { size: O.sizePt * 2, bold: true, color: isCorrect ? color : D.colors.ink }),
-            ...mathRuns(opt, { size: O.sizePt * 2, bold: isCorrect, color: isCorrect ? color : D.colors.ink }),
-          ],
-        })],
+        borders: noBorders(),
+        margins: { top: 0, bottom: mmTw(1.5), left: mmTw(O.gapMm / 2), right: mmTw(O.gapMm / 2) },
+        children: [O.boxed
+          ? roundedShape({ widthPx: cellPx, fill: 'FFFFFF', lineColor: D.colors.border, lineMm: O.borderMm, padMm: 2.2, children: [inner] })
+          : inner],
       });
     });
     while (cells.length < cols) {
       cells.push(new TableCell({ width: { size: Math.floor(100 / cols), type: WidthType.PERCENTAGE }, borders: noBorders(), children: [new Paragraph({ children: [new TextRun({ text: '', size: 2 })] })] }));
     }
-    rows.push(new TableRow({
-      height: { value: mmTw(O.heightMm), rule: 'atLeast' },
-      children: cells,
-    }));
+    rows.push(new TableRow({ children: cells }));
   }
   return new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
@@ -1681,23 +1713,26 @@ function designAnswerBox(count, brand) {
   for (let i = 0; i < count; i += 1) {
     lines.push(new Paragraph({
       bidirectional: isRtl,
-      spacing: { before: STYLE.ANSWER_LINE_GAP_TWIPS, after: 0, line: 20, lineRule: 'exact' },
-      indent: { left: mmTw(3), right: mmTw(3) },
+      spacing: { before: i === 0 ? 0 : STYLE.ANSWER_LINE_GAP_TWIPS, after: 0, line: 20, lineRule: 'exact' },
       border: { bottom: { style: BorderStyle.DOTTED, size: 8, color: shades[i % shades.length], space: 2 } },
       children: [new TextRun({ text: '', size: 2 })],
     }));
   }
-  const cell = new TableCell({
-    width: { size: 100, type: WidthType.PERCENTAGE },
-    borders: A.box ? designBoxBorder(D.colors.border, A.borderMm) : noBorders(),
-    margins: { top: mmTw(2), bottom: mmTw(2), left: mmTw(2), right: mmTw(2) },
+  if (!A.box) {
+    return new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      visuallyRightToLeft: isRtl,
+      borders: noBorders(),
+      rows: [new TableRow({ children: [new TableCell({ borders: noBorders(), children: lines })] })],
+    });
+  }
+  return roundedShape({
+    widthPx: CONTENT_PX,
+    fill: 'FFFFFF',
+    lineColor: D.colors.border,
+    lineMm: A.borderMm,
+    padMm: 2.5,
     children: lines,
-  });
-  return new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
-    visuallyRightToLeft: isRtl,
-    borders: noBorders(),
-    rows: [new TableRow({ children: [cell] })],
   });
 }
 
