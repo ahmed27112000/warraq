@@ -39,7 +39,7 @@ function sectionTitle(kind, index, typeName, isRtl = true) {
   if (isRtl) {
     const ord = AR_ORD[index] || String(n);
     if (kind === 'options') return `السؤال ${ord}: اختر الإجابة الصحيحة فيما يأتي:`;
-    if (kind === 'truefalse') return `السؤال ${ord}: ضع علامة (✓) أو (✗):`;
+    if (kind === 'truefalse') return `السؤال ${ord}: ضع علامة (صح) أو (خطأ):`;
     if (name) return `السؤال ${ord}: ${name}:`;
     return `السؤال ${ord}: أجب عن الأسئلة الآتية:`;
   }
