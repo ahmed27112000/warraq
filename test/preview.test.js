@@ -1,0 +1,27 @@
+'use strict';
+const { startHarness, createClient } = require('./harness');
+(async () => {
+  const h = await startHarness({ demo: true });
+  const sql = (t, p) => h.pglite.query(t, p);
+  await sql("update users set credits = 500, reserved_credits = 0 where username = 'qa_demo'");
+  const t = createClient(h.base);
+  await t.post('/login', { username: 'qa_demo', password: 'Teacher@2026' });
+  await t.get('/teacher/new');
+  const f = new FormData();
+  f.append('source_mode', 'ready'); f.append('title', 'معاينة'); f.append('duration_min', '60');
+  f.append('total_marks', '10'); f.append('ready_text', '1) سؤال\nأ) 1\nب) 2'); f.append('count_1', '1');
+  const r = await t.upload('/teacher/requests', f);
+  const id = Number(String(r.location).match(/requests\/(\d+)/)[1]);
+  const admin = createClient(h.base);
+  await admin.post('/login', { username: 'admin', password: 'Admin@2026' });
+  await admin.get('/admin/requests/' + id);
+  const api = { authorization: 'Bearer test-api-token', 'content-type': 'application/json' };
+  await fetch(`${h.base}/api/requests/${id}/questions`, { method: 'POST', headers: api, body: JSON.stringify({ type_name: 'اختيار من متعدد', text: 'سؤال؟', options: ['أ', 'ب'], correct_index: 0, marks: 1 }) });
+  const p = await admin.get(`/admin/requests/${id}/print`);
+  const html = p.text;
+  console.log('print status', p.status);
+  console.log('فيه الزمن؟', html.includes('الزمن'));
+  const m = html.match(/<span class="pdf-subj">([^<]*)<\/span>/);
+  console.log('pdf-subj =', m ? m[1] : null);
+  await h.stop(); process.exit(0);
+})();

@@ -2715,8 +2715,7 @@ function pdfHeader({ brand, template, T = pdfLabels(false), lang = 'ar' }) {
     ? (brand.teacher_name_en || latinName(brand.name || '') || brand.name || '')
     : (brand.name || '');
   const subject = toDigits(lang === 'en' ? subjectEn(brand.subject || '') : (brand.subject || ''), lang);
-  const tagline = brand.tagline ? String(brand.tagline) : '';
-  const right = [subject, tagline].filter(Boolean).join(' — ');
+  const right = subject; // الهيدر: اسم المدرس | المادة — من غير سلوجان ولا اسم منصة
   return `
     <header class="pdf-head">
       <img class="pdf-globe" src="/assets/assets/globe.png" alt="">
@@ -2806,7 +2805,7 @@ function pageShell({ brand, template, title, withAnswers, T = labelsFor('ar'), l
     ? { name: 'الاسم', cls: 'الفصل', time: 'الزمن', marks: 'الدرجة', min: 'دقيقة' }
     : { name: 'Name', cls: 'Class', time: 'Time', marks: 'Marks', min: 'min' };
   const dots = (label) => `<span class="pdf-info-cell"><b>${label}:</b> <i class="pdf-dots"></i></span>`;
-  const time = req.duration_min ? `<span class="pdf-info-cell"><b>${L4.time}:</b> ${toDigits(req.duration_min, lang)} ${L4.min}</span>` : '';
+  const time = ''; // مفيش زمن امتحان مطبوع في الورقة
   const marks = req.total_marks ? `<span class="pdf-info-cell"><b>${L4.marks}:</b> ${toDigits(req.total_marks, lang)}</span>` : '';
   const phone = brand.phone ? toDigits(brand.phone, 'en') : '—';
   return `
