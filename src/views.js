@@ -729,6 +729,18 @@ function timeline(req) {
 
 /* ------------------------------ admin: dashboard -------------------------- */
 
+/** الوقت المستغرق من القبول للتسليم — أحمر لو عدّى ٢٠ دقيقة. */
+function elapsedBadge(r) {
+  const from = new Date(r.created_at).getTime();
+  const to = r.delivered_at ? new Date(r.delivered_at).getTime() : Date.now();
+  const mins = Math.max(0, Math.round((to - from) / 60000));
+  const late = mins > 20;
+  const label = mins >= 60 ? `${Math.floor(mins / 60)} س ${mins % 60} د` : `${mins} د`;
+  return late
+    ? ` style="color:#C8102E;font-weight:700" title="عدّى ٢٠ دقيقة">${label} ⚠`
+    : `>${label}`;
+}
+
 function adminDashboard({ requests, itemsByRequest = {}, stats, teachers, user, csrf, flash, filter = 'all', show = 'active', archivedCount = 0, accepting }) {
   const tabs = [
     ['all', 'الكل'], ['pending', 'جديد'], ['in_progress', 'جاري التنفيذ'],
@@ -752,11 +764,12 @@ function adminDashboard({ requests, itemsByRequest = {}, stats, teachers, user, 
       <td class="cell-cost"><strong>${num(r.credits_quoted)}</strong><span>كريديت</span></td>
       <td>${statusBadge(r.status)}${stopBadge(r)}${r.archived_at ? ' <span class="badge badge-rejected"><i></i>مؤرشف</span>' : ''}</td>
       <td class="cell-date">${fmtDate(r.created_at)}</td>
+      <td class="cell-date"${elapsedBadge(r)}</td>
       <td class="cell-actions">
         <a class="btn btn-ghost btn-sm" href="/admin/requests/${r.id}">فتح</a>
       </td>
     </tr>`;
-  }).join('') : `<tr><td colspan="7" class="empty">مفيش طلبات في القسم ده لحد دلوقتي.</td></tr>`;
+  }).join('') : `<tr><td colspan="8" class="empty">مفيش طلبات في القسم ده لحد دلوقتي.</td></tr>`;
 
   const teacherRows = teachers.map((t) => `
     <tr>
@@ -825,7 +838,7 @@ function adminDashboard({ requests, itemsByRequest = {}, stats, teachers, user, 
       <div class="table-wrap">
         <table class="table">
           <thead>
-            <tr><th>#</th><th>المدرس</th><th>الدرس / المواصفات</th><th>التكلفة</th><th>الحالة</th><th>التاريخ</th><th></th></tr>
+            <tr><th>#</th><th>المدرس</th><th>الدرس / المواصفات</th><th>التكلفة</th><th>الحالة</th><th>التاريخ</th><th>الوقت المستغرق</th><th></th></tr>
           </thead>
           <tbody>${rows}</tbody>
         </table>

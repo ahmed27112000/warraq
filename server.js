@@ -788,6 +788,31 @@ async function refreshResultFiles(requestId, actorId) {
   }
 }
 
+/**
+ * طابور التنفيذ للمنفّذ الخارجي: بيرجّع الطلبات اللي اتقبلت ومستنية حد يبدأ.
+ * محمي بمفتاح في الهيدر (x-internal-key) — مش بكوكي ومش بجلسة.
+ */
+app.get('/internal/queue', async (req, res) => {
+  const expected = String(process.env.INTERNAL_QUEUE_KEY || process.env.SESSION_SECRET || '');
+  const given = String(req.get('x-internal-key') || '');
+  if (!expected || given !== expected) return res.status(401).json({ error: 'unauthorized' });
+  try {
+    const rows = await db.q(
+      `select r.id, r.title, r.status, r.created_at, r.total_marks, r.duration_min,
+              u.name as teacher_name,
+              coalesce((select sum(i.requested)::int from request_items i where i.request_id = r.id), 0) as questions,
+              extract(epoch from (now() - r.created_at))::int as waiting_seconds
+         from requests r join users u on u.id = r.teacher_id
+        where r.status = 'in_progress' and r.started_at is null
+        order by r.created_at asc
+        limit 20`
+    );
+    res.json({ count: rows.length, requests: rows });
+  } catch (err) {
+    res.status(500).json({ error: 'queue_failed', message: err.message });
+  }
+});
+
 app.get('/admin/requests/:id', adminOnly, async (req, res) => {
   const id = Number(req.params.id);
   let bundle = await loadRequestBundle(id);
