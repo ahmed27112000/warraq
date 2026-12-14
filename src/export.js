@@ -938,7 +938,7 @@ function brandedSectionHead(index, color, text, brand) {
     borders: noBorders(),
     rows: [new TableRow({
       
-      children: isRtl ? [barCell, numCell] : [numCell, barCell],
+      children: [numCell, barCell],
     })],
   });
 }
