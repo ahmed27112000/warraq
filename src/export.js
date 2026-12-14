@@ -26,7 +26,7 @@ const { ShapeRun } = require('docx/shapes');
 const { measureMm } = require('./measure');
 const { TabStopType } = require('docx');
 const { isDefaultDesign } = require('./design-template');
-const { measureDesignSheet } = require('./pdfdesign');
+const { measureDesignSheet, isFillBlank } = require('./pdfdesign');
 const { toDigits } = require('./digits');
 
 const { detectSheetLang, lettersFor, labelsFor } = require('./sheetlang');
@@ -1871,16 +1871,14 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
   // بين الأقسام كـspacer، زي ما الـPDF بيعمل بالظبط.
   let sectionGapTw = 0;
   try {
-    // أكبر مسافة أساسية تخلي الورقة صفحة واحدة (٦مم → ٣مم)، وبعدين نوزّع الزايد لو فيه مكان
-    for (const mm of [6, 5, 4, 3]) {
-      const m2 = measureDesignSheet({ request, brand, questions, withAnswers, baseGap: mm * 2.8346 });
-      if (m2.pages === 1) {
-        let extra = 0;
-        if (m2.sections > 1 && m2.freeMm > 18) extra = Math.min((m2.freeMm - 10) / (m2.sections - 1), 4);
-        sectionGapTw = Math.round((mm + extra) * 56.6929);
-        break;
-      }
-      sectionGapTw = Math.round(3 * 56.6929);
+    // نفس منطق PDF: المسافة بين الأقسام من الفراغ الفاضي بسقف ٤مم (مفيش مسافة أساسية كبيرة)
+    const m2 = measureDesignSheet({ request, brand, questions, withAnswers });
+    if (m2.sections > 1 && m2.freeMm > 4) {
+      const slots = Math.max(1, m2.sections - 1);
+      const extra = Math.min(m2.freeMm / (slots + 2), 4);
+      sectionGapTw = Math.round(extra * 56.6929);
+    } else {
+      sectionGapTw = 0;
     }
   } catch { /* القياس اختياري — من غيره الورقة عادي */ }
 
@@ -1934,7 +1932,7 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
             spacing: { before: 120, after: 0, line: 260 },
             children: mathRuns(`\u2713 ${answerText(q, letters)}`, { size: STYLE.OPTION_PT * 2, color }),
           }));
-        } else {
+        } else if (!isFillBlank(q)) {
           body.push(designAnswerBox(D.answers.lines, brand));
         }
         gap();

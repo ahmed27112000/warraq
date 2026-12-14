@@ -22,7 +22,7 @@ function shape(text, rtl = true) {
   const src = String(text == null ? '' : text);
   if (!rtl) return src;
   if (!/[\u0600-\u06FF]/.test(src)) return src;
-  return src.replace(/[0-9\u0660-\u0669A-Za-z][0-9\u0660-\u0669A-Za-z.%+\-]*/g, (m) => m.split('').reverse().join(''));
+  return src.replace(/[0-9\u0660-\u0669][0-9\u0660-\u0669.%+\-]*/g, (m) => m.split('').reverse().join(''));
 }
 
 const CORNER = 0.10;
@@ -157,10 +157,12 @@ class DesignPdf {
     const cx = this.isRtl ? x + w - d / 2 : x + d / 2;
     doc.circle(cx, y + d / 2, d / 2).fill(color);
     const size = S.sizePt;
-    doc.font('arB').fontSize(size).fillColor('#FFFFFF');
     const num = this.dg(index + 1);
+    const numSize = size * 1.5;
+    doc.font('arB').fontSize(numSize).fillColor('#FFFFFF');
     const nw = doc.widthOfString(num);
-    doc.text(num, cx - nw / 2, y + d / 2 - size * 0.62, { lineBreak: false });
+    const nh = doc.heightOfString(num);
+    doc.text(num, cx - nw / 2, y + (d - nh) / 2, { lineBreak: false });
 
     const text = typeName || sectionTitle(kind, index, typeName, this.isRtl);
     const textW = w * 0.62;
@@ -181,11 +183,15 @@ class DesignPdf {
     const x = this.margin;
     const w = this.page.w - this.margin * 2;
     const size = Q.sizePt;
-    const prefix = kind === 'truefalse' ? '' : `${this.dg(number)}) `;
-    const prefixW = prefix ? this.width(prefix, size, true) : 0;
+    const closeParen = this.isRtl ? '\u0028' : ')'; // في RTL القوس بيتعكس في الرسم، فبنكتب المقابل
+    const prefix = kind === 'truefalse' ? '' : `${this.dg(number)}${closeParen} `;
+    const prefixW = prefix ? this.width(prefix, size * 1.25, true) : 0;
     const text = q.text || '';
     const h = this.height(text, w - prefixW, size, false);
-    if (prefix) this.text(prefix, this.isRtl ? x + w - prefixW : x, this.y, { size, bold: true, color: this.color('primary'), width: prefixW, align: this.isRtl ? 'right' : 'left', lineBreak: false });
+    if (prefix) {
+      const pSize = size * 1.25; // الأرقام الهندية في Cairo بترسم أصغر من النص
+      this.text(prefix, this.isRtl ? x + w - this.width(prefix, pSize, true) : x, this.y - size * 0.22, { size: pSize, bold: true, color: this.color('primary'), width: this.width(prefix, pSize, true), align: this.isRtl ? 'right' : 'left', lineBreak: false });
+    }
     const tx = this.isRtl ? x : x + prefixW;
     this.text(text, tx, this.y, { size, bold: false, color: this.color('ink'), width: w - prefixW, align: this.isRtl ? 'right' : 'left' });
     this.y += h + 0.9 * MM * this.density;
@@ -279,12 +285,23 @@ function makeDesignDoc() {
   return doc;
 }
 
+// أسئلة «أكمل» بيكتب الطالب على النقط اللي جوه نص السؤال، فمش محتاجة صندوق سطور
+function isFillBlank(q) {
+  const kind = String((q && (q.type || q.kind)) || '');
+  if (/truefalse|true_false|tf/i.test(kind)) return true;
+  const t = String((q && q.text) || '');
+  if (/\.{3,}|\u2026|\u066B{3,}/.test(t)) return true;
+  const name = String((q && (q.type_name || q.typeName)) || '');
+  return /أكمل|اكمل|fill/i.test(name);
+}
+
 function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, extraGap, baseGap, density }) {
   const sectionGap = baseGap == null ? 0 : baseGap;
   const r = new DesignPdf(doc, { brand });
   if (density) r.density = density;
   r.request = request;
   r.header();
+  if (extraGap) r.y += extraGap; // جزء من الفراغ الزايد فوق (بحد معقول) بدل ما كله يروح بين الأقسام
   r.titleBlock(request);
   r.infoRow();
 
@@ -324,7 +341,7 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
           const h = r.height(`✓ ${ans}`, r.page.w - r.margin * 2, size);
           r.text(`✓ ${ans}`, r.margin, r.y, { size, color, width: r.page.w - r.margin * 2, align: isRtl ? 'right' : 'left' });
           r.y += h + 4 * MM;
-        } else {
+        } else if (!isFillBlank(q)) {
           r.answerBox(r.design.answers.lines);
         }
       }
@@ -379,7 +396,7 @@ async function renderDesignPdf({ request = {}, brand = {}, questions = [], withA
   if (probePages === 1 && probe) {
     const free = (probe.r.page.h - probe.r.footerH) - probe.r.y;
     const slots = Math.max(1, probe.sections - 1);
-    if (free > 4 * MM) extraGap = Math.min(free / slots, 8 * MM);
+    if (free > 4 * MM) extraGap = Math.min(free / (slots + 2), 4 * MM); // سقف ٤مم، والباقي فوق/تحت
   }
   // لو التوزيع زوّد الصفحات، بنقلّل المسافة ونعيد القياس لحد ما تفضل صفحة واحدة
   for (let attempt = 0; attempt < 3 && extraGap > 0; attempt += 1) {
@@ -408,4 +425,4 @@ async function renderDesignPdf({ request = {}, brand = {}, questions = [], withA
   return done;
 }
 
-module.exports = { renderDesignPdf, measureDesignSheet };
+module.exports = { renderDesignPdf, measureDesignSheet, isFillBlank };
