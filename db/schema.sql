@@ -262,3 +262,16 @@ alter table public.files add constraint files_kind_check check (kind in ('lesson
 alter table public.requests drop constraint if exists requests_status_check;
 alter table public.requests add constraint requests_status_check
   check (status in ('draft', 'pending', 'in_progress', 'delivered', 'completed', 'rejected', 'failed'));
+
+-- بند 30: سجل حذف الطلبات — مين حذف إيه وإمتى وكام ملف اتشال من التخزين.
+create table if not exists public.request_deletions (
+  id            bigserial primary key,
+  request_id    bigint not null,
+  teacher_id    bigint,
+  title         text,
+  deleted_by    bigint references public.users(id) on delete set null,
+  files_removed integer not null default 0,
+  files_failed  integer not null default 0,
+  snapshot      jsonb,
+  created_at    timestamptz not null default now()
+);

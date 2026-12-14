@@ -1161,6 +1161,58 @@ app.post('/admin/requests/:id/reissue', adminOnly, auth.requireCsrf, async (req,
   res.redirect(`/admin/requests/${id}?flash=delivery_reissued`);
 });
 
+
+/**
+ * بند 30: حذف الطلب نهائيًا — الصفوف والملفات من التخزين (مش سيبها يتيمة).
+ * التأكيد إجباري: الفورم لازم تبعت confirm = رقم الطلب نفسه، فمفيش حذف بضغطة غلط
+ * ولا برابط. وكل عملية بتتسجل في request_deletions (مين، إمتى، كام ملف اتشال).
+ */
+app.post('/admin/requests/:id/delete', adminOnly, auth.requireCsrf, async (req, res) => {
+  const id = Number(req.params.id);
+  if (String(req.body.confirm || '').trim() !== String(id)) {
+    return res.redirect(`/admin/requests/${id}?flash=delete_confirm_required`);
+  }
+  const bundle = await loadRequestBundle(id);
+  if (!bundle) return res.status(404).send(views.errorPage({ code: 404, message: 'الطلب مش موجود.' }));
+
+  const files = [
+    ...(bundle.lessonFiles || []), ...(bundle.referenceFiles || []),
+    ...(bundle.resultFiles || []), ...(bundle.pageFiles || []),
+  ];
+  const snapshot = {
+    status: bundle.request.status,
+    title: bundle.request.title,
+    questions: (bundle.questions || []).length,
+    files: files.map((f) => ({ kind: f.kind, name: f.original_name, path: f.storage_path })),
+  };
+
+  const audit = await db.one(
+    `insert into request_deletions (request_id, teacher_id, title, deleted_by, snapshot)
+     values ($1, $2, $3, $4, $5) returning id`,
+    [id, bundle.request.teacher_id, bundle.request.title, req.user.id, JSON.stringify(snapshot)]
+  );
+
+  // الملفات الأول: لو التخزين رفض ملف، بنكمّل ونعدّه — الصف لازم يتشال برضه،
+  // والسجل بيقول كام ملف فشل عشان يبان.
+  let removed = 0;
+  let failed = 0;
+  for (const f of files) {
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      await storage.remove(f.storage_path);
+      removed += 1;
+    } catch (err) {
+      failed += 1;
+      console.warn('[delete] فشل مسح %s: %s', f.storage_path, err.message);
+    }
+  }
+
+  await db.q('delete from requests where id = $1', [id]);
+  await db.q('update request_deletions set files_removed = $1, files_failed = $2 where id = $3', [removed, failed, audit.id]);
+  console.log('[delete] الطلب #%d اتحذف — %d ملف اتشال، %d فشل', id, removed, failed);
+  res.redirect(`/admin?flash=request_deleted`);
+});
+
 app.post('/admin/requests/:id/archive', adminOnly, auth.requireCsrf, async (req, res) => {
   const row = await db.one('select id, archived_at from requests where id = $1', [Number(req.params.id)]);
   if (!row) return res.status(404).send(views.errorPage({ code: 404, message: 'الطلب مش موجود.' }));
@@ -2742,6 +2794,11 @@ async function ensureSchema() {
     // زي ما هو، أي رفع طلب جديد هيفشل. كل جملة في try/catch فمفيش خطر على الإقلاع.
     'alter table requests drop constraint if exists requests_status_check',
     "alter table requests add constraint requests_status_check check (status in ('draft','pending','in_progress','delivered','completed','rejected','failed'))",
+    // بند 30: سجل حذف الطلبات
+    `create table if not exists request_deletions (
+       id bigserial primary key, request_id bigint not null, teacher_id bigint, title text,
+       deleted_by bigint, files_removed integer not null default 0, files_failed integer not null default 0,
+       snapshot jsonb, created_at timestamptz not null default now())`,
   ];
   for (const sql of statements) {
     try {

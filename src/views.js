@@ -291,6 +291,8 @@ const FLASH = {
   request_delivered: ['ok', 'تم التسليم وخصم الكريديت من رصيد المدرس.'],
   request_rejected: ['ok', 'تم رفض الطلب. مفيش أي خصم.'],
   request_archived: ['ok', 'الطلب اتأرشف. الكريديت والملفات زي ما هما، وتقدر ترجّعه من الأرشيف.'],
+  request_deleted: ['ok', 'الطلب اتحذف نهائيًا هو وملفاته من التخزين.'],
+  delete_confirm_required: ['err', 'الحذف محتاج تأكيد: اكتب رقم الطلب في الخانة وبعدها اضغط حذف.'],
   request_restored: ['ok', 'الطلب رجع من الأرشيف.'],
   credit_added: ['ok', 'تم شحن رصيد المدرس.'],
   teacher_created: ['ok', 'تم إنشاء حساب المدرس.'],
@@ -1521,6 +1523,12 @@ function requestPage({ req, items = [], lessonFiles, resultFiles, referenceFiles
           <input type="hidden" name="_csrf" value="${esc(csrf)}">
           <button class="btn btn-ghost btn-sm" type="submit">تأكيد إن المدرس استلم</button>
         </form>` : ''}
+      <form method="post" action="/admin/requests/${req.id}/delete" class="inline-form danger-zone">
+        <input type="hidden" name="_csrf" value="${esc(csrf)}">
+        <label class="field"><span>حذف نهائي — اكتب رقم الطلب (${req.id}) للتأكيد</span>
+          <input name="confirm" inputmode="numeric" autocomplete="off" placeholder="${req.id}"></label>
+        <button class="btn btn-danger btn-sm" type="submit" data-confirm="حذف الطلب نهائيًا مع كل ملفاته من التخزين؟ مفيش رجوع بعد كده.">حذف الطلب وملفاته</button>
+      </form>
       <form method="post" action="/admin/requests/${req.id}/${req.archived_at ? 'restore' : 'archive'}" class="inline-form">
         <input type="hidden" name="_csrf" value="${esc(csrf)}">
         <button class="btn btn-ghost btn-sm" type="submit" data-confirm="${req.archived_at ? 'استرجاع الطلب من الأرشيف؟' : 'أرشفة الطلب؟ الكريديت والملفات مش هيتلمسوا.'}">
