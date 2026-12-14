@@ -20,7 +20,7 @@ const { convertDocx } = require('./src/docx2pdf');
 const { renderBrandedPdf } = require('./src/pdfbranded');
 const renderqueue = require('./src/renderqueue');
 const sheetlang = require('./src/sheetlang');
-const { notifyNewRequest, notifyQaFailure } = require('./src/notify');
+const { notifyNewRequest, notifyQaFailure, notifyQaReplaced } = require('./src/notify');
 const views = require('./src/views');
 const { buildExamDocx } = require('./src/export');
 const { inspectDocx } = require('./src/qa');
@@ -2459,6 +2459,53 @@ async function reapStalledRequests() {
   return reverted;
 }
 
+/* ------------------- استبدال تلقائي للملفات القديمة المخالفة ------------------- */
+
+/**
+ * أي ورقة متسلّمة لازم تطابق بصمة الشكل. الملفات القديمة اللي مش مطابقة
+ * بتتولّد تاني وتتستبدل تلقائي (بدون طلب موافقة) مع إشعار.
+ */
+const QA_SWEEP_LIMIT = Math.max(1, Number(process.env.QA_SWEEP_LIMIT || 2));
+
+async function sweepStaleDeliveries(limit = QA_SWEEP_LIMIT) {
+  if (process.env.QA_SWEEP === 'off') return [];
+  const replaced = [];
+  try {
+    const rows = await db.q(
+      `select id from requests
+        where status in ('delivered','completed') and archived_at is null
+          and delivered_at > now() - interval '14 days'
+        order by delivered_at desc limit $1`,
+      [limit]
+    );
+    for (const row of rows) {
+      const bundle = await loadRequestBundle(row.id);
+      if (!bundle) continue;
+      const docs = (bundle.resultFiles || []).filter((f) => /\.docx$/i.test(f.original_name || ''));
+      if (!docs.length) continue;
+      let bad = false;
+      for (const f of docs) {
+        const data = await storage.get(f.storage_path).catch(() => null);
+        if (!data) continue;
+        const qa = inspectDocx(data, { questions: bundle.questions.length });
+        if (!qa.ok) { bad = true; break; }
+      }
+      if (!bad) continue;
+      try {
+        await deliverRequestCore({ bundle, mode: 'full', note: null, files: [], adminUserId: null, reissue: true });
+        replaced.push(row.id);
+        notifyQaReplaced({ requestId: row.id, title: bundle.request.title, baseUrl: process.env.PUBLIC_BASE_URL || '' });
+        console.warn('[qa-sweep] اتولّدت من جديد واستُبدلت ملفات الطلب #%d', row.id);
+      } catch (err) {
+        console.warn('[qa-sweep] فشل إعادة توليد الطلب #%d: %s', row.id, err.code || err.message);
+      }
+    }
+  } catch (err) {
+    console.warn('[qa-sweep] فشل الفحص:', err.code || err.message);
+  }
+  return replaced;
+}
+
 /* --------------------------------- start ---------------------------------- */
 
 /** تعديلات سكيما آمنة بتتنفذ كل تشغيل (ADD COLUMN IF NOT EXISTS). */
@@ -2499,6 +2546,8 @@ async function boot() {
     setInterval(() => auth.cleanupSessions().catch(() => {}), 60 * 60 * 1000).unref();
     reapStalledRequests();
     setInterval(() => reapStalledRequests(), 2 * 60 * 1000).unref();
+    setTimeout(() => sweepStaleDeliveries().catch(() => {}), 90 * 1000).unref();
+    setInterval(() => sweepStaleDeliveries().catch(() => {}), 30 * 60 * 1000).unref();
   });
   const shutdown = () => {
     server.close(async () => {

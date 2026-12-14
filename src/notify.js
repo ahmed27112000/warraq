@@ -123,4 +123,32 @@ function notifyQaFailure(info) {
     });
 }
 
-module.exports = { notifyNewRequest, notifyQaFailure, payloadFor, emailBody };
+/** إشعار استبدال تلقائي لملفات طلب قديم مش مطابق للبصمة. */
+function notifyQaReplaced(info) {
+  const hook = process.env.NOTIFY_WEBHOOK_URL;
+  if (!hook && !(process.env.RESEND_API_KEY && process.env.NOTIFY_EMAIL_TO)) return Promise.resolve(false);
+  const p = {
+    event: 'request.qa_replaced',
+    request_id: info.requestId,
+    title: info.title || '',
+    url: `${info.baseUrl || ''}/admin/requests/${info.requestId}`,
+  };
+  return Promise.resolve()
+    .then(async () => {
+      if (hook) { await postJson(hook, p); return true; }
+      await postJson('https://api.resend.com/emails', {
+        from: process.env.NOTIFY_EMAIL_FROM || 'Warraq <onboarding@resend.dev>',
+        to: [process.env.NOTIFY_EMAIL_TO],
+        subject: `[ورّاق] أعيد توليد ملفات الطلب #${p.request_id} تلقائيًا`,
+        text: [
+          `ملفات الطلب #${p.request_id} (${p.title}) كانت مش مطابقة للشكل المعتمد،`,
+          'فاتولدت من جديد واتستبدلت تلقائيًا.',
+          p.url,
+        ].join('\n'),
+      }, { authorization: `Bearer ${process.env.RESEND_API_KEY}` });
+      return true;
+    })
+    .catch((err) => { console.warn('[notify] فشل إشعار الاستبدال %s: %s', info.requestId, err.message); return false; });
+}
+
+module.exports = { notifyNewRequest, notifyQaFailure, notifyQaReplaced, payloadFor, emailBody };
