@@ -281,8 +281,8 @@ function logoRun(logo) {
 function buildHeader({ brand, template }) {
   // تصميم «الطارق»: شريط بنفسجي فيه اسم المدرس (أبيض) وشرائح المادة/الزمن/الدرجة
   // (ذهبي)، وتحته خط ذهبي. من غير اسم منصة أو وصف مادة.
-  const TK_PURPLE = '4A1E6E';
-  const TK_ACCENT = 'C8102E';
+  const TK_PURPLE = '2E5F8A';
+  const TK_ACCENT = '2E5F8A';
   const L = lb(brand);
   const name = brand.lang === 'en'
     ? (brand.teacher_name_en || latinName(brand.name || '') || brand.name || L.name)
@@ -336,7 +336,7 @@ function buildHeader({ brand, template }) {
               bidirectional: isRtl,
               alignment: isRtl ? AlignmentType.LEFT : AlignmentType.RIGHT,
               spacing: { before: 0, after: 0 },
-              children: mathRuns(chips || ' ', { size: 24, color: 'F2CE6B', bold: true }),
+              children: mathRuns(chips || ' ', { size: 24, color: 'FFFFFF', bold: true }),
             })], 42),
           ],
         })],
@@ -347,8 +347,8 @@ function buildHeader({ brand, template }) {
 }
 
 function buildFooter({ brand }) {
-  const TK_PURPLE = '4A1E6E';
-  const TK_ACCENT = 'C8102E';
+  const TK_PURPLE = '2E5F8A';
+  const TK_ACCENT = '2E5F8A';
   const L = lb(brand);
   const name = brand.lang === 'en'
     ? (brand.teacher_name_en || latinName(brand.name || '') || brand.name || L.name)
@@ -388,10 +388,10 @@ function buildFooter({ brand }) {
             alignment: isRtl ? AlignmentType.LEFT : AlignmentType.RIGHT,
             spacing: { before: 0, after: 0 },
             children: [
-              rtl(L.page + ' ', { size: 24, color: 'F2CE6B' }),
-              new TextRun({ children: [PageNumber.CURRENT], size: 24, bold: true, color: 'F2CE6B', font: FONT }),
-              rtl(' ' + L.of + ' ', { size: 24, color: 'F2CE6B' }),
-              new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 24, bold: true, color: 'F2CE6B', font: FONT }),
+              rtl(L.page + ' ', { size: 24, color: 'FFFFFF' }),
+              new TextRun({ children: [PageNumber.CURRENT], size: 24, bold: true, color: 'FFFFFF', font: FONT }),
+              rtl(' ' + L.of + ' ', { size: 24, color: 'FFFFFF' }),
+              new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 24, bold: true, color: 'FFFFFF', font: FONT }),
             ],
           })], 38),
         ],
@@ -430,7 +430,7 @@ function answerText(question, letters) {
 
 const CARD_BORDER = 'DCE4EC';
 const NAVY = '12293F';
-const GOLD = 'C9A227';
+const GOLD = '2E5F8A';
 const GREEN = '0E7A4A';
 const MUTED = '5A6B7A';
 
@@ -615,7 +615,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
           alignment: AlignmentType.RIGHT,
           spacing: { after: 40, line: 260 },
           indent: { right: 240 },
-          children: [...mathRuns(`(   ) ${mark(true)}${lb(brand).true}        (   ) ${mark(false)}${lb(brand).false}`, { size: 26, color: '1F4E79' })],
+          children: [...mathRuns(`(   ) ${mark(true)}${lb(brand).true}        (   ) ${mark(false)}${lb(brand).false}`, { size: 26, color: '2E5F8A' })],
         }));
       }
     } else if (options.length) {
@@ -627,7 +627,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
         alignment: AlignmentType.RIGHT,
         spacing: { after: 40 },
         indent: { right: 240 },
-        children: [...mathRuns(`(   ) ${lb(brand).true}        (   ) ${lb(brand).false}`, { size: 26, color: '1F4E79' })],
+        children: [...mathRuns(`(   ) ${lb(brand).true}        (   ) ${lb(brand).false}`, { size: 26, color: '2E5F8A' })],
       }));
     }
 
@@ -682,6 +682,7 @@ const BRANDED = (() => {
   const P = BS.PALETTE;
   const one = {
     purple: hexOf(P.purple), yellow: hexOf(P.yellow), red: hexOf(P.red),
+    primary: hexOf(P.primary), secondary: hexOf(P.secondary),
     band: hexOf(P.card), infoBg: hexOf(P.info), infoBorder: hexOf(P.infoBorder),
     sections: P.sections.map(hexOf), ink: hexOf(P.ink),
   };
@@ -719,7 +720,7 @@ function brandedNames(brand) {
   return { isRtl, name, subject, tag };
 }
 
-const CIRCLE_NAMES = { C8102E: 'red', '2E9FD4': 'blue', '1F8A4C': 'green', '6B2D8E': 'purple', '1F3B73': 'navy' };
+const CIRCLE_NAMES = { C8102E: 'red', '2E9FD4': 'blue', '1F8A4C': 'green', '2E5F8A': 'purple', '1F3B73': 'navy' };
 const circleBytes = new Map();
 /** دايرة حرف الاختيار كصورة صغيرة بلون القسم — زي التصميم المعتمد. */
 function circleRun(lang, color, index) {
@@ -829,7 +830,7 @@ function brandedFooter({ brand, pageLabel = null }) {
     new TextRun({ children: [PageNumber.CURRENT], size: 24, bold: true, color: '1F1F1F', font: FONT }),
     new TextRun({ text: ' of ', size: 24, bold: true, color: '1F1F1F', font: FONT }),
     new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 24, bold: true, color: '1F1F1F', font: FONT }),
-  ]), 40, P.red, AlignmentType.CENTER);
+  ]), 40, P.secondary, AlignmentType.CENTER);
   // التليفون متغيّر من بيانات المدرس — لو مش متسجّل بنحط شرطة خفيفة بدل ما يبقى فاضي
   const phoneCell = cell(
     phone ? mathRuns(phone, { size: 24, bold: true, color: 'FFFFFF' }) : [new TextRun({ text: '', size: 24 })],
@@ -1143,7 +1144,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
     ? brand.design.colors.sections
     : P.sections;
   // لونين بس في التصميم الافتراضي: أحمر للاختيار من متعدد، بنفسجي لصح/خطأ — حسب نوع السؤال
-  const sectionColorFor = (kind) => (brand.design ? palette[0] : (kind === 'truefalse' ? P.purple : P.red));
+  const sectionColorFor = (kind) => (brand.design ? palette[0] : BS.sectionColor(kind));
   const groups = [];
   questions.forEach((q) => {
     const key = sectionKey(q);
@@ -1446,10 +1447,10 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
     alignment: AlignmentType.CENTER,
     spacing: { before: 200, after: 140 },
     border: {
-      top: { style: BorderStyle.SINGLE, size: 12, color: '4A1E6E', space: 6 },
-      bottom: { style: BorderStyle.SINGLE, size: 12, color: '4A1E6E', space: 6 },
+      top: { style: BorderStyle.SINGLE, size: 12, color: '2E5F8A', space: 6 },
+      bottom: { style: BorderStyle.SINGLE, size: 12, color: '2E5F8A', space: 6 },
     },
-    children: [rtl(titleForLang(request && request.title ? request.title : lb(brand).exam, brand.lang), { bold: true, size: 30, color: '4A1E6E' })],
+    children: [rtl(titleForLang(request && request.title ? request.title : lb(brand).exam, brand.lang), { bold: true, size: 30, color: '2E5F8A' })],
   }));
 
   body.push(new Paragraph({
@@ -1497,7 +1498,7 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
           // رقم السؤال في دايرة/بادج بنفسجي زي التصميم
           new TextRun({
             text: ` ${counter} `, bold: true, size: 26, color: 'FFFFFF', font: FONT,
-            shading: { type: ShadingType.CLEAR, fill: '4A1E6E', color: 'auto' },
+            shading: { type: ShadingType.CLEAR, fill: '2E5F8A', color: 'auto' },
           }),
           rtl('  ', { size: 12 }),
           ...mathRuns(question.text || '', { size: 24 }),

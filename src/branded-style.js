@@ -70,23 +70,26 @@ module.exports.optionFontPt = optionFontPt;
  * مختلفين بين الملفين. أي لون جديد يتضاف هنا بس.
  */
 const PALETTE = {
-  purple: '#6B2D8E',
-  yellow: '#F2B233',
-  red: '#C8102E',
-  blue: '#1F6FB2',
-  green: '#1E8449',
-  gold: '#B8860B',
-  // لونين بس: أحمر للاختيار من متعدد وبنفسجي لصح/خطأ — اللون بقى له معنى مش زينة
-  sections: ['#C8102E', '#6B2D8E'],
-  card: '#FBEDE8',
-  info: '#F4EFF8',
-  infoBorder: '#B9A7CB',
+  // باليتة هادية: أزرق غامق هادي + أزرق رمادي. مفيش أحمر/بنفسجي/ذهبي/أخضر خالص.
+  primary: '#2E5F8A',
+  secondary: '#6B7C8D',
+  // أسماء قديمة مربوطة بنفس اللونين — أي كود قديم لسه بينادي عليها بيطلع هادي
+  purple: '#2E5F8A',
+  yellow: '#2E5F8A',
+  red: '#2E5F8A',
+  blue: '#6B7C8D',
+  green: '#6B7C8D',
+  gold: '#6B7C8D',
+  sections: ['#2E5F8A', '#6B7C8D'],
+  card: '#EDF2F6',
+  info: '#F3F6F9',
+  infoBorder: '#C9D3DC',
   ink: '#111111',
-  muted: '#9A93A8',
+  muted: '#8A97A3',
 };
 /** لون شريط السؤال حسب نوعه: أحمر للاختيار من متعدد، بنفسجي لصح/خطأ والمقالي. */
 function sectionColor(kind) {
-  return kind === 'truefalse' ? PALETTE.purple : PALETTE.red;
+  return kind === 'truefalse' ? PALETTE.secondary : PALETTE.primary;
 }
 module.exports.PALETTE = PALETTE;
 module.exports.sectionColor = sectionColor;

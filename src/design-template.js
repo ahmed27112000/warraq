@@ -12,21 +12,21 @@ const DEFAULT_DESIGN = {
   id: 'default',
   name: 'القالب المعتمد',
   colors: {
-    primary: '#6B2D8E',      // شريط الهيدر
-    accent: '#C8102E',       // عنوان الورقة
-    gold: '#F2B233',         // شريط تحت الهيدر
+    primary: '#2E5F8A',      // شريط الهيدر — أزرق هادي
+    accent: '#2E5F8A',       // عنوان الورقة
+    gold: '#2E5F8A',         // شريط تحت الهيدر
     ink: '#0C2230',
-    band: '#F7EFE7',
-    border: '#CFD8DD',
+    band: '#EDF2F6',
+    border: '#C9D3DC',
     muted: '#7A8B96',
-    sections: ['#C8102E', '#1F6FB2', '#1E8449', '#B8860B'],
+    sections: ['#2E5F8A', '#6B7C8D'],
   },
   header: {
     style: 'band',           // band = شريط ملوّن بعرض الصفحة
     heightMm: 38,
     stripeMm: 2.8,
     badgeMm: 22,             // دايرة الشعار
-    badgeColor: '#E0A526',
+    badgeColor: '#6B7C8D',
     badgeText: '',           // حرف جوه الدايرة (فاضي = أول حرف من الاسم)
     namePt: 16,
     subPt: 9.5,
@@ -45,8 +45,8 @@ const DEFAULT_DESIGN = {
     heightMm: 9,
     gapMm: 4,
     sizePt: 11,
-    fill: '#F4F8F8',
-    border: '#D8E2E1',
+    fill: '#F3F6F9',
+    border: '#D3DDE5',
     fields: ['name', 'class', 'marks'],
   },
   section: {

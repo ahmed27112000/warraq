@@ -607,6 +607,63 @@ async function requestIds(client, base = '/admin') {
       });
     }
 
+    console.log('\n18) باليتة التصميم الافتراضي هادية (أزرق/رمادي، مفيش أحمر ولا بنفسجي ولا ذهبي ولا أخضر)');
+    {
+      const BS = require('../src/branded-style');
+      const { DEFAULT_DESIGN } = require('../src/design-template');
+      const hsl = (hex) => {
+        const n = parseInt(hex.replace('#', ''), 16);
+        const r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+        const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+        let h = 0;
+        if (d) {
+          if (mx === r) h = ((g - b) / d) % 6;
+          else if (mx === g) h = (b - r) / d + 2;
+          else h = (r - g) / d + 4;
+        }
+        h = Math.round((h * 60 + 360) % 360);
+        return { h, s: mx ? d / mx : 0, l: (mx + mn) / 2 };
+      };
+      const collect = (root, prefix) => {
+        const out = [];
+        (function walk(v, path) {
+          if (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) out.push([path, v.toUpperCase()]);
+          else if (Array.isArray(v)) v.forEach((x, i) => walk(x, `${path}[${i}]`));
+          else if (v && typeof v === 'object') Object.keys(v).forEach((k) => walk(v[k], `${path}.${k}`));
+        })(root, prefix);
+        return out;
+      };
+      const all = [...collect(BS.PALETTE, 'PALETTE'), ...collect(DEFAULT_DESIGN.colors, 'DEFAULT_DESIGN.colors')];
+      check('مفيش أي أحمر/بنفسجي/ذهبي/أخضر في باليتة التصميم الافتراضي', () => {
+        const bad = all.filter(([path, hex]) => {
+          const { h, s, l } = hsl(hex);
+          if (s < 0.12) return false; // رمادي/أبيض/أسود: مفيش صبغة أصلًا
+          const red = h < 25 || h >= 330;
+          const orangeGold = h >= 25 && h < 55;
+          const green = h >= 70 && h < 170;
+          const purple = h >= 250 && h < 330;
+          if (red || orangeGold || green || purple) return true;
+          return s > 0.72 && l > 0.3; // أزرق فاقع كمان مرفوض (الأزرق الغامق الهادي مسموح)
+        });
+        if (bad.length) throw new Error(`ألوان مش هادية: ${bad.map(([p, h]) => `${p}=${h}`).join(', ')}`);
+      });
+      check('شريط الاختيار من متعدد غير شريط صح/خطأ', () => {
+        const a = BS.sectionColor('mcq'), b = BS.sectionColor('truefalse');
+        if (a === b) throw new Error(`اللونين متطابقين (${a})`);
+        if (a !== BS.PALETTE.primary) throw new Error(`شريط الاختيار لازم يكون الأساسي، طلع ${a}`);
+        if (b !== BS.PALETTE.secondary) throw new Error(`شريط صح/خطأ لازم يكون الثانوي، طلع ${b}`);
+      });
+      check('أسماء الألوان القديمة (red/purple/gold/green) بترجع هادية', () => {
+        ['red', 'purple', 'yellow', 'blue', 'green', 'gold'].forEach((k) => {
+          const hex = BS.PALETTE[k];
+          if (!hex) throw new Error(`${k} مش موجود في الباليتة`);
+          if (![BS.PALETTE.primary, BS.PALETTE.secondary].includes(hex.toUpperCase())) {
+            throw new Error(`${k}=${hex} مش من اللونين الهاديين`);
+          }
+        });
+      });
+    }
+
   } catch (err) {
     failed += 1;
     failures.push({ name: 'خطأ غير متوقع', message: err.stack || err.message });

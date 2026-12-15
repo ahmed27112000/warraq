@@ -25,7 +25,7 @@ const MINI_GAP = 4 * MM;
 // كثافة القالب الافتراضي: مضبوطة على ١٠ أسئلة / ٦ أقسام في صفحة A4 واحدة (r13-v2)
 const BS = require('./branded-style');
 const { sectionColor } = require('./branded-style');
-const COLORS = { ...BS.PALETTE, option: '#1F4E79', cardAlt: '#EFF2F7' };
+const COLORS = { ...BS.PALETTE, option: '#2E5F8A', cardAlt: '#EDF2F6' };
 const PAD = BS.CARD_PAD_MM * MM;
 const OPTS_H = BS.OPT_ROW_MM * MM;
 const LINES_H = BS.ANS_BLOCK_MM * MM;
