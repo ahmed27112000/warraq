@@ -2085,8 +2085,22 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
   if (Array.isArray(pagePlan) && pagePlan.length === questions.length) designPlan = pagePlan;
   // مسافة الأسئلة في كل صفحة: نفس حساب الـPDF (حصة كل سؤال من فراغ صفحته، بسقف ١٢مم)
   // عشان الورد ما يطلعش صفحة نصها أبيض والـPDF مليان — الصفحتين يبقوا بنفس الشكل.
-  // مفيش توزيع فراغ بين السطور في الورد كمان — نفس مسافات الـPDF الطبيعية بالظبط
-  const pageGapTw = [];
+  // نفس توزيع الـPDF بالظبط: مسافة متساوية بين أسئلة الصفحة، بسقف ٧مم وبنسبة ملء ٨٥٪
+  let pageGapTw = [];
+  try {
+    const mg = measureDesignSheet({ request, brand, questions, withAnswers, forcedPlan: designPlan });
+    // سقف مسافة الورد أعلى من الـPDF: سطور الورد أقصر، فمحتاج مسافة أكبر شوية عشان يبان نفس الشكل
+    const capTw = Number(process.env.WARRAQ_GAP_MM_WORD || 12) * MM_TW;
+    const FILL_MAX = Number(process.env.WARRAQ_FILL_MAX_WORD || 0.9);
+    // ملاحظة وحدات: free بالنقط، والتويبس = النقطة × ٢٠
+    const usableTw = (Number(mg.usableMm) || 271) * 2.8346 * 20;
+    pageGapTw = (mg.pageStats || []).map((st) => {
+      if (!st || !st.items || st.items < 1 || !(st.free > 0)) return 0;
+      const freeTw = st.free * 20;
+      const roomTw = Math.max(0, FILL_MAX * usableTw - (usableTw - freeTw));
+      return Math.min(freeTw / (st.items + 1), capTw, roomTw / st.items);
+    });
+  } catch { pageGapTw = []; }
   // عدد سطور صناديق الإجابة ثابت من التصميم (٤) — زي الـPDF بالظبط
   try {
     // نفس منطق PDF: المسافة بين الأقسام من الفراغ الفاضي بسقف ٤مم (مفيش مسافة أساسية كبيرة)

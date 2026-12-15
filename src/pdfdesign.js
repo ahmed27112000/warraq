@@ -336,6 +336,7 @@ class DesignPdf {
     doc.addPage();
     // بعد الصفحة الأولى: هيدر مصغّر سطر واحد، ومن غير تكرار بلوك العنوان
     this.miniHeader();
+    this.miniUsed = this.y;   // المساحة اللي خدها الهيدر المصغّر فوق الصفحة
   }
 
   ensure(h) {
@@ -384,6 +385,7 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
   if (extraGap) r.y += extraGap; // جزء من الفراغ الزايد فوق (بحد معقول) بدل ما كله يروح بين الأقسام
   r.titleBlock(request);
   r.infoRow();
+  const topUsed = r.y;   // اللي خدته رأس الصفحة + بلوك العنوان + صف البيانات
 
   const letters = brand.letters || (isRtl ? ['أ', 'ب', 'ج', 'د', 'هـ', 'و'] : ['A', 'B', 'C', 'D', 'E', 'F']);
   // لون واحد لكل الأقسام: شريط رقم القسم ولون العنوان والرقم بنفس لون الهوية.
@@ -396,7 +398,9 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
   const pageStats = [];
   const plan = [];      // رقم الصفحة اللي بيقع فيها كل سؤال (بالترتيب) — خطة واحدة للـPDF والـDOCX
   let qGlobal = 0;
-  const groupStarts = [];   // فهرس أول سؤال في كل قسم — القسم مايتقسمش على صفحتين
+  const groupStarts = [];   // فهرس أول سؤال في كل قسم
+  const qHeights = [];      // ارتفاع كل سؤال بالقياس الحقيقي (للتوزيع المتوازن)
+  const headHeights = [];   // ارتفاع رأس كل قسم
   const pageLimit = () => r.page.h - r.footerH;
   // سطور صندوق الإجابة: الأساس من التصميم، وأي سؤال ليه رقم في خطة السطور
 
@@ -446,6 +450,7 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
     const yHeadBefore = r.y;
     // العنوان لازم ينزل مع أول سؤال — مش يقع لوحده آخر الصفحة
     const headH = (r.design.section.circleMm * MM) + 0.8 * MM;
+    headHeights[gi] = headH;
     const firstH = group.items.length ? headH + blockHeightOf(group, group.items[0]) : headH;
     // القسم كله ينزل صفحة واحدة: بنقيس ارتفاع القسم كامل وننزل بيه لصفحة جديدة لو مش بيسع
     groupStarts.push(qGlobal);
@@ -506,6 +511,7 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
       onThisPage += 1;
       itemsOnPage += 1;
       plan[qGlobal] = pageIdx;
+      qHeights[qGlobal] = blockH + 0.8 * MM;
       qGlobal += 1;
       r.questionBlock(q, qGlobal, group.kind, color, true); // كل سؤال بياخد رقمه — دايرة القسم فيها رقم القسم
       if (group.kind === 'options') r.optionsBlock(q.options || [], { letters, color, mark: withAnswers ? q.correct_index : null });
@@ -531,7 +537,7 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
   });
 
   pageStats[pageIdx] = { items: itemsOnPage, free: pageLimit() - r.y };
-  return { r, sections: groups.length, pageStats, plan, groupStarts };
+  return { r, sections: groups.length, pageStats, plan, groupStarts, qHeights, headHeights, topUsed };
 }
 
 /** يقيس الورقة من غير ما يرجّع ملف: عدد الصفحات والمساحة الفاضية في آخر صفحة (مم). */
@@ -553,7 +559,7 @@ function measureDesignSheet({ request = {}, brand = {}, questions = [], withAnsw
   const freeMm = ((probe.r.page.h - probe.r.footerH) - probe.r.y) / MM;
   const usableMm = ((probe.r.page.h - probe.r.footerH) - probe.r.margin) / MM;
   doc.end();
-  return { pages, freeMm, usableMm, sections: probe.sections, plan: probe.plan || [], pageStats: probe.pageStats || [], groupStarts: probe.groupStarts || [] };
+  return { pages, freeMm, usableMm, sections: probe.sections, plan: probe.plan || [], pageStats: probe.pageStats || [], groupStarts: probe.groupStarts || [], qHeights: probe.qHeights || [], headHeights: probe.headHeights || [], topUsed: probe.topUsed || 0, miniUsed: probe.r.miniUsed || 0 };
 }
 
 async function renderDesignPdf({ request = {}, brand = {}, questions = [], withAnswers = false, forcedPlan = null } = {}) {
@@ -585,8 +591,14 @@ async function renderDesignPdf({ request = {}, brand = {}, questions = [], withA
   // من الصفحة الأولى للي بعدها — عشان مفيش صفحة مليانة وصفحة نصها أبيض
   let forceBreak = new Set();
   // خطة واحدة للورقتين: لو الـDOCX حسب خطة، الـPDF بيمشي عليها بالظبط
+  const balanced = Array.isArray(forcedPlan) && forcedPlan.length
+    ? forcedPlan
+    : designPlan({ request, brand, questions, withAnswers });
   if (Array.isArray(forcedPlan) && forcedPlan.length) {
     forcedPlan.forEach((pg, i) => { if (i > 0 && pg !== forcedPlan[i - 1]) forceBreak.add(i); });
+  } else if (Array.isArray(balanced) && balanced.length === questions.length) {
+    // توزيع متوازن: المحتوى بيتقسم بالتساوي على عدد الصفحات، مش ملء جشع
+    balanced.forEach((pg, i) => { if (i > 0 && pg !== balanced[i - 1]) forceBreak.add(i); });
   } else if (probePages > 1 && probe && Array.isArray(probe.pageStats) && probe.pageStats.length > 1) {
     const st = probe.pageStats;
     const first = st[0];
@@ -648,9 +660,17 @@ async function renderDesignPdf({ request = {}, brand = {}, questions = [], withA
   // ده شغال كمان مع الخطة المفروضة من الورد، عشان مفيش صفحة آخرها أبيض.
   const gapCapMm = 12;      // الصفحات العادية
   const lastCapMm = 25;     // آخر صفحة: مسافة أكبر عشان متبقاش نصها أبيض
-  // مفيش توزيع للفراغ بين السطور: مسافات طبيعية زي ورقة الامتحان.
-  // عدد سطور صناديق الإجابة ثابت من التصميم (٤) — مفيش توسيع بالفراغ الفاضل.
-  const gaps = [];
+  // الفراغ الزايد بيتوزّع كمسافة متساوية بين الأسئلة بسقف (افتراضي ٥مم) —
+  // كفاية إن الصفحة تبان متوازنة، ومش لدرجة مسافات مفتعلة.
+  const GAP_CAP = Number(process.env.WARRAQ_GAP_MM || 7) * MM;
+  const FILL_MAX = Number(process.env.WARRAQ_FILL_MAX || 0.85);
+  const usableH = probe && probe.r ? (probe.r.page.h - probe.r.footerH) - probe.r.margin : 0;
+  const gaps = (baseStats || []).map((st) => {
+    if (!st || !st.items || st.items < 1 || !(st.free > 0)) return 0;
+    // مسافة متساوية بين أسئلة الصفحة، بس بحيث الصفحة ما تعديش ٨٥٪ — مفيش حشو
+    const room = usableH ? Math.max(0, FILL_MAX * usableH - (usableH - st.free)) : st.free;
+    return Math.min(st.free / (st.items + 1), GAP_CAP, room / st.items);
+  });
   for (let attempt = 0; attempt < 4 && gaps.some((g) => g > 0); attempt += 1) {
     const testDoc = makeDesignDoc();
     testDoc.on('data', () => {});
@@ -722,20 +742,100 @@ async function renderDesignPdf({ request = {}, brand = {}, questions = [], withA
  */
 function designPlan({ request = {}, brand = {}, questions = [], withAnswers = false } = {}) {
   const measure = (forced) => measureDesignSheet({ request, brand, questions, withAnswers, ...(forced ? { forcedPlan: forced } : {}) });
-  let m = measure(null);
-  let plan = Array.isArray(m.plan) && m.plan.length === questions.length ? m.plan : null;
-  if (!plan) return null;
-  // (شيلنا حيلة «ننقل آخر سؤال من الصفحة الأولى» القديمة — الموازنة تحت بتعملها بالقياس)
-  // الكسر بالقياس الحقيقي: الصفحة بتتملى للآخر، والسؤال بينزل للي بعدها لما ميفضلش
-  // له مكان فعلي. وفوق كده توازن بسقف: لو آخر صفحة أقل من ٥٥٪ بننقل سؤال كامل
-  // (ممنوع تقسيم سؤال) من الصفحة اللي قبلها، ونوقف لو آخر صفحة وصلت ٥٥٪+ أو لو
-  // الفراغ في آخر الصفحة اللي بننقل منها عدّى ١٥٪. مفيش حشو ولا مسافات زيادة.
-  // ملء الصفحة الأول: الصفحة بتتلي بالقياس الحقيقي قبل ما تكسر — مفيش سؤال بيتزحزح
-  // لصفحة تانية وفيه مكان فاضي مكانه. البند ينفع ينقسم بعنوان «(تابع)»،
-  // والسؤال نفسه ممنوع يتقسم على صفحتين.
-  const usableMm = Number(m.usableMm) || 271;
-  const fillOf = (st) => (st ? Math.max(0, usableMm - st.free / MM) / usableMm : 0);
-  void fillOf;
+  const m = measure(null);
+  const natural = Array.isArray(m.plan) && m.plan.length === questions.length ? m.plan : null;
+  if (!natural) return null;
+  const H = Array.isArray(m.qHeights) ? m.qHeights : [];
+  const heads = Array.isArray(m.headHeights) ? m.headHeights : [];
+  const starts = Array.isArray(m.groupStarts) ? m.groupStarts : [];
+  const usable = ((m.usableMm || 271)) * MM;
+  const n = questions.length;
+  if (!H.length || H.length !== n) return natural;
+
+  // ارتفاع كل قسم كامل (رأسه + أسئلته)
+  const headOf = (i) => {
+    const gi = starts.indexOf(i);
+    return gi >= 0 ? (heads[gi] || 0) : 0;
+  };
+  const sections = [];
+  for (let k = 0; k < starts.length; k += 1) {
+    const a = starts[k];
+    const b = k + 1 < starts.length ? starts[k + 1] : n;
+    let h = heads[k] || 0;
+    for (let i = a; i < b; i += 1) h += H[i] || 0;
+    sections.push({ a, b, h });
+  }
+  const total = sections.reduce((sum, sec) => sum + sec.h, 0);
+  if (!total) return natural;
+  // عدد الصفحات: أقل عدد ممكن (نفس اللي الملء الجشع بيطلعه)، وبعدين التوزيع بالتساوي
+  const pages = Math.max(1, Math.min(m.pages, Math.ceil(total / usable)));
+  if (pages <= 1) return natural;
+  const target = total / pages;
+
+  // الأقسام بتفضل كاملة طول ما بتسع في صفحة؛ القسم الأطول من صفحة بينقسم لأسئلة
+  // الأقسام بتفضل كاملة طول ما التوزيع بيسيب كل صفحة تحت ٨٥٪؛ لو قسم كبير خلّى
+  // صفحة تتزحم، بنسمح بتقسيمه (وبيجي بعنوان «(تابع)») عشان التوزيع يبقى متوازن.
+  const buildItems = (whole) => {
+    const out = [];
+    sections.forEach((sec) => {
+      if (whole && sec.h <= usable) out.push({ h: sec.h, from: sec.a, to: sec.b });
+      else for (let i = sec.a; i < sec.b; i += 1) out.push({ h: (i === sec.a ? headOf(i) : 0) + (H[i] || 0), from: i, to: i + 1 });
+    });
+    return out;
+  };
+  const FILL_MAX = Number(process.env.WARRAQ_FILL_MAX || 0.85);
+  let items = buildItems(true);
+  let k = items.length;
+  const pref = [0];
+  for (let i = 0; i < k; i += 1) pref.push(pref[i] + items[i].h);
+  const sum = (a, b) => pref[b] - pref[a];
+  // أقل «أكبر صفحة» ممكنة لتقسيم العناصر على P صفحة (برمجة ديناميكية) —
+  // يعني توزيع متوازن، مش ملء الصفحة الأولى للآخر ورمي الباقي على الأخيرة
+  // سعة كل صفحة: الأولى بتخصم رأس الصفحة وبلوك العنوان، والباقي بيخصم الهيدر المصغّر
+  const capOf = (pageNo) => usable - (pageNo === 0 ? (m.topUsed || 0) : (m.miniUsed || 0));
+  const solve = (P) => {
+    const INF = Number.POSITIVE_INFINITY;
+    const dp = Array.from({ length: P + 1 }, () => new Array(k + 1).fill(INF));
+    const cut = Array.from({ length: P + 1 }, () => new Array(k + 1).fill(-1));
+    dp[0][0] = 0;
+    for (let p = 1; p <= P; p += 1) {
+      const cap = Math.max(1, capOf(p - 1));
+      for (let i = 1; i <= k; i += 1) {
+        for (let j = p - 1; j < i; j += 1) {
+          if (dp[p - 1][j] === INF) continue;
+          const v = Math.max(dp[p - 1][j], sum(j, i) / cap); // نسبة ملء الصفحة
+          if (v < dp[p][i]) { dp[p][i] = v; cut[p][i] = j; }
+        }
+      }
+    }
+    if (dp[P][k] === INF) return null;
+    const out = new Array(n);
+    let i = k;
+    for (let p = P; p >= 1; p -= 1) {
+      const j = cut[p][i];
+      for (let a = j; a < i; a += 1) for (let q = items[a].from; q < items[a].to; q += 1) out[q] = p - 1;
+      i = j;
+    }
+    return { plan: out, maxPage: dp[P][k] };
+  };
+  let pages2 = Math.max(1, Math.min(m.pages, Math.ceil(total / usable)));
+  const repack = () => {
+    items = buildItems(false);
+    k = items.length;
+    pref.length = 0;
+    pref.push(0);
+    for (let i = 0; i < k; i += 1) pref.push(pref[i] + items[i].h);
+  };
+  let res = solve(pages2);
+  // قسم كبير خلّى صفحة فوق ٨٥٪ أو مش لاقي توزيع؟ نسمح بتقسيم الأقسام (بيطلع «(تابع)»)
+  if (!res || res.maxPage > FILL_MAX) {
+    repack();
+    const res2 = solve(pages2);
+    if (res2) res = res2;
+  }
+  while (res && res.maxPage > 1 && pages2 < n) { pages2 += 1; res = solve(pages2); }
+  if (!res) return natural;
+  return res.plan;
   return plan;
 }
 
