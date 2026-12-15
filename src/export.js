@@ -1944,7 +1944,7 @@ function designOptions(options, { brand, letters, mark = null, color }) {
       return new TableCell({
         width: { size: Math.floor(100 / cols), type: WidthType.PERCENTAGE },
         ...(O.boxed
-          ? boxedCellProps({ fill: 'FFFFFF', lineColor: D.colors.border, lineMm: O.borderMm, padMm: 1.2 })
+          ? boxedCellProps({ fill: 'FFFFFF', lineColor: D.colors.border, lineMm: O.borderMm, padMm: 0.9 })
           : { borders: noBorders(), margins: { top: 0, bottom: mmTw(0.3), left: mmTw(O.gapMm / 2), right: mmTw(O.gapMm / 2) } }),
         children: [inner],
       });
@@ -1960,7 +1960,7 @@ function designOptions(options, { brand, letters, mark = null, color }) {
           columnSpan: cols,
           borders: noBorders(),
           margins: { top: 0, bottom: 0, left: 0, right: 0 },
-          children: [new Paragraph({ spacing: { before: 0, after: 0, line: 110, lineRule: 'exact' }, children: [new TextRun({ text: '', size: 2 })] })],
+          children: [new Paragraph({ spacing: { before: 0, after: 0, line: 60, lineRule: 'exact' }, children: [new TextRun({ text: '', size: 2 })] })],
         })],
       }));
     }
@@ -2107,7 +2107,7 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
     // الفصل بيتحط على عنوان القسم نفسه (مش باراجراف PageBreak منفصل) — الباراجراف المنفصل
     // كان بيعمل صفحة فاضية في الورد لما يقابل break تاني على أول سؤال
     body.push(designSectionHead(gi, color, headText, brand, assets, headBreak));
-    body.push(spacerTwips(60));
+    body.push(spacerTwips(40));
     group.items.forEach((q, qi) => {
       const isLastItem = gi === groups.length - 1 && qi === group.items.length - 1;
       const isLastInGroup = qi === group.items.length - 1;
@@ -2117,7 +2117,7 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
       // إيقاع القالب المعتمد: مسافة ثابتة بين الأسئلة (زي الـPDF)
       // آخر سؤال في القسم مش محتاج مسافة سؤال — مسافة القسم اللي بعدها كفاية،
       // وأي مسافة زيادة عند حدّ الصفحة بتتزقّد لصفحة جديدة وتطلع صفحة فاضية
-      const gap = () => { if (!isLastItem && !isLastInGroup) body.push(spacerTwips(150)); };
+      const gap = () => { if (!isLastItem && !isLastInGroup) body.push(spacerTwips(110)); };
       const qChildren = [];
       if (group.kind === 'truefalse') {
         const isTrue = String(q.tf_answer || q.model_answer || '').trim() === 'true';
@@ -2175,7 +2175,7 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
       }
     });
     // مسافة ختامية بين الأقسام بس — مش بعد آخر قسم (عشان مفيش صفحة زيادة فاضية)
-    if (gi < groups.length - 1) body.push(spacerTwips(120));
+    if (gi < groups.length - 1) body.push(spacerTwips(60));
   });
 
   // مسافة آخر سؤال مش لازمة — ساعات بتزقّد سطر صغير لصفحة تانية
@@ -2220,7 +2220,7 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
  * صفوف الخيارات، سطور الإجابة، المسافات) وتوزّعها على صفحات بارتفاع آمن.
  * الخطة دي هي المرجع للـPDF كمان، فالورقتين بيطلعوا بنفس التقسيم.
  */
-const DOCX_PAGE_MM = 246; // ارتفاع آمن للصفحة جوه الـDOCX (أقل من مساحة الـPDF)
+const DOCX_PAGE_MM = 240; // ارتفاع آمن للصفحة جوه الـDOCX (أقل من مساحة الـPDF)
 function docxPagePlan({ brand = {}, questions = [], withAnswers = false } = {}) {
   const D = brand.design || {};
   const branded = isDefaultDesign(brand.design);
@@ -2265,7 +2265,7 @@ function docxPagePlan({ brand = {}, questions = [], withAnswers = false } = {}) 
       return h;
     }
     const size = (D.question && D.question.sizePt) || 13;
-    let h = textH(q.text, size) + 1.2;
+    let h = textH(q.text, size) + 0.8;
     if (kind === 'options') {
       const O = D.options || {};
       const cols = Math.max(1, Math.min(4, Number(O.columns) || 2));
@@ -2275,7 +2275,7 @@ function docxPagePlan({ brand = {}, questions = [], withAnswers = false } = {}) 
       for (let i = 0; i < opts.length; i += cols) {
         const row = opts.slice(i, i + cols);
         const lines = Math.max(1, ...row.map((o) => Math.ceil(measureMm(String(o || ''), { font: 'cairo-r', size: os }) / (cellMm - 8))));
-        h += lines * lineMm(os) + 3.2;
+        h += lines * lineMm(os) + 2.2;
       }
     } else if (kind === 'text' && !withAnswers) {
       const lines = Math.max(1, Number((D.answers && D.answers.lines) || 2));
@@ -2299,7 +2299,7 @@ function docxPagePlan({ brand = {}, questions = [], withAnswers = false } = {}) 
     let pg = 0;
     let yy = branded ? BS.HEADER_MM + BS.FIRST_HEAD_MM + BS.SEC_BAR_MM + BS.SEC_GAP_MM : 62;
     groups.forEach((g, gi) => {
-      const headH = branded ? BS.SEC_BAR_MM + BS.SEC_GAP_MM + (gi > 0 ? leadMm : 0) : 14;
+      const headH = branded ? BS.SEC_BAR_MM + BS.SEC_GAP_MM + (gi > 0 ? leadMm : 0) : 12;
       const firstH = g.items.length ? qHeight(g.items[0]) : 0;
       if (gi > 0 && yy + headH + firstH > pageMm) { pg += 1; yy = branded ? 4 : 18; }
       yy += headH;
@@ -2307,7 +2307,7 @@ function docxPagePlan({ brand = {}, questions = [], withAnswers = false } = {}) 
         const h = qHeight(q);
         if (yy + h > pageMm) { pg += 1; yy = branded ? 4 : 18; }
         out.push(pg);
-        yy += h + (branded ? 0 : 2.7);
+        yy += h + (branded ? 0 : 2.0);
       });
       yy += branded ? 0 : 2;
     });

@@ -241,7 +241,7 @@ class DesignPdf {
       const lx = this.isRtl ? tx + textW - lineW : tx;
       doc.moveTo(lx, y + d - 1).lineTo(lx + lineW, y + d - 1).lineWidth(0.5 * MM).strokeColor(this.color('gold')).stroke();
     }
-    this.y = y + d + 0.8 * MM;
+    this.y = y + d + 0.4 * MM;
   }
 
   questionBlock(q, number, kind, color, showNumber = true) {
@@ -264,7 +264,7 @@ class DesignPdf {
     }
     const tx = this.isRtl ? x : x + prefixW;
     this.text(text, tx, this.y, { size, bold: false, color: this.color('ink'), width: textW, align: this.isRtl ? 'right' : 'left' });
-    this.y += h + 0.9 * MM * this.density;
+    this.y += h + 0.5 * MM * this.density;
     if (kind === 'truefalse') {
       // قوس عادي ( ) في آخر كلمة من السؤال — زي التصميم الافتراضي، مش مربع
       const mark = '';
@@ -298,7 +298,7 @@ class DesignPdf {
         const letterW = this.width(letter, size, false);
         return { idx, opt, letter, letterW, th: this.height(opt, cw - 6 * MM - letterW, size, mark !== null && Number(mark) === idx) };
       });
-      rowH = Math.max(O.heightMm * 0.62 * MM, ...wrapped.map((r) => r.th + 1.8 * MM));
+      rowH = Math.max(O.heightMm * 0.62 * MM, ...wrapped.map((r) => r.th + 1.2 * MM));
       wrapped.forEach((r, j) => {
         const cx = this.isRtl ? x + w - cw * (j + 1) - gap * j : x + cw * j + gap * j;
         const y = this.y;
@@ -314,9 +314,9 @@ class DesignPdf {
         const textW = cw - padX * 2 - r.letterW - 1.2 * MM;
         this.text(r.opt, textX, y + 2 * MM, { size, bold: isCorrect, color: ink, width: textW, align: this.isRtl ? 'right' : 'left' });
       });
-      this.y += rowH + 1.4 * MM * this.density;
+      this.y += rowH + 0.8 * MM * this.density;
     }
-    this.y += 1.4 * MM * this.density;
+    this.y += 1.6 * MM * this.density;
   }
 
   answerBox(count) {
@@ -417,18 +417,18 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
     const O = r.design.options;
     const den = r.density || 1;
     const textH = r.height(q.text || '', r.page.w - r.margin * 2 - 8 * MM, r.design.question.sizePt, false);
-    let h = textH + 0.9 * MM * den;
+    let h = textH + 0.5 * MM * den;
     if (group.kind === 'options') {
       const cols = O.columns;
       const rows = Math.ceil((q.options || []).length / cols);
       const colW = (r.page.w - r.margin * 2 - O.gapMm * MM * (cols - 1)) / cols;
       const longest = (q.options || []).reduce((a, b) => (String(b).length > String(a).length ? b : a), '');
-      const optH = Math.max(O.heightMm * 0.62 * MM, r.height(String(longest), colW - 6 * MM, O.sizePt, false) + 1.8 * MM);
-      h += rows * (optH + 1.4 * MM * den) + 2.4 * MM * den;
+      const optH = Math.max(O.heightMm * 0.62 * MM, r.height(String(longest), colW - 6 * MM, O.sizePt, false) + 1.2 * MM);
+      h += rows * (optH + 0.8 * MM * den) + 1.6 * MM * den;
     } else if (group.kind === 'text') {
       h += withAnswers ? 9 * MM : (r.design.answers.lines * 4.2 * MM + 5.0 * MM);
     }
-    h += 1.0 * MM * den;
+    h += 0.8 * MM * den;
     return h;
   };
 
@@ -495,7 +495,7 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
           r.answerBox(r.design.answers.lines);
         }
       }
-      r.y += 1.0 * MM;
+      r.y += 0.8 * MM;
       // لو الرسم نفسه كسر صفحة (PDFKit بيكسر تلقائي)، بنسجّل الفراغ اللي كان فاضل
       if (r.y < yAfterEnsure) {
         pageStats[pageIdx] = { items: itemsOnPage, free: pageLimit() - yAfterEnsure };

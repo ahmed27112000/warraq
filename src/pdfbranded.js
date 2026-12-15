@@ -164,7 +164,9 @@ class Renderer {
       .filter((t) => t && t.length);
     const isMark = (t) => /[\u2713\u2717]/.test(t);
     // المسافة الواحدة جنب القوس بتضيع في الرسم، فبنضاعفها هنا كمان (زي shape)
-    const runs = parts.map((t) => ({ s: isMark(t) ? t : mirrorBrackets(t), mark: isMark(t) }));
+    // العكس بيحصل في العربي بس: النص الإنجليزي سياقه LTR فالقوس لازم يفضل زي ما هو
+    const mirror = (t) => (this.isRtl ? mirrorBrackets(t) : t);
+    const runs = parts.map((t) => ({ s: isMark(t) ? t : mirror(t), mark: isMark(t) }));
     const markW = size * 0.7;
     const widths = runs.map((r) => {
       if (r.mark) return markW;
