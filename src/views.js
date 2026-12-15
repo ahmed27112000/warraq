@@ -2154,14 +2154,40 @@ function newRequestPage({ teacher, types, user, csrf, flash, minPrice, accepting
 
 /* --------------------------------- account -------------------------------- */
 
-function accountPage({ user, csrf, flash }) {
+function accountPage({ user, csrf, flash, row = null, subjectName = null, lastLogin = null }) {
+  const isTeacher = user.role === 'teacher';
+  const credits = Number((row && row.credits) ?? (user && user.credits) ?? 0);
+  const reserved = Number((row && row.reserved_credits) || 0);
+  const available = Math.max(credits - reserved, 0);
+  const status = row && row.is_active === false ? 'موقوف' : 'نشط';
+
+  const chips = isTeacher
+    ? [
+      ['الاسم', user.name],
+      ['اسم الدخول', user.username],
+      ['المادة', subjectName || 'مش متحددة'],
+      ['الحالة', status],
+    ]
+    : [
+      ['الاسم', user.name],
+      ['اسم الدخول', user.username],
+      ['الدور', 'أدمن'],
+      ['الحالة', status],
+    ];
+
+  const meta = [
+    row && row.created_at ? ['على المنصة من', fmtDate(row.created_at, { withTime: false })] : null,
+    lastLogin ? ['آخر دخول', fmtDate(lastLogin)] : null,
+    isTeacher && reserved > 0 ? ['محجوز لطلبات شغالة', `${num(reserved)} كريديت`] : null,
+  ].filter(Boolean);
+
   const body = `
     <section class="page-head">
       <div>
         <h1>حسابي</h1>
         <p class="muted">${esc(user.name)} · اسم الدخول: <strong>${esc(user.username)}</strong></p>
       </div>
-      <div class="head-actions"><span class="pill">${user.role === 'admin' ? 'أدمن' : 'مدرس'}</span></div>
+      <div class="head-actions"><span class="pill">${isTeacher ? 'مدرس' : 'أدمن'}</span></div>
     </section>
 
     <div class="two-col two-col-stretch">
@@ -2178,22 +2204,26 @@ function accountPage({ user, csrf, flash }) {
               <input name="confirm_password" type="password" required minlength="8" autocomplete="new-password" placeholder="اكتبها تاني"></label>
           </div>
           <p class="hint">الحد الأدنى 8 حروف. لو نسيت كلمة السر الحالية، الأدمن يقدر يعيّنلك واحدة جديدة من صفحة المدرسين.</p>
-          <p class="hint">8 حروف على الأقل.</p>
           <button class="btn btn-primary" type="submit">حفظ كلمة السر</button>
         </form>
       </section>
 
-      <aside class="card">
+      <aside class="card account-side">
         <div class="card-head"><h2>تفاصيل الحساب</h2></div>
-        <dl class="spec-grid" style="grid-template-columns: 1fr 1fr">
-          <div><dt>الدور</dt><dd style="font-size:15px">${user.role === 'admin' ? 'أدمن' : 'مدرس'}</dd></div>
-          <div><dt>اسم الدخول</dt><dd style="font-size:15px">${esc(user.username)}</dd></div>
+        <dl class="spec-grid">
+          ${chips.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('')}
+          ${isTeacher ? `<div class="spec-cost"><dt>الرصيد المتاح</dt><dd>${num(available)} كريديت</dd></div>` : ''}
         </dl>
-        <p class="hint" style="margin-top:12px">لو نسيت كلمة السر، الأدمن يقدر يعيّنلك واحدة جديدة من صفحة المدرسين.</p>
+        ${meta.length ? `<ul class="account-meta">
+          ${meta.map(([label, value]) => `<li><span>${esc(label)}</span><strong>${esc(value)}</strong></li>`).join('')}
+        </ul>` : ''}
+        ${isTeacher && reserved > 0
+          ? '<p class="hint">الخصم الفعلي بيتم عند تسليم الطلب بس.</p>'
+          : ''}
       </aside>
     </div>`;
 
-  return layout({ title: 'حسابي', user, csrf, active: 'account', flash, body, theme: user && user.role === 'teacher' ? subjectTheme(null) : null });
+  return layout({ title: 'حسابي', user, csrf, active: 'account', flash, body, theme: subjectTheme(isTeacher ? subjectName : null) });
 }
 
 /* ---------------------------------- error --------------------------------- */

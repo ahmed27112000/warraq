@@ -225,6 +225,13 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
 .wq .spec-grid dd { font: 600 15px/1.2 'Inter', 'IBM Plex Sans Arabic', sans-serif; color: var(--ink); margin-top: 4px; font-variant-numeric: tabular-nums; }
 .wq .spec-grid .spec-cost { grid-column: 1 / -1; }
 .wq .spec-grid .spec-cost dd { color: var(--acc); }
+/* صفحة الحساب: سطور «على المنصة من / آخر دخول» تحت شرائح التفاصيل */
+.wq .account-meta { list-style: none; margin: 12px 0 0; padding: 0; }
+.wq .account-meta li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 9px 2px; border-top: 1px solid var(--bord); }
+.wq .account-meta li:first-child { border-top: 0; padding-top: 2px; }
+.wq .account-meta span { font: 500 12.5px/1.4 'IBM Plex Sans Arabic', sans-serif; color: var(--mut); }
+.wq .account-meta strong { font: 600 13.5px/1.4 'IBM Plex Sans Arabic', sans-serif; color: var(--ink); text-align: end; }
+.wq .account-side .hint { margin-bottom: 0; }
 .wq .note-box { margin-top: 10px; background: var(--chip); border-radius: 12px; padding: 10px 12px; font: 400 12px/1.6 'IBM Plex Sans Arabic', sans-serif; color: var(--ink2); }
 .wq .note-box strong { display: block; font: 700 12px 'IBM Plex Sans Arabic', sans-serif; color: var(--acc); margin-bottom: 4px; }
 .wq .pdf-links { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }

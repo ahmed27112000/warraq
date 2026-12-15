@@ -304,7 +304,18 @@ app.post('/logout', auth.requireCsrf, async (req, res) => {
 
 app.get('/account', auth.requireAuth, async (req, res) => {
   const row = await userRow(req.user.id);
-  res.send(views.accountPage({ user: req.user, csrf: req.session.csrf, flash: flashFrom(req), row }));
+  const subject = row && row.subject_id
+    ? await db.one('select name from subjects where id = $1', [row.subject_id])
+    : null;
+  const last = row ? await db.one('select max(created_at) as at from sessions where user_id = $1', [row.id]) : null;
+  res.send(views.accountPage({
+    user: req.user,
+    csrf: req.session.csrf,
+    flash: flashFrom(req),
+    row,
+    subjectName: subject ? subject.name : null,
+    lastLogin: last ? last.at : null,
+  }));
 });
 
 app.post('/account/password', auth.requireAuth, auth.requireCsrf, async (req, res) => {
