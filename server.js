@@ -2634,6 +2634,9 @@ app.post('/api/requests/:id/deliver', async (req, res) => {
 
 app.use('/api', (req, res) => res.status(404).json({ ok: false, error: 'not_found' }));
 
+// نتيجة ترقية قوالب الديزاين المحفوظة (بتتحدد مرة واحدة وقت الإقلاع)
+let designMigration = null;
+
 app.get('/healthz', async (req, res) => {
   // فحص الحياة لازم يرد 200 طول ما السيرفر شغال، وحالة قاعدة البيانات تيجي كحقل
   let dbState = 'ok';
@@ -2653,6 +2656,7 @@ app.get('/healthz', async (req, res) => {
     render: renderqueue.snapshot(),
     // إصدار الكود اللي شغّال فعلاً على الاستضافة (Render بيحطه في البيئة)
     commit: (process.env.RENDER_GIT_COMMIT || process.env.GIT_COMMIT || '').slice(0, 7) || null,
+    design_migration: designMigration,
   });
 });
 
@@ -2850,6 +2854,16 @@ async function ensureSchema() {
 
 async function boot() {
   await ensureSchema();
+  // ترقية القوالب المحفوظة: مرة واحدة لكل حساب لسه شايل قيم الديزاين القديمة
+  // (idempotent — تشغيلها تاني مش بيمس حاجة، فمأمونة على كل إقلاع)
+  try {
+    const { migrateSavedDesigns } = require('./src/design-migrate');
+    designMigration = await migrateSavedDesigns(db);
+    console.log('[design-migrate] اترقّت', designMigration.updated, 'من', designMigration.scanned, 'حساب');
+  } catch (err) {
+    console.error('[design-migrate] فشل:', err.code || '', err.message);
+    designMigration = { error: `${err.code || ''} ${err.message}`.trim() };
+  }
   if (process.env.RUN_MIGRATIONS === 'true') {
     try {
       const migrate = require('./scripts/migrate');

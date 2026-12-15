@@ -696,6 +696,26 @@ async function requestIds(client, base = '/admin') {
       });
     }
 
+    // ترقية قوالب الديزاين المحفوظة: القديم بيترقّى، والمخصّص بيفضل زي ما هو
+    {
+      const { upgradeSavedDesign } = require('../src/design-migrate');
+      const oldSaved = {
+        header: { heightMm: 38, stripeMm: 2.8, badgeMm: 22, namePt: 16, subPt: 9.5, badgeColor: '#123456' },
+        options: { columns: 2, sizePt: 14, gapMm: 2.5 },
+        colors: { primary: '#2E5F8A' },
+      };
+      const up = upgradeSavedDesign(oldSaved);
+      check('ترقية القالب المحفوظ: هيدر ٣٨ ← ١٩', () => eq(up.header.heightMm, 19));
+      check('ترقية القالب المحفوظ: الاختيارات ٢ ← ٤ أعمدة', () => eq(up.options.columns, 4));
+      check('ترقية القالب المحفوظ: ألوان المدرس زي ما هي', () => eq(up.colors.primary, '#2E5F8A'));
+      check('ترقية القالب المحفوظ: لون دايرة الشعار زي ما هو', () => eq(up.header.badgeColor, '#123456'));
+      check('ترقية تانية على نفس القالب مالهاش تأثير', () => eq(upgradeSavedDesign(up), null));
+      check('قالب عدّله المدرس بنفسه مايتغيّرش', () => eq(upgradeSavedDesign({ header: { heightMm: 30, namePt: 13 }, options: { columns: 3 } }), null));
+      const { normalizeDesign: nd } = require('../src/design-template');
+      const fresh = nd(null);
+      check('القالب الافتراضي: هيدر ١٩ وأربع أعمدة', () => { eq(fresh.header.heightMm, 19); eq(fresh.options.columns, 4); });
+    }
+
   } catch (err) {
     failed += 1;
     failures.push({ name: 'خطأ غير متوقع', message: err.stack || err.message });
