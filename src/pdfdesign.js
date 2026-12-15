@@ -395,6 +395,7 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
   const pageStats = [];
   const plan = [];      // رقم الصفحة اللي بيقع فيها كل سؤال (بالترتيب) — خطة واحدة للـPDF والـDOCX
   let qGlobal = 0;
+  const groupStarts = [];   // فهرس أول سؤال في كل قسم — القسم مايتقسمش على صفحتين
   const pageLimit = () => r.page.h - r.footerH;
 
   const groups = [];
@@ -436,8 +437,13 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
     // العنوان لازم ينزل مع أول سؤال — مش يقع لوحده آخر الصفحة
     const headH = (r.design.section.circleMm * MM) + 0.8 * MM;
     const firstH = group.items.length ? headH + blockHeightOf(group, group.items[0]) : headH;
-    // العنوان ينزل مع أول سؤال بالظبط: لا يقع لوحده ولا ياخد مساحة زيادة تسيب فراغ
-    r.ensure(firstH + 2 * MM);
+    // القسم كله ينزل صفحة واحدة: بنقيس ارتفاع القسم كامل وننزل بيه لصفحة جديدة لو مش بيسع
+    groupStarts.push(qGlobal);
+    const itemH = group.items.reduce((sum, q) => sum + blockHeightOf(group, q) + 0.8 * MM, 0);
+    const groupH = headH + itemH;
+    const usableH = (r.page.h - r.footerH) - r.margin;
+    if (groupH <= usableH) r.ensure(groupH + 2 * MM);
+    else r.ensure(firstH + 2 * MM); // قسم أطول من صفحة: ينقسم، وعنوانه بيتكرر (تابع)
     if (r.y < yHeadBefore) { // كسر صفحة عند بداية القسم
       pageStats[pageIdx] = { items: itemsOnPage, free: pageLimit() - yHeadBefore };
       pageIdx += 1;
@@ -474,6 +480,11 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
         pageStats[pageIdx] = { items: itemsOnPage, free: pageLimit() - yBefore };
         pageIdx += 1;
         itemsOnPage = 0;
+        // قسم أطول من صفحة: الصفحة الجديدة بتفتح بعنوان القسم + «(تابع)»
+        if (groupH > usableH) {
+          r.sectionHead(gi, group.kind, color, `${group.typeName} (تابع)`.trim());
+          r.currentSection = { gi, kind: group.kind, color, typeName: group.typeName };
+        }
       }
       itemsOnPage += 1;
       plan[qGlobal] = pageIdx;
@@ -502,7 +513,7 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
   });
 
   pageStats[pageIdx] = { items: itemsOnPage, free: pageLimit() - r.y };
-  return { r, sections: groups.length, pageStats, plan };
+  return { r, sections: groups.length, pageStats, plan, groupStarts };
 }
 
 /** يقيس الورقة من غير ما يرجّع ملف: عدد الصفحات والمساحة الفاضية في آخر صفحة (مم). */
@@ -524,7 +535,7 @@ function measureDesignSheet({ request = {}, brand = {}, questions = [], withAnsw
   const freeMm = ((probe.r.page.h - probe.r.footerH) - probe.r.y) / MM;
   const usableMm = ((probe.r.page.h - probe.r.footerH) - probe.r.margin) / MM;
   doc.end();
-  return { pages, freeMm, usableMm, sections: probe.sections, plan: probe.plan || [], pageStats: probe.pageStats || [] };
+  return { pages, freeMm, usableMm, sections: probe.sections, plan: probe.plan || [], pageStats: probe.pageStats || [], groupStarts: probe.groupStarts || [] };
 }
 
 async function renderDesignPdf({ request = {}, brand = {}, questions = [], withAnswers = false, forcedPlan = null } = {}) {
@@ -718,7 +729,11 @@ function designPlan({ request = {}, brand = {}, questions = [], withAnswers = fa
       if (firstFree > 0.15) break;          // (ب) الفراغ في صفحة ١ عدّى ١٥٪
       const boundary = plan.indexOf(1);
       if (boundary <= MIN_KEEP) break;      // مفيش سؤال كامل ينفع ينقل
-      const mc = measureDesignSheet({ request, brand, questions, withAnswers, forceBreak: new Set([boundary - 1]) });
+      // النقل مسموح بس عند حد قسم: القسم مايتقسمش على صفحتين أبدًا
+      const starts = Array.isArray(m.groupStarts) ? m.groupStarts : [];
+      const target = starts.filter((k) => k > MIN_KEEP && k < boundary).pop();
+      if (target == null) break;
+      const mc = measureDesignSheet({ request, brand, questions, withAnswers, forceBreak: new Set([target]) });
       if (!(mc.pages === 2)) break;
       const st2 = mc.pageStats || [];
       if (!st2[0] || !st2[1] || (st2[0].items || 0) < MIN_KEEP) break;
