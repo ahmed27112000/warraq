@@ -1932,7 +1932,7 @@ function designOptions(options, { brand, letters, mark = null, color }) {
       });
       return new TableCell({
         width: { size: Math.floor(100 / cols), type: WidthType.PERCENTAGE },
-        verticalAlign: VerticalAlign.CENTER, // توسيط رأسي زي الـPDF
+        verticalAlign: VerticalAlign.TOP, // محاذاة من فوق زي الـPDF — مفيش اختيار ينزل تحت
         ...(O.boxed
           ? boxedCellProps({ fill: 'FFFFFF', lineColor: D.colors.border, lineMm: O.borderMm, padMm: 0.9 })
           : { borders: noBorders(), margins: { top: 0, bottom: mmTw(0.3), left: mmTw(O.gapMm / 2), right: mmTw(O.gapMm / 2) } }),

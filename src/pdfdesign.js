@@ -297,9 +297,10 @@ class DesignPdf {
         if (O.boxed) doc.lineWidth(O.borderMm * MM).strokeColor(this.color('border')).rect(cx, y, cw, rowH, radiusOf(cw, rowH)).stroke();
         const isCorrect = mark !== null && Number(mark) === r.idx;
         const ink = isCorrect ? color : this.color('ink');
-        // توسيط رأسي حقيقي: الحرف والقوس والنص كلهم في نص ارتفاع الصف
-        // توسيط رأسي: الحرف والنص على نفس خط الأساس، في نص ارتفاع الصف
-        const textY = y + Math.max(0.8 * MM, (rowH - r.th) / 2);
+        // محاذاة من فوق: كل الاختيارات في الصف بتبدأ من نفس السطر العلوي، والحرف
+        // ملزوق بأول سطر من نصه. (التوسيط الرأسي كان بينزّل الاختيارات القصيرة تحت
+        // لما واحد منهم يكسر سطرين، فالصف يبان مايل)
+        const textY = y + 0.5 * MM;
         const labelX = this.isRtl ? cx + cw - padX - r.labelW : cx + padX;
         const optX = this.isRtl ? cx + padX : cx + padX + r.labelW;
         this.text(r.label, labelX, textY, {
