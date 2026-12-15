@@ -851,7 +851,8 @@ function brandedFooter({ brand, pageLabel = null }) {
       indent: { size: -420, type: WidthType.DXA },
       visuallyRightToLeft: isRtl,
       borders: noBorders(),
-      rows: [new TableRow({  children: order })],
+      // ارتفاع ثابت 11مم زي شريط فوتر الـPDF بالظبط، والقاعدة على آخر الورقة (footer margin = 0)
+      rows: [new TableRow({ height: { value: mmTw(11), rule: HeightRule.EXACT }, children: order })],
     })],
   });
 }
@@ -1381,7 +1382,8 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
     properties: {
       type: i === 0 ? undefined : 'nextPage',
       page: {
-        margin: { top: 900, right: 420, bottom: 900, left: 420, header: 0, footer: 300 },
+        // footer: 0 عشان شريط الفوتر يلزق في آخر الورقة زي الـPDF (كان 300 = 5.3مم فراغ أبيض تحته)
+        margin: { top: 900, right: 420, bottom: 900, left: 420, header: 0, footer: 0 },
       },
     },
     headers: { default: brandedHeader({ brand }) },
