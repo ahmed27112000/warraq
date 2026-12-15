@@ -740,7 +740,8 @@ function brandedHeader({ brand }) {
   const { isRtl, name, subject, tag } = brandedNames(brand);
   const P = BRANDED[isRtl ? 'ar' : 'en'];
   const head = name; // نفس الـPDF: الاسم زي ما المدرس كتبه — مفيش CAPS في ملف بس
-  const sub = [subject, tag].filter(Boolean).join(' — '); // الهيدر: اسم المدرس | المادة — السلوجن
+  // مادة واحدة بس (القسم أو المادة) — كانوا بيتكرروا: «الدراسات الاجتماعية — قسم الدراسات الاجتماعية»
+  const sub = tag || subject;
   const text = [head, sub].filter(Boolean).join('  |  ');
   const mark = logoRun(brand) || globeRun();
 
@@ -985,7 +986,7 @@ function brandedQuestionBand(number, color, brand, children, opts = {}) {
       // ارتفاع ثابت للخط: Cairo أطول من Plex وبيكبّر خلية الرقم
       spacing: { before: 0, after: 0, line: 312, lineRule: 'exact' },
       // word joiner بين الخانتين: «١٠» ما تتكسرش على سطرين في خلية الرقم الضيقة
-      children: [new TextRun({ text: toDigits(number, isRtl ? 'ar' : 'en').replace(/(?<=\d)(?=\d)/g, '\u2060'), bold: true, size: 26, color: 'FFFFFF', font: NUM_FONT })],
+      children: [new TextRun({ text: toDigits(number, isRtl ? 'ar' : 'en').replace(/(?<=[0-9\u0660-\u0669])(?=[0-9\u0660-\u0669])/g, '\u2060'), bold: true, size: 26, color: 'FFFFFF', font: NUM_FONT })],
     })],
   });
   const textCell = new TableCell({
@@ -1289,14 +1290,8 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
           spacing: { before: 0, after: 0, line: Math.round(BS.Q_PT * BS.LINE_FACTOR * 20), lineRule: 'exact' },
           children: [
             ...mathRuns(qText(question, isRtl), { size: BS.Q_PT * 2, bold: true, color: P.ink }),
-            // المربع حرف حقيقي (☐/☑/☒) بخط DejaVu زي الـPDF، مش قوسين — والمسافات غير قابلة للكسر
-            new TextRun({ text: '\u00A0\u00A0\u00A0', size: BS.Q_PT * 2 }),
-            new TextRun({
-              text: withAnswers ? (isTrue ? '\u2611' : '\u2612') : '\u2610',
-              size: Math.round(BS.Q_PT * 2 * 1.15),
-              color: withAnswers ? color : P.ink,
-              font: { ascii: 'DejaVu Sans', hAnsi: 'DejaVu Sans', cs: 'DejaVu Sans' },
-            }),
+            // قوس عادي ( ) زي ما أحمد طلب — مسافة غير قابلة للكسر عشان القوسين ما ينزلوش لوحدهم سطر
+            ...mathRuns(`\u00A0\u00A0\u00A0( ${mark} )`, { size: BS.Q_PT * 2, bold: true, color: withAnswers ? color : P.ink }),
           ],
         });
       }
@@ -2089,11 +2084,9 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
   try {
     // نفس منطق PDF: المسافة بين الأقسام من الفراغ الفاضي بسقف ٤مم (مفيش مسافة أساسية كبيرة)
     const m2 = measureDesignSheet({ request, brand, questions, withAnswers });
-    // الخطة الحقيقية: توزيع الأسئلة على الصفحات من قياس الـPDF نفسه (مش تقدير)
-    if (!Array.isArray(pagePlan)) {
-      const shared = sharedDesignPlan({ request, brand, questions, withAnswers });
-      if (Array.isArray(shared) && shared.length === questions.length) designPlan = shared;
-    }
+    // خطة واحدة للاتنين: خطة الورد (docxPagePlan) هي الأضيق، فلو الـPDF مشي عليها
+    // بيطلعوا بنفس التقسيم من غير ما الورد يطلع صفحة زيادة أو صفحة فاضية
+    // (قبل كده كان بياخد خطة الـPDF، والورد أطول فكان بيفيض لصفحة تالتة)
     if (m2.sections > 1 && m2.freeMm > 4) {
       const slots = Math.max(1, m2.sections - 1);
       const extra = Math.min(m2.freeMm / (slots + 2), 4);
@@ -2111,10 +2104,9 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
     // الفصل بيتحط على عنوان القسم نفسه (عشان العنوان مايفضلش لوحده آخر الصفحة)
     const headBreak = gi > 0 && qIdx > 0 && designPlan.length > qIdx && designPlan[qIdx] !== designPlan[qIdx - 1];
     if (gi > 0 && sectionGapTw > 0 && !headBreak) body.push(spacerTwips(sectionGapTw));
-    if (headBreak) {
-      body.push(new Paragraph({ bidirectional: isRtl, spacing: { before: 0, after: 0, line: 20, lineRule: 'exact' }, children: [new PageBreak()] }));
-    }
-    body.push(designSectionHead(gi, color, headText, brand, assets, false));
+    // الفصل بيتحط على عنوان القسم نفسه (مش باراجراف PageBreak منفصل) — الباراجراف المنفصل
+    // كان بيعمل صفحة فاضية في الورد لما يقابل break تاني على أول سؤال
+    body.push(designSectionHead(gi, color, headText, brand, assets, headBreak));
     body.push(spacerTwips(60));
     group.items.forEach((q, qi) => {
       const isLastItem = gi === groups.length - 1 && qi === group.items.length - 1;
@@ -2141,12 +2133,7 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
             ...plainRuns(cleanText(q.text), { size: STYLE.QUESTION_PT * 2, color: D.colors.ink }),
             ...plainRuns('  ', { size: STYLE.QUESTION_PT * 2 }),
             // مربع صح/خطأ: حرف مربع حقيقي بخط DejaVu (اللي بيرسمه) بدل «( )»
-            new TextRun({
-              text: withAnswers ? (isTrue ? '\u2611' : '\u2612') : '\u2610',
-              size: Math.round(STYLE.QUESTION_PT * 2 * 1.15),
-              color: String(D.colors.ink).replace('#', ''),
-              font: { ascii: 'DejaVu Sans', hAnsi: 'DejaVu Sans', cs: 'DejaVu Sans' },
-            }),
+            ...plainRuns(` ( ${withAnswers ? (isTrue ? '\u2713' : '\u2717') : ' '} )`, { size: STYLE.QUESTION_PT * 2, color: D.colors.ink }),
           ],
         }));
       } else {
@@ -2233,7 +2220,7 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
  * صفوف الخيارات، سطور الإجابة، المسافات) وتوزّعها على صفحات بارتفاع آمن.
  * الخطة دي هي المرجع للـPDF كمان، فالورقتين بيطلعوا بنفس التقسيم.
  */
-const DOCX_PAGE_MM = 228; // ارتفاع آمن للصفحة جوه الـDOCX (أقل من مساحة الـPDF)
+const DOCX_PAGE_MM = 246; // ارتفاع آمن للصفحة جوه الـDOCX (أقل من مساحة الـPDF)
 function docxPagePlan({ brand = {}, questions = [], withAnswers = false } = {}) {
   const D = brand.design || {};
   const branded = isDefaultDesign(brand.design);

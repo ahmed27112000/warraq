@@ -8,8 +8,8 @@ const { measureMm } = require('./measure');
 
 module.exports = {
   CARD_PAD_MM: 1.2,      // حشو كارت السؤال من كل ناحية
-  Q_PT: 13,              // مقاس نص السؤال
-  OPT_PT: 10.5,          // مقاس نص الاختيار
+  Q_PT: 14,              // مقاس نص السؤال
+  OPT_PT: 12,            // مقاس نص الاختيار
   NUM_PT: 11,            // رقم السؤال/القسم جوه المربع
   Q_AFTER_MM: 1.4,       // بعد نص السؤال جوه الكارت
   OPT_TOP_MM: 2.0,       // المسافة بين نص السؤال وأول صف اختيارات
@@ -56,12 +56,12 @@ module.exports.designHeaderSub = designHeaderSub;
 /** مقاس خط الاختيارات: بيصغر لحد ٨pt عشان كل اختيار يدخل سطر واحد في عموده. */
 function optionFontPt(options, cols, usableMm = 182) {
   const opts = Array.isArray(options) ? options : [];
-  if (!opts.length) return 10.5;
+  if (!opts.length) return 12;
   const cellMm = usableMm / Math.max(1, cols) - 10;
   const widest = (pt) => opts.reduce((m, o) => Math.max(m, measureMm(String(o || ''), { font: 'cairo-r', size: pt })), 0);
-  let pt = 10.5;
-  while (pt > 8 && widest(pt) > cellMm) pt -= 0.5;
-  return Math.max(8, Math.round(pt * 2) / 2);
+  let pt = 12;
+  while (pt > 10 && widest(pt) > cellMm) pt -= 0.5;
+  return Math.max(10, Math.round(pt * 2) / 2);
 }
 module.exports.optionFontPt = optionFontPt;
 /**

@@ -156,7 +156,8 @@ class DesignPdf {
     doc.rect(0, 0, this.page.w, h).fill(this.color('primary'));
     doc.rect(0, h, this.page.w, stripe).fill(this.color('gold'));
     const name = String(this.brand.name || '');
-    const sub = [this.brand.subject, this.brand.tagline].filter(Boolean).join(' — ');
+    // مادة واحدة بس: المادة أو القسم، مش الاتنين (كانوا بيتكرروا في هيدر الصفحات بعد الأولى)
+    const sub = BS.designHeaderSub(this.brand);
     const size = Math.max(8, H.namePt * 0.62);
     const line = [name, sub].filter(Boolean).join(this.isRtl ? '  |  ' : '  |  ');
     const w = this.page.w - this.margin * 2;
@@ -222,7 +223,7 @@ class DesignPdf {
     const cx = this.isRtl ? x + w - d / 2 : x + d / 2;
     doc.circle(cx, y + d / 2, d / 2).fill(color);
     const size = S.sizePt;
-    const num = this.dg(index + 1);
+    const num = shape(this.dg(index + 1), this.isRtl); // الأرقام في RTL بتتعكس في التشكيل، فبنعكسها قبل الرسم
     const numSize = size * 1.5;
     doc.font('digits').fontSize(numSize).fillColor('#FFFFFF');
     const nw = doc.widthOfString(num);
@@ -265,15 +266,17 @@ class DesignPdf {
     this.text(text, tx, this.y, { size, bold: false, color: this.color('ink'), width: textW, align: this.isRtl ? 'right' : 'left' });
     this.y += h + 0.9 * MM * this.density;
     if (kind === 'truefalse') {
-      // المربع ملزوق في آخر كلمة من السؤال مش في الطرف التاني من الورقة
-      // مربع ( ) ملزوق في آخر كلمة من السؤال: بنرسمه مستطيل مرسوم بدل نص الأقواس
-      // نفس مقاس مربع الورد بالظبط (مربع صغير مش مستطيل عريض)
-      const boxW = 2.9 * MM;
-      const boxH = 2.9 * MM;
+      // قوس عادي ( ) في آخر كلمة من السؤال — زي التصميم الافتراضي، مش مربع
+      const mark = '';
+      const paren = this.isRtl ? ' )' : '( ';
+      const txt = this.isRtl ? `${mark})` : `(${mark}`;
       const tw = Math.min(w - 4 * MM, this.width(text, size, false));
-      const boxX = this.isRtl ? (x + w - tw - boxW - 1.5 * MM) : (x + tw + 1.5 * MM);
-      const boxY = this.y - h - 0.9 * MM + 0.4 * MM;
-      doc.lineWidth(0.35 * MM).strokeColor(this.color('ink')).rect(boxX, boxY, boxW, boxH).stroke();
+      const gapW = 1.8 * MM;
+      const pw = this.width('(   )', size, false);
+      const px = this.isRtl ? (x + w - tw - pw - gapW) : (x + tw + gapW);
+      const py = this.y - h - 0.9 * MM * this.density + 0.3 * MM;
+      // بلا عرض ولا لف: القوسين يتكتبوا على سطر واحد مايتكسروش على سطرين
+      this.text('(   )', px, py, { size, bold: false, color: this.color('ink'), lineBreak: false });
     }
   }
 
@@ -409,41 +412,56 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
     else groups.push({ key, kind, typeName: String(q.type_name || '').trim(), items: [q] });
   });
 
+  // ارتفاع السؤال بنفس معادلات الرسم الحقيقية — يستخدم للعنوان كمان عشان القسم مايتفصلش
+  const blockHeightOf = (group, q) => {
+    const O = r.design.options;
+    const den = r.density || 1;
+    const textH = r.height(q.text || '', r.page.w - r.margin * 2 - 8 * MM, r.design.question.sizePt, false);
+    let h = textH + 0.9 * MM * den;
+    if (group.kind === 'options') {
+      const cols = O.columns;
+      const rows = Math.ceil((q.options || []).length / cols);
+      const colW = (r.page.w - r.margin * 2 - O.gapMm * MM * (cols - 1)) / cols;
+      const longest = (q.options || []).reduce((a, b) => (String(b).length > String(a).length ? b : a), '');
+      const optH = Math.max(O.heightMm * 0.62 * MM, r.height(String(longest), colW - 6 * MM, O.sizePt, false) + 1.8 * MM);
+      h += rows * (optH + 1.4 * MM * den) + 2.4 * MM * den;
+    } else if (group.kind === 'text') {
+      h += withAnswers ? 9 * MM : (r.design.answers.lines * 4.2 * MM + 5.0 * MM);
+    }
+    h += 1.0 * MM * den;
+    return h;
+  };
+
   groups.forEach((group, gi) => {
     const color = palette[gi % palette.length];
     // المسافة الزايدة بتتوزع بين الأقسام (مش أول قسم) عشان الورقة تتفرش على طول الصفحة
     if (gi > 0) r.y += sectionGap + extraGap;
     const yHeadBefore = r.y;
     // العنوان لازم ينزل مع أول سؤال — مش يقع لوحده آخر الصفحة
-    const firstH = group.items.length
-      ? Math.min(40 * MM, r.height(group.items[0].text || '', r.page.w - r.margin * 2 - 8 * MM, r.design.question.sizePt, false) + 14 * MM)
-      : 0;
-    r.ensure(20 * MM + firstH);
+    const headH = (r.design.section.circleMm * MM) + 0.8 * MM;
+    const firstH = group.items.length ? headH + blockHeightOf(group, group.items[0]) : headH;
+    // العنوان ينزل مع أول سؤال بالظبط: لا يقع لوحده ولا ياخد مساحة زيادة تسيب فراغ
+    r.ensure(firstH + 2 * MM);
     if (r.y < yHeadBefore) { // كسر صفحة عند بداية القسم
       pageStats[pageIdx] = { items: itemsOnPage, free: pageLimit() - yHeadBefore };
       pageIdx += 1;
       itemsOnPage = 0;
     }
+    // لو أول سؤال في القسم مفروض يبدأ صفحة جديدة، الكسر يحصل قبل العنوان
+    // (مش بعده) عشان العنوان مايفضلش لوحده آخر الصفحة
+    if (forceBreak && group.items.length && forceBreak.has(qGlobal) && itemsOnPage > 0) {
+      pageStats[pageIdx] = { items: itemsOnPage, free: pageLimit() - r.y };
+      pageIdx += 1;
+      itemsOnPage = 0;
+      r.newPage();
+    }
     r.sectionHead(gi, group.kind, color, group.typeName);
     r.currentSection = { gi, kind: group.kind, color, typeName: group.typeName };
     group.items.forEach((q, qi) => {
-      const textH = r.height(q.text || '', r.page.w - r.margin * 2 - 8 * MM, r.design.question.sizePt, false);
       // التقدير محسوب من نفس معادلات الرسم الحقيقية (questionBlock/optionsBlock/answerBox)
       // عشان مايكسرش الصفحة بدري ويسيب فراغ في آخر الصفحة
-      const O = r.design.options;
       const den = r.density || 1; // نفس معامل تصغير المسافات المستخدم في الرسم
-      let blockH = textH + 0.9 * MM * den;
-      if (group.kind === 'options') {
-        const cols = O.columns;
-        const rows = Math.ceil((q.options || []).length / cols);
-        const colW = (r.page.w - r.margin * 2 - O.gapMm * MM * (cols - 1)) / cols;
-        const longest = (q.options || []).reduce((a, b) => (String(b).length > String(a).length ? b : a), '');
-        const optH = Math.max(O.heightMm * 0.62 * MM, r.height(String(longest), colW - 6 * MM, O.sizePt, false) + 1.8 * MM);
-        blockH += rows * (optH + 1.4 * MM * den) + 2.4 * MM * den;
-      } else if (group.kind === 'text') {
-        blockH += withAnswers ? 9 * MM : (r.design.answers.lines * 4.2 * MM + 5.0 * MM);
-      }
-      blockH += 1.0 * MM * den;
+      const blockH = blockHeightOf(group, q);
       if (gaps && gaps[pageIdx] && itemsOnPage > 0) r.y += gaps[pageIdx];
       // فصل مفروض (توازن الصفحات): السؤال ده يبدأ صفحة جديدة
       if (forceBreak && forceBreak.has(qGlobal) && itemsOnPage > 0) {

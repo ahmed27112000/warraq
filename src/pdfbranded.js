@@ -116,7 +116,7 @@ class Renderer {
   questionDisplay(q, kind, withAnswers) {
     const base = toDigits(cleanText(q.text || ''), this.isRtl ? 'ar' : 'en');
     if (kind !== 'truefalse' || withAnswers) return base;
-    return base;
+    return `${base}    (   )`;
   }
 
   /** ارتفاع سطور السؤال (نقاط) بنفس لفّنا اليدوي. */
@@ -206,7 +206,8 @@ class Renderer {
     const subject = this.brand.subject || '';
     // الهيدر: اسم المدرس | المادة — السلوجن
     const tag = BS.cleanTagline ? BS.cleanTagline(this.brand.tagline) : (this.brand.tagline || '');
-    const line = [name, [subject, tag].filter(Boolean).join(' — ')].filter(Boolean).join('  |  ');
+    // مادة واحدة بس (القسم أو المادة) — كانوا بيتكرروا في الهيدر
+    const line = [name, tag || subject].filter(Boolean).join('  |  ');
     const textW = this.page.w - this.margin * 2 - globe - 4 * MM;
     const tx = this.isRtl ? this.margin : this.margin + globe + 4 * MM;
     this.richText(line, tx, (h - 12) / 2 + 1, { size: 13, bold: true, color: '#FFFFFF', width: textW, align: this.isRtl ? 'right' : 'left' });
@@ -220,7 +221,7 @@ class Renderer {
     doc.rect(0, 0, this.page.w, h).fill(COLORS.purple);
     doc.rect(0, h, this.page.w, 1.2 * MM).fill(COLORS.yellow);
     const name = this.brand.name || '';
-    const sub = [this.brand.subject, BS.cleanTagline ? BS.cleanTagline(this.brand.tagline) : this.brand.tagline].filter(Boolean).join(' — ');
+    const sub = (BS.cleanTagline ? BS.cleanTagline(this.brand.tagline) : this.brand.tagline) || this.brand.subject;
     const line = [name, sub].filter(Boolean).join(this.isRtl ? '  |  ' : '  |  ');
     const w = this.page.w - this.margin * 2;
     this.richText(line, this.margin, (h - 10) / 2 + 1, { size: 9.5, bold: true, color: '#FFFFFF', width: w, align: this.isRtl ? 'right' : 'left' });
@@ -427,20 +428,6 @@ class Renderer {
         width: textW, align: this.isRtl ? 'right' : 'left', lineGap: 0, features: [], lineBreak: false,
       });
     });
-    if (kind === 'truefalse' && !withAnswers) {
-      // مربع صح/خطأ الفاضي: مستطيل مرسوم بنفس مقاس مربع الورد — مش قوسين ولا حرف
-      const lastLine = qLineArr[qLineArr.length - 1] || '';
-      doc.font('arB').fontSize(Q_SIZE);
-      const lastW = doc.widthOfString(shape(lastLine, this.isRtl));
-      const lastY = ty + (qLineArr.length - 1) * lineH;
-      const bw = 2.9 * MM;
-      const bh = 2.9 * MM;
-      const by = lastY + (lineH - bh) / 2;
-      const bx = this.isRtl
-        ? Math.max(tx, tx + textW - lastW - bw - 1.6 * MM)
-        : Math.min(tx + textW - bw, tx + lastW + 1.6 * MM);
-      doc.lineWidth(0.28 * MM).strokeColor(COLORS.ink).rect(bx, by, bw, bh).stroke();
-    }
     if (kind === 'truefalse' && withAnswers) {
       // القوسين بعد آخر كلمة في آخر سطر، جوّه حدود المحتوى
       const mark = String(q.tf_answer || q.model_answer || '').toLowerCase() === 'false' ? '✗' : '✓';
@@ -475,10 +462,10 @@ class Renderer {
         const letterGap = 2.4 * MM;
         // حرف الاختيار مسطّر (نفس شكل الورد بالظبط) — قبل كده كان دايرة في الـPDF وحرف مسطّر في الورد
         const letterStr = String(letters[i] || toDigits(i + 1, this.isRtl ? 'ar' : 'en'));
-        doc.font('arB').fontSize(8);
+        doc.font('arB').fontSize(10);
         const letterW = doc.widthOfString(letterStr);
         const letterX = this.isRtl ? cx + colW - padOpt - letterW : cx + padOpt;
-        doc.font('arB').fontSize(8).fillColor(COLORS.red);
+        doc.font('arB').fontSize(10).fillColor(COLORS.red);
         // نفس تسطير الورد بالظبط (underline بتاع الفونت نفسه، مش خط مرسوم)
         doc.text(letterStr, letterX, cy + 1.2, { lineBreak: false, features: [], underline: true });
         const lx = this.isRtl ? cx + padOpt : cx + padOpt + letterW + letterGap;
