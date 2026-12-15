@@ -27,7 +27,7 @@ const { ShapeRun } = require('docx/shapes');
 const { measureMm } = require('./measure');
 const { TabStopType, LeaderType } = require('docx');
 const { isDefaultDesign } = require('./design-template');
-const { measureDesignSheet, isFillBlank, designPlan: sharedDesignPlan } = require('./pdfdesign');
+const { measureDesignSheet, isFillBlank, designPlan: sharedDesignPlan, answerLinesPlan } = require('./pdfdesign');
 const { toDigits } = require('./digits');
 
 /**
@@ -2085,16 +2085,11 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
   if (Array.isArray(pagePlan) && pagePlan.length === questions.length) designPlan = pagePlan;
   // مسافة الأسئلة في كل صفحة: نفس حساب الـPDF (حصة كل سؤال من فراغ صفحته، بسقف ١٢مم)
   // عشان الورد ما يطلعش صفحة نصها أبيض والـPDF مليان — الصفحتين يبقوا بنفس الشكل.
-  let pageGapTw = [];
-  try {
-    const mg = measureDesignSheet({ request, brand, questions, withAnswers, forcedPlan: designPlan });
-    const capTw = Number(process.env.WARRAQ_DOCX_GAP_MM || 8) * MM_TW; // سقف مسافة الورد (مم)
-    pageGapTw = (mg.pageStats || []).map((st) => {
-      if (!st || !st.items || st.items < 2) return 0;
-      const shareTw = (st.free * 20) / (st.items + 1); // free بالنقط → تويبس
-      return Math.min(shareTw, capTw);
-    });
-  } catch { pageGapTw = []; }
+  // مفيش توزيع فراغ بين السطور في الورد كمان — نفس مسافات الـPDF الطبيعية بالظبط
+  const pageGapTw = [];
+  // نفس عدد سطور صناديق الإجابة اللي الـPDF طلع بيها
+  let designAnsLines = new Map();
+  try { designAnsLines = answerLinesPlan({ request, brand, questions, withAnswers }); } catch { designAnsLines = new Map(); }
   try {
     // نفس منطق PDF: المسافة بين الأقسام من الفراغ الفاضي بسقف ٤مم (مفيش مسافة أساسية كبيرة)
     const m2 = measureDesignSheet({ request, brand, questions, withAnswers });
@@ -2198,7 +2193,7 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
             children: mathRuns(`\u2713 ${answerText(q, letters)}`, { size: STYLE.OPTION_PT * 2, color }),
           }));
         } else if (!isFillBlank(q)) {
-          body.push(designAnswerBox(D.answers.lines, brand));
+          body.push(designAnswerBox(designAnsLines.get(q) || D.answers.lines, brand));
         }
         gap();
       } else {

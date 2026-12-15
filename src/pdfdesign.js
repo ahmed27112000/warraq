@@ -374,7 +374,7 @@ function isFillBlank(q) {
   return /أكمل|اكمل|fill/i.test(name);
 }
 
-function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, extraGap, baseGap, density, gaps, forceBreak }) {
+function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, extraGap, baseGap, density, gaps, forceBreak, ansLines }) {
   const sectionGap = baseGap == null ? 0 : baseGap;
   const r = new DesignPdf(doc, { brand });
   if (density) r.density = density;
@@ -397,6 +397,15 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
   let qGlobal = 0;
   const groupStarts = [];   // فهرس أول سؤال في كل قسم — القسم مايتقسمش على صفحتين
   const pageLimit = () => r.page.h - r.footerH;
+  // سطور صندوق الإجابة: الأساس من التصميم، وأي سؤال ليه رقم في خطة السطور
+  // (answerLinesPlan) بياخد الرقم ده — الفراغ الفاضل بيروح لمساحة كتابة حقيقية
+  const ansOf = (q) => {
+    if (ansLines && typeof ansLines.get === 'function') {
+      const n = Number(ansLines.get(q));
+      if (n > 0) return Math.max(3, n);
+    }
+    return Math.max(3, Number(r.design.answers.lines) || 0);
+  };
 
   const groups = [];
   questions.forEach((q) => {
@@ -421,7 +430,7 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
       const optH = Math.max(O.heightMm * 0.62 * MM, r.height(String(longest), colW - 6 * MM, O.sizePt, false) + 1.2 * MM);
       h += rows * (optH + 0.8 * MM * den) + 1.6 * MM * den;
     } else if (group.kind === 'text') {
-      h += withAnswers ? 9 * MM : (r.design.answers.lines * 4.2 * MM + 5.0 * MM);
+      h += withAnswers ? 9 * MM : (ansOf(q) * 4.2 * MM + 5.0 * MM);
     }
     h += 0.8 * MM * den;
     // هامش أمان ١٥٪: تقدير الارتفاع كان بيقل عن الرسم الفعلي في بعض الأسئلة،
@@ -499,7 +508,7 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
           r.text(`✓ ${ans}`, r.margin, r.y, { size, color, width: r.page.w - r.margin * 2, align: isRtl ? 'right' : 'left' });
           r.y += h + 4 * MM;
         } else if (!isFillBlank(q)) {
-          r.answerBox(Math.max(3, Number(r.design.answers.lines) || 0));
+          r.answerBox(ansOf(q));
         }
       }
       r.y += 0.8 * MM;
@@ -517,7 +526,7 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
 }
 
 /** يقيس الورقة من غير ما يرجّع ملف: عدد الصفحات والمساحة الفاضية في آخر صفحة (مم). */
-function measureDesignSheet({ request = {}, brand = {}, questions = [], withAnswers = false, baseGap, density = 1, forcedPlan = null, forceBreak = null } = {}) {
+function measureDesignSheet({ request = {}, brand = {}, questions = [], withAnswers = false, baseGap, density = 1, forcedPlan = null, forceBreak = null, ansLines = null } = {}) {
   const isRtl = String(brand.lang || 'ar').toLowerCase() !== 'en';
   if (!brand.marks && request && request.total_marks != null && request.total_marks !== '') {
     brand = { ...brand, marks: request.total_marks };
@@ -530,7 +539,7 @@ function measureDesignSheet({ request = {}, brand = {}, questions = [], withAnsw
   if (Array.isArray(forcedPlan) && forcedPlan.length) {
     forcedPlan.forEach((pg, i) => { if (i > 0 && pg !== forcedPlan[i - 1]) breaks.add(i); });
   }
-  const probe = paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, extraGap: 0, baseGap, density, forceBreak: breaks });
+  const probe = paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, extraGap: 0, baseGap, density, forceBreak: breaks, ansLines });
   const pages = doc.bufferedPageRange().count;
   const freeMm = ((probe.r.page.h - probe.r.footerH) - probe.r.y) / MM;
   const usableMm = ((probe.r.page.h - probe.r.footerH) - probe.r.margin) / MM;
@@ -630,13 +639,9 @@ async function renderDesignPdf({ request = {}, brand = {}, questions = [], withA
   // ده شغال كمان مع الخطة المفروضة من الورد، عشان مفيش صفحة آخرها أبيض.
   const gapCapMm = 12;      // الصفحات العادية
   const lastCapMm = 25;     // آخر صفحة: مسافة أكبر عشان متبقاش نصها أبيض
-  let gaps = baseStats.map((st, i) => {
-    if (!st || !st.items || st.items < 2 || st.free <= 3 * MM) return 0;
-    const baseGapMm = Number((brand.design && brand.design.question && brand.design.question.gapMm) || 1.5);
-    const isLast = i === baseStats.length - 1;
-    const cap = probePages > 1 ? (isLast ? lastCapMm : gapCapMm) * MM : baseGapMm * 1.5 * MM;
-    return Math.min(st.free / (st.items + 1), cap);
-  });
+  // مفيش توزيع للفراغ بين السطور: مسافات طبيعية زي ورقة الامتحان.
+  // الفراغ الفاضل بيروح لسطور إجابة حقيقية في صناديق «علل» (answerLinesPlan).
+  const gaps = [];
   for (let attempt = 0; attempt < 4 && gaps.some((g) => g > 0); attempt += 1) {
     const testDoc = makeDesignDoc();
     testDoc.on('data', () => {});
@@ -667,7 +672,7 @@ async function renderDesignPdf({ request = {}, brand = {}, questions = [], withA
   if (!gapsUsed && probePages === 1 && probe) {
     const free = (probe.r.page.h - probe.r.footerH) - probe.r.y;
     const slots = Math.max(1, probe.sections - 1);
-    if (free > 4 * MM) extraGap = Math.min(free / (slots + 2), 4 * MM); // سقف ٤مم، والباقي فوق/تحت
+    extraGap = 0; // مفيش حشو: الفراغ بيروح لسطور إجابة حقيقية مش لمسافات مصطنعة
   }
   // لو التوزيع زوّد الصفحات، بنقلّل المسافة ونعيد القياس لحد ما تفضل صفحة واحدة
   for (let attempt = 0; attempt < 3 && extraGap > 0; attempt += 1) {
@@ -685,7 +690,9 @@ async function renderDesignPdf({ request = {}, brand = {}, questions = [], withA
   const chunks = [];
   doc.on('data', (c) => chunks.push(c));
   const done = new Promise((resolve, reject) => { doc.on('end', () => resolve(Buffer.concat(chunks))); doc.on('error', reject); });
-  const { r } = paintDesignSheet(doc, { ...opts, extraGap, baseGap, density, gaps, forceBreak });
+  // الفراغ الفاضل بيروح لسطور إجابة «علل» — مساحة كتابة حقيقية بدل مسافات مصطنعة
+  const ansLines = answerLinesPlan({ request, brand, questions, withAnswers, forceBreak });
+  const { r } = paintDesignSheet(doc, { ...opts, extraGap, baseGap, density, gaps, forceBreak, ansLines });
 
   const total = doc.bufferedPageRange().count;
   for (let i = 0; i < total; i += 1) {
@@ -744,4 +751,44 @@ function designPlan({ request = {}, brand = {}, questions = [], withAnswers = fa
   return plan;
 }
 
-module.exports = { renderDesignPdf, measureDesignSheet, isFillBlank, designPlan };
+/**
+ * خطة سطور صندوق الإجابة: الفراغ الفاضل في كل صفحة بيروح لصناديق «علل» كسطور
+ * إجابة حقيقية (بين ٣ و٧ سطور)، مش مسافات بين السطور. الخطة واحدة للـPDF والورد
+ * عشان الصفحتين يطلعوا بنفس عدد السطور بالظبط.
+ */
+function answerLinesPlan({ request = {}, brand = {}, questions = [], withAnswers = false, forceBreak = null, maxLines = 7 } = {}) {
+  const map = new Map();
+  if (withAnswers || !questions.length) return map;
+  const A = (brand && brand.design && brand.design.answers) || {};
+  const base = Math.max(3, Number(A.lines) || 0);
+  if (maxLines <= base) return map;
+  const LINE = 4.2 * MM;   // نفس تباعد answerBox
+  const SLACK = 4 * MM;    // احتياطي عشان ما نفيضش لصفحة جديدة
+  const m = measureDesignSheet({ request, brand, questions, withAnswers, forceBreak });
+  const plan = Array.isArray(m.plan) && m.plan.length === questions.length ? m.plan : null;
+  if (!plan) return map;
+  const counts = questions.map(() => base);
+  const boxed = (i) => sectionKindOf(questions[i]) === 'text' && !isFillBlank(questions[i]);
+  [...new Set(plan)].forEach((pg) => {
+    const st = (m.pageStats || [])[pg];
+    if (!st || !(st.free > 0)) return;
+    const idxs = questions.map((q, i) => i).filter((i) => plan[i] === pg && boxed(i) && counts[i] < maxLines);
+    if (!idxs.length) return;
+    const per = Math.floor((st.free - SLACK) / (LINE * idxs.length));
+    if (per <= 0) return;
+    const add = Math.min(per, maxLines - base);
+    if (add > 0) idxs.forEach((i) => { counts[i] = base + add; });
+  });
+  const build = () => { const mm = new Map(); questions.forEach((q, i) => mm.set(q, counts[i])); return mm; };
+  // تحقّق: الزيادة ما تزوّدش صفحة وما تغيّرش تقسيم الأسئلة على الصفحات
+  for (let guard = 0; guard < 5; guard += 1) {
+    if (counts.every((c) => c === base)) return new Map();
+    const mm = build();
+    const m2 = measureDesignSheet({ request, brand, questions, withAnswers, forceBreak, ansLines: mm });
+    if (m2.pages === m.pages && Array.isArray(m2.plan) && m2.plan.join() === plan.join()) return mm;
+    questions.forEach((q, i) => { if (counts[i] > base) counts[i] -= 1; });
+  }
+  return new Map();
+}
+
+module.exports = { renderDesignPdf, measureDesignSheet, isFillBlank, designPlan, answerLinesPlan };
