@@ -870,14 +870,15 @@ function brandedTitle(request, brand) {
     })],
   });
   const middle = new TableCell({
-    width: { size: 76, type: WidthType.PERCENTAGE },
+    width: { size: 84, type: WidthType.PERCENTAGE },
     borders: {
       top: { style: BorderStyle.SINGLE, size: 8, color: P.red },
       bottom: { style: BorderStyle.SINGLE, size: 8, color: P.red },
       left: { style: BorderStyle.SINGLE, size: 8, color: P.red },
       right: { style: BorderStyle.SINGLE, size: 8, color: P.red },
     },
-    margins: { top: 60, bottom: 60, left: 100, right: 100 },
+    // هوامش أكبر شوية: شريط العنوان في الورد كان ١٠.٧مم مقابل ١٣.٢مم في الـPDF
+    margins: { top: 130, bottom: 130, left: 100, right: 100 },
     verticalAlign: VerticalAlign.CENTER,
     children: [new Paragraph({
       bidirectional: isRtl,
@@ -892,7 +893,7 @@ function brandedTitle(request, brand) {
     borders: noBorders(),
     rows: [new TableRow({
       
-      children: [flag(12), middle, flag(12)],
+      children: [flag(8), middle, flag(8)],
     })],
   });
 }
@@ -2066,6 +2067,7 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
   body.push(designTitleBlock(request, brand));
   body.push(spacerTwips(97));
   body.push(designInfoRow(request, brand));
+  // الفراغ بعد صف البيانات: الـPDF عنده ~٤مم، والورد كان بيطلع ١٢مم (فقرة فاصلة + هوامش الخلية)
   body.push(spacerTwips(300));
 
   // توزيع الفراغ: بنقيس الورقة بنفس مولّد الـPDF (نفس الأرقام) وبعدين نحط المسافة الزايدة
