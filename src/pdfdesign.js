@@ -143,7 +143,7 @@ class DesignPdf {
     let ty = (h - blockH) / 2;
     this.text(name, this.margin, ty, { size: H.namePt, bold: true, color: '#FFFFFF', width: textW, align: 'left' });
     ty += nameH + 1;
-    if (sub) this.text(sub, this.margin, ty, { size: H.subPt, color: '#D9E8E5', width: textW, align: 'left' });
+    if (sub) this.text(sub, this.margin, ty, { size: H.subPt, color: '#D6E2EC', width: textW, align: 'left' });
     this.y = h + stripe;
   }
 
@@ -156,13 +156,18 @@ class DesignPdf {
     doc.rect(0, 0, this.page.w, h).fill(this.color('primary'));
     doc.rect(0, h, this.page.w, stripe).fill(this.color('gold'));
     const name = String(this.brand.name || '');
-    // مادة واحدة بس: المادة أو القسم، مش الاتنين (كانوا بيتكرروا في هيدر الصفحات بعد الأولى)
+    // نفس ترتيب هيدر الصفحة الأولى بالظبط: الاسم سطر والمادة تحته — مش «اسم | مادة» في سطر واحد
+    // (الورد بيكرر نفس هيدر صفحة ١ على كل صفحة، فالاتنين لازم يبانوا بنفس الشكل)
     const sub = BS.designHeaderSub(this.brand);
-    const size = Math.max(8, H.namePt * 0.62);
-    const line = [name, sub].filter(Boolean).join(this.isRtl ? '  |  ' : '  |  ');
+    const nameSize = Math.max(8, H.namePt * 0.62);
+    const subSize = Math.max(6, H.subPt * 0.68);
     const w = this.page.w - this.margin * 2;
-    const lh = this.height(line, w, size, true);
-    this.text(line, this.margin, (h - lh) / 2, { size, bold: true, color: '#FFFFFF', width: w, align: 'left' });
+    const nameH = this.height(name, w, nameSize, true);
+    const blockH = nameH + (sub ? subSize * 1.5 : 0);
+    let ty = (h - blockH) / 2;
+    this.text(name, this.margin, ty, { size: nameSize, bold: true, color: '#FFFFFF', width: w, align: 'left' });
+    ty += nameH + 0.5 * MM;
+    if (sub) this.text(sub, this.margin, ty, { size: subSize, color: '#D6E2EC', width: w, align: 'left' });
     this.y = h + stripe;
   }
 

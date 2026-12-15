@@ -771,11 +771,14 @@ async function nativePdf({ request, brand, questions, withAnswers }) {
       request: pdfRequest, brand, questions, withAnswers, forcedPlan: plan, sectionLeadMm: plan.leadMm || 0,
     });
   }
-  // خطة واحدة للورقتين: نفس خطة الورد (اللي بتتحسب بسعة الورد الحقيقية) بتمشي على الـPDF.
-  // قبل كده كان الـPDF بياخد خطة قياسه هو، والورد خطته، فكانوا بيختلفوا ويطلعوا صفحات فاضية.
-  const plan = docxPagePlan({ brand, questions, withAnswers });
+  // خطة واحدة للورقتين: قياس الـPDF هو المصدر (والورد بياخد نفس الخطة في buildDesignDoc)
+  let plan = null;
+  try {
+    const p = sharedDesignPlan({ request: pdfRequest, brand, questions, withAnswers });
+    if (Array.isArray(p) && p.length === questions.length) plan = p;
+  } catch { /* القياس اختياري */ }
   return renderDesignPdf({
-    request: pdfRequest, brand, questions, withAnswers, forcedPlan: plan,
+    request: pdfRequest, brand, questions, withAnswers, forcedPlan: plan || docxPagePlan({ brand, questions, withAnswers }),
   });
 }
 

@@ -2068,7 +2068,14 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
   // بين الأقسام كـspacer، زي ما الـPDF بيعمل بالظبط.
   let sectionGapTw = 0;
   // خطة الصفحات: من قياس الـPDF الحقيقي (أدق من التقدير)، والـPDF بيمشي على نفس الخطة
-  let designPlan = docxPagePlan({ brand, questions, withAnswers });
+  // خطة الصفحات: من قياس الـPDF الحقيقي (نفس اللي الـPDF بيمشي عليه بالظبط)
+  // — docxPagePlan كانت بتقدّر ٦ أسئلة في الصفحة، الورد ما بيساعهمش فيطلع صفحة فاضية.
+  let designPlan = null;
+  try {
+    const measured = measureDesignSheet({ request, brand, questions, withAnswers });
+    if (Array.isArray(measured.plan) && measured.plan.length === questions.length) designPlan = measured.plan;
+  } catch { /* القياس اختياري */ }
+  if (!designPlan) designPlan = docxPagePlan({ brand, questions, withAnswers });
   if (Array.isArray(pagePlan) && pagePlan.length === questions.length) designPlan = pagePlan;
   try {
     // نفس منطق PDF: المسافة بين الأقسام من الفراغ الفاضي بسقف ٤مم (مفيش مسافة أساسية كبيرة)
