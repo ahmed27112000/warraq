@@ -263,7 +263,7 @@ class DesignPdf {
       });
     }
     this.text(text, this.isRtl ? x : x + prefixW, this.y, { size, bold: false, color: this.color('ink'), width: textW, align: this.isRtl ? 'right' : 'left' });
-    this.y += h + 0.5 * MM * this.density;
+    this.y += h + 0.35 * MM * this.density;
   }
 
   optionsBlock(options, { letters, color, mark = null }) {
@@ -310,7 +310,7 @@ class DesignPdf {
       });
       this.y += rowH + 0.8 * MM * this.density;
     }
-    this.y += 1.6 * MM * this.density;
+    this.y += 0.9 * MM * this.density;
   }
 
   answerBox(count) {
@@ -701,35 +701,9 @@ function designPlan({ request = {}, brand = {}, questions = [], withAnswers = fa
   let plan = Array.isArray(m.plan) && m.plan.length === questions.length ? m.plan : null;
   if (!plan) return null;
   // (شيلنا حيلة «ننقل آخر سؤال من الصفحة الأولى» القديمة — الموازنة تحت بتعملها بالقياس)
-  // موازنة الصفحتين: لو آخر صفحة طلعت أقل من نصها فاضي، بنبدأ آخر صفحة من سؤال
-  // أبدر شوية (مع الحفاظ على ٤ أسئلة على الأقل في الصفحة اللي قبلها) لحد ما الصفحتين
-  // يقربوا من بعض. الفراغ الباقي بيتوزّع مسافات في نفس الصفحة.
-  const MIN_KEEP = 4;
-  const usableMm = Number(m.usableMm) || 271;
-  const fillOf = (st) => (st ? Math.max(0, usableMm - st.free / MM) / usableMm : 0);
-  if (m.pages === 2 && Array.isArray(m.pageStats) && m.pageStats.length >= 2) {
-    const breaksOf = (pl) => {
-      const set = new Set();
-      pl.forEach((pg, i) => { if (i > 0 && pg !== pl[i - 1]) set.add(i); });
-      return set;
-    };
-    const boundary = plan.indexOf(1);
-    if (boundary > 0) {
-      let best = { diff: Math.abs(fillOf(m.pageStats[0]) - fillOf(m.pageStats[1])), plan, m };
-      for (let k = boundary - 1; k >= MIN_KEEP + 1; k -= 1) {
-        const mc = measureDesignSheet({ request, brand, questions, withAnswers, forceBreak: new Set([k]) });
-        if (!(mc.pages === 2)) continue;
-        const st = mc.pageStats || [];
-        if (!st[0] || !st[1] || (st[0].items || 0) < MIN_KEEP) continue;
-        const diff = Math.abs(fillOf(st[0]) - fillOf(st[1]));
-        if (diff < best.diff - 0.005) best = { diff, plan: mc.plan, m: mc };
-      }
-      if (best.m !== m) {
-        plan = Array.isArray(best.plan) && best.plan.length === questions.length ? best.plan : plan;
-        m = best.m;
-      }
-    }
-  }
+  // الكسر بالقياس الحقيقي بس: الصفحة بتتملى للآخر، والسؤال بينزل للي بعدها
+  // لما ميفضلش له مكان فعلي. مفيش نقل أسئلة لتسوية الصفحتين — ده كان بيسيب فراغ
+  // في آخر الصفحة الأولى وفي نفس الوقت سؤال كان بيسع فيه.
   return plan;
 }
 

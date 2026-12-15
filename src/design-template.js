@@ -57,7 +57,7 @@ const DEFAULT_DESIGN = {
     underline: true,
     gapMm: 2.5,
   },
-  question: { style: 'plain', sizePt: 14, gapMm: 1.5 },
+  question: { style: 'plain', sizePt: 14, gapMm: 1.0 },
   options: {
     columns: 4,              // الأربع اختيارات في سطر واحد — مش ٢×٢
     boxed: false,            // من غير إطار حوالين كل اختيار — الأعمدة تبان كسطر واحد
