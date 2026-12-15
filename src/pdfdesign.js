@@ -284,7 +284,7 @@ class DesignPdf {
         const idx = i + j;
         const letter = String(letters[idx] || idx + 1);
         const label = `${letter})`;
-        const labelW = this.width(label, size, true) + 0.9 * MM;
+        const labelW = this.width(label, size, true) + 2.2 * MM;
         const textW = cw - padX * 2 - labelW;
         const th = this.height(opt, textW, size, mark !== null && Number(mark) === idx);
         return { idx, opt, label, labelW, textW, th };
@@ -701,9 +701,31 @@ function designPlan({ request = {}, brand = {}, questions = [], withAnswers = fa
   let plan = Array.isArray(m.plan) && m.plan.length === questions.length ? m.plan : null;
   if (!plan) return null;
   // (شيلنا حيلة «ننقل آخر سؤال من الصفحة الأولى» القديمة — الموازنة تحت بتعملها بالقياس)
-  // الكسر بالقياس الحقيقي بس: الصفحة بتتملى للآخر، والسؤال بينزل للي بعدها
-  // لما ميفضلش له مكان فعلي. مفيش نقل أسئلة لتسوية الصفحتين — ده كان بيسيب فراغ
-  // في آخر الصفحة الأولى وفي نفس الوقت سؤال كان بيسع فيه.
+  // الكسر بالقياس الحقيقي: الصفحة بتتملى للآخر، والسؤال بينزل للي بعدها لما ميفضلش
+  // له مكان فعلي. وفوق كده توازن بسقف: لو آخر صفحة أقل من ٥٥٪ بننقل سؤال كامل
+  // (ممنوع تقسيم سؤال) من الصفحة اللي قبلها، ونوقف لو آخر صفحة وصلت ٥٥٪+ أو لو
+  // الفراغ في آخر الصفحة اللي بننقل منها عدّى ١٥٪. مفيش حشو ولا مسافات زيادة.
+  const MIN_KEEP = 3;
+  const usableMm = Number(m.usableMm) || 271;
+  const fillOf = (st) => (st ? Math.max(0, usableMm - st.free / MM) / usableMm : 0);
+  if (m.pages === 2 && Array.isArray(m.pageStats) && m.pageStats.length >= 2) {
+    for (let guard = 0; guard < 8; guard += 1) {
+      const st = m.pageStats || [];
+      if (!st[0] || !st[1]) break;
+      const lastFill = fillOf(st[1]);
+      const firstFree = 1 - fillOf(st[0]);
+      if (lastFill >= 0.55) break;          // (أ) آخر صفحة وصلت ٥٥٪
+      if (firstFree > 0.15) break;          // (ب) الفراغ في صفحة ١ عدّى ١٥٪
+      const boundary = plan.indexOf(1);
+      if (boundary <= MIN_KEEP) break;      // مفيش سؤال كامل ينفع ينقل
+      const mc = measureDesignSheet({ request, brand, questions, withAnswers, forceBreak: new Set([boundary - 1]) });
+      if (!(mc.pages === 2)) break;
+      const st2 = mc.pageStats || [];
+      if (!st2[0] || !st2[1] || (st2[0].items || 0) < MIN_KEEP) break;
+      plan = Array.isArray(mc.plan) && mc.plan.length === questions.length ? mc.plan : plan;
+      m = mc;
+    }
+  }
   return plan;
 }
 
