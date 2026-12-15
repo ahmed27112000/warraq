@@ -282,7 +282,7 @@ function buildHeader({ brand, template }) {
   // تصميم «الطارق»: شريط بنفسجي فيه اسم المدرس (أبيض) وشرائح المادة/الزمن/الدرجة
   // (ذهبي)، وتحته خط ذهبي. من غير اسم منصة أو وصف مادة.
   const TK_PURPLE = '4A1E6E';
-  const TK_GOLD = 'D4A32C';
+  const TK_ACCENT = 'C8102E';
   const L = lb(brand);
   const name = brand.lang === 'en'
     ? (brand.teacher_name_en || latinName(brand.name || '') || brand.name || L.name)
@@ -315,7 +315,7 @@ function buildHeader({ brand, template }) {
         width: { size: 100, type: WidthType.PERCENTAGE },
         borders: {
           top: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
-          bottom: { style: BorderStyle.SINGLE, size: 24, color: TK_GOLD },
+          bottom: { style: BorderStyle.SINGLE, size: 24, color: TK_ACCENT },
           left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
           right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
           insideHorizontal: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
@@ -348,7 +348,7 @@ function buildHeader({ brand, template }) {
 
 function buildFooter({ brand }) {
   const TK_PURPLE = '4A1E6E';
-  const TK_GOLD = 'D4A32C';
+  const TK_ACCENT = 'C8102E';
   const L = lb(brand);
   const name = brand.lang === 'en'
     ? (brand.teacher_name_en || latinName(brand.name || '') || brand.name || L.name)
@@ -368,7 +368,7 @@ function buildFooter({ brand }) {
     children: [new Table({
       width: { size: 100, type: WidthType.PERCENTAGE },
       borders: {
-        top: { style: BorderStyle.SINGLE, size: 24, color: TK_GOLD },
+        top: { style: BorderStyle.SINGLE, size: 24, color: TK_ACCENT },
         bottom: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
         left: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
         right: { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' },
@@ -769,7 +769,7 @@ function brandedHeader({ brand }) {
       
       height: { value: 70, rule: 'exact' },
       children: [new TableCell({
-        shading: { type: ShadingType.CLEAR, fill: P.yellow, color: 'auto' },
+        shading: { type: ShadingType.CLEAR, fill: P.red, color: 'auto' },
         borders: noBorders(),
         margins: { top: 0, bottom: 0, left: 0, right: 0 },
         children: [new Paragraph({
@@ -829,7 +829,7 @@ function brandedFooter({ brand, pageLabel = null }) {
     new TextRun({ children: [PageNumber.CURRENT], size: 24, bold: true, color: '1F1F1F', font: FONT }),
     new TextRun({ text: ' of ', size: 24, bold: true, color: '1F1F1F', font: FONT }),
     new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 24, bold: true, color: '1F1F1F', font: FONT }),
-  ]), 40, P.yellow, AlignmentType.CENTER);
+  ]), 40, P.red, AlignmentType.CENTER);
   // التليفون متغيّر من بيانات المدرس — لو مش متسجّل بنحط شرطة خفيفة بدل ما يبقى فاضي
   const phoneCell = cell(
     phone ? mathRuns(phone, { size: 24, bold: true, color: 'FFFFFF' }) : [new TextRun({ text: '', size: 24 })],
@@ -1142,6 +1142,8 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
   const palette = (brand.design && brand.design.colors && Array.isArray(brand.design.colors.sections))
     ? brand.design.colors.sections
     : P.sections;
+  // لونين بس في التصميم الافتراضي: أحمر للاختيار من متعدد، بنفسجي لصح/خطأ — حسب نوع السؤال
+  const sectionColorFor = (kind) => (brand.design ? palette[0] : (kind === 'truefalse' ? P.purple : P.red));
   const groups = [];
   questions.forEach((q) => {
     const key = sectionKey(q);
@@ -1244,7 +1246,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
       // القسم اللي اتقسم على صفحتين: بنعيد شريط القسم في أول الصفحة الجديدة
       // عشان الصفحة ما تبدأش بسؤال من غير عنوان القسم
       if (started.has(b.index)) {
-        const c = palette[b.index % palette.length];
+        const c = sectionColorFor(b.kind);
         pushSectionHead(b.index, b.kind, c, b.typeName, false);
         usedH += headBlockH;
       }
@@ -1254,7 +1256,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
       breakHere();
     }
     if (pendingHead) {
-      const c = palette[pendingHead.index % palette.length];
+      const c = sectionColorFor(pendingHead.kind);
       pushSectionHead(pendingHead.index, pendingHead.kind, c, pendingHead.typeName);
       usedH += headBlockH;
       remainingH -= headBlockH;
@@ -1264,7 +1266,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
     usedH += b.h;
     remainingH -= b.h;
     if (b.type === 'head') {
-      const color = palette[b.index % palette.length];
+      const color = sectionColorFor(b.kind);
       // شريط القسم ما يقعدش آخر صفحة لوحده: بينزل أول الصفحة اللي فيها أول سؤال منه
       const targetPage = firstPageOfSection.has(b.index) ? firstPageOfSection.get(b.index) : lastPlanPage;
       if (targetPage > lastPlanPage) { lastPlanPage = targetPage; breakHere(); }
@@ -1272,7 +1274,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
       return;
     }
     {
-      const color = palette[b.index % palette.length];
+      const color = sectionColorFor(b.kind);
       const question = b.q;
       const bandChildren = [new Paragraph({
         bidirectional: isRtl,

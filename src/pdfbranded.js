@@ -24,6 +24,7 @@ const MM = 72 / 25.4;
 const MINI_GAP = 4 * MM;
 // كثافة القالب الافتراضي: مضبوطة على ١٠ أسئلة / ٦ أقسام في صفحة A4 واحدة (r13-v2)
 const BS = require('./branded-style');
+const { sectionColor } = require('./branded-style');
 const COLORS = { ...BS.PALETTE, option: '#1F4E79', cardAlt: '#EFF2F7' };
 const PAD = BS.CARD_PAD_MM * MM;
 const OPTS_H = BS.OPT_ROW_MM * MM;
@@ -196,7 +197,7 @@ class Renderer {
     const { doc } = this;
     const h = 14 * MM;
     doc.rect(0, 0, this.page.w, h).fill(COLORS.purple);
-    doc.rect(0, h, this.page.w, 2.2 * MM).fill(COLORS.yellow);
+    doc.rect(0, h, this.page.w, 2.2 * MM).fill(COLORS.red);
 
     const globe = 9 * MM;
     const gx = this.isRtl ? this.page.w - this.margin - globe : this.margin;
@@ -221,7 +222,7 @@ class Renderer {
     const { doc } = this;
     const h = 8 * MM;
     doc.rect(0, 0, this.page.w, h).fill(COLORS.purple);
-    doc.rect(0, h, this.page.w, 1.2 * MM).fill(COLORS.yellow);
+    doc.rect(0, h, this.page.w, 1.2 * MM).fill(COLORS.red);
     const name = this.brand.name || '';
     const sub = (BS.cleanTagline ? BS.cleanTagline(this.brand.tagline) : this.brand.tagline) || this.brand.subject;
     const line = [name, sub].filter(Boolean).join(this.isRtl ? '  |  ' : '  |  ');
@@ -514,7 +515,7 @@ class Renderer {
     doc.rect(phoneX, y, phoneW, h).fill(COLORS.purple);
     const pageW = this.page.w - nameW - phoneW;
     const pageX = this.isRtl ? phoneW : nameW;
-    doc.rect(pageX, y, pageW, h).fill(COLORS.yellow);
+    doc.rect(pageX, y, pageW, h).fill(COLORS.red);
 
     this.text(this.brand.name || '', nameX + 6 * MM, y + (h - 10) / 2, { size: 9, bold: true, color: '#FFFFFF', width: nameW - 12 * MM, align: this.isRtl ? 'right' : 'left' });
     // من غير شرطة بديلة: خانة التليفون تفضل فاضية لو مش متسجّل
@@ -553,6 +554,7 @@ async function renderBrandedPdf({ request = {}, brand = {}, questions = [], with
   r.request = request;
 
   const palette = COLORS.sections;
+  const colorFor = (kind) => sectionColor(kind);
 
   // ارتفاع المحتوى المتاح في صفحة، وشريط القسم اللي بيتكرر فوق صفحة مكمّلة
   const capOf = (pageIndex, firstBlock) => {
@@ -575,11 +577,11 @@ async function renderBrandedPdf({ request = {}, brand = {}, questions = [], with
         sgi += 1;
         skey = key;
         // الترقيم متصل على مستوى الورقة: ١..٢٠ مش بيبدأ من جديد مع كل قسم
-        list.push({ type: 'section', gi: sgi, kind, typeName, color: palette[sgi % palette.length], h: r.sectionBlockHeight() });
+        list.push({ type: 'section', gi: sgi, kind, typeName, color: colorFor(kind), h: r.sectionBlockHeight() });
       }
       num += 1;
       list.push({
-        type: 'question', q, number: num, gi: sgi, kind, typeName, color: palette[sgi % palette.length],
+        type: 'question', q, number: num, gi: sgi, kind, typeName, color: colorFor(kind),
         h: r.questionHeight(q, withAnswers),
       });
     });

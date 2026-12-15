@@ -76,12 +76,18 @@ const PALETTE = {
   blue: '#1F6FB2',
   green: '#1E8449',
   gold: '#B8860B',
-  sections: ['#C8102E', '#1F6FB2', '#1E8449', '#B8860B'],
+  // لونين بس: أحمر للاختيار من متعدد وبنفسجي لصح/خطأ — اللون بقى له معنى مش زينة
+  sections: ['#C8102E', '#6B2D8E'],
   card: '#FBEDE8',
   info: '#F4EFF8',
   infoBorder: '#B9A7CB',
   ink: '#111111',
   muted: '#9A93A8',
 };
+/** لون شريط السؤال حسب نوعه: أحمر للاختيار من متعدد، بنفسجي لصح/خطأ والمقالي. */
+function sectionColor(kind) {
+  return kind === 'truefalse' ? PALETTE.purple : PALETTE.red;
+}
 module.exports.PALETTE = PALETTE;
+module.exports.sectionColor = sectionColor;
 
