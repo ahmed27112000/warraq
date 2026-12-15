@@ -1320,7 +1320,10 @@ html, body { max-width: 100%; overflow-x: hidden; }
 .qt-state.is-off { color: #b91c1c; }
 .qt-price { margin-top: 0; justify-self: end; display: inline-block; white-space: nowrap; font-size: 13px; color: var(--ink-soft); background: #f4f7fc; border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; }
 .qt-price b { color: #0e1f3a; font-size: 14px; }
-.qt-form { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(120px, 1fr)); gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+/* ٤ حقول في سطر على العرض الكبير، وتنزل لـ٢ أو ١ لو المكان ضاق بدل ما تطلع بره الكارت */
+.qt-form { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.qt-form > .qt-field { min-width: 0; }
+.qt-form > .qt-field input, .qt-form > .qt-field select { min-width: 0; width: 100%; box-sizing: border-box; }
 .qt-field { display: flex; flex-direction: column; gap: 5px; }
 .qt-field > span { font-size: 13px; font-weight: 700; color: var(--ink-soft); }
 .qt-actions { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; }
@@ -1387,7 +1390,7 @@ html, body { max-width: 100%; overflow-x: hidden; }
 .filter-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; margin: 12px 0 4px; }
 .filter-row .field { flex: 1 1 160px; }
 .filter-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.template-row { display: grid; grid-template-columns: repeat(4, minmax(140px, 1fr)); gap: 10px; }
+.template-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
 .template-row .qt-actions { grid-column: 1 / -1; }
 @media (max-width: 860px) {
   .template-row { grid-template-columns: 1fr; }

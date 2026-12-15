@@ -414,7 +414,9 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
   #wq .request-grid:has(#request-form) { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr); gap: 16px; align-items: start; padding: 0; }
   #wq .subject-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   #wq .subject-list .subject-row { margin: 0; }
-  #wq .qt-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  /* عمودين بس لما كل صف يبقى عريض كفاية لنموذج التعديل (٤ حقول). على ١٠٢٤ الصف
+     كان بيضيق على ٣٣٥px والنموذج ثابت على ٤×١٢٠ فكان بيطلع بره الكارت ويتقطع */
+  #wq .qt-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(430px, 1fr)); gap: 10px; }
   #wq .qt-list .qt-row { margin: 0; }
   #wq .request-main, #wq .request-side { min-width: 0; }
   #wq .cost-card { position: sticky; top: 14px; }
