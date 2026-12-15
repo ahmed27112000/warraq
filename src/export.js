@@ -1288,8 +1288,14 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
           spacing: { before: 0, after: 0, line: Math.round(BS.Q_PT * BS.LINE_FACTOR * 20), lineRule: 'exact' },
           children: [
             ...mathRuns(qText(question, isRtl), { size: BS.Q_PT * 2, bold: true, color: P.ink }),
-            // مسافة غير قابلة للكسر: القوسين ما ينزلوش لوحدهم سطر جديد في الورد
-            ...mathRuns(`\u00A0\u00A0\u00A0( ${mark} )`, { size: BS.Q_PT * 2, bold: true, color: withAnswers ? color : P.ink }),
+            // المربع حرف حقيقي (☐/☑/☒) بخط DejaVu زي الـPDF، مش قوسين — والمسافات غير قابلة للكسر
+            new TextRun({ text: '\u00A0\u00A0\u00A0', size: BS.Q_PT * 2 }),
+            new TextRun({
+              text: withAnswers ? (isTrue ? '\u2611' : '\u2612') : '\u2610',
+              size: Math.round(BS.Q_PT * 2 * 1.15),
+              color: withAnswers ? color : P.ink,
+              font: { ascii: 'DejaVu Sans', hAnsi: 'DejaVu Sans', cs: 'DejaVu Sans' },
+            }),
           ],
         });
       }
