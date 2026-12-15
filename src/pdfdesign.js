@@ -149,26 +149,9 @@ class DesignPdf {
 
   /** هيدر مصغّر سطر واحد للصفحات بعد الأولى — الديزاين معمول لصفحة واحدة */
   miniHeader() {
-    const { doc } = this;
-    const H = this.design.header;
-    const h = Math.max(8 * MM, H.heightMm * MM * 0.42);
-    const stripe = Math.max(1.2 * MM, H.stripeMm * MM * 0.6);
-    doc.rect(0, 0, this.page.w, h).fill(this.color('primary'));
-    doc.rect(0, h, this.page.w, stripe).fill(this.color('gold'));
-    const name = String(this.brand.name || '');
-    // نفس ترتيب هيدر الصفحة الأولى بالظبط: الاسم سطر والمادة تحته — مش «اسم | مادة» في سطر واحد
-    // (الورد بيكرر نفس هيدر صفحة ١ على كل صفحة، فالاتنين لازم يبانوا بنفس الشكل)
-    const sub = BS.designHeaderSub(this.brand);
-    const nameSize = Math.max(8, H.namePt * 0.62);
-    const subSize = Math.max(6, H.subPt * 0.68);
-    const w = this.page.w - this.margin * 2;
-    const nameH = this.height(name, w, nameSize, true);
-    const blockH = nameH + (sub ? subSize * 1.5 : 0);
-    let ty = (h - blockH) / 2;
-    this.text(name, this.margin, ty, { size: nameSize, bold: true, color: '#FFFFFF', width: w, align: 'left' });
-    ty += nameH + 0.5 * MM;
-    if (sub) this.text(sub, this.margin, ty, { size: subSize, color: '#D6E2EC', width: w, align: 'left' });
-    this.y = h + stripe;
+    // هيدر الصفحات بعد الأولى = نفس هيدر الصفحة الأولى بالحرف (نفس الارتفاع والشريط والدائرة
+    // والاسم والمادة). كان شريط رفيع من غير دايرة، والورد بيكرر هيدر صفحة ١، فالاتنين كانوا مختلفين.
+    this.header();
   }
 
   titleBlock(request) {
