@@ -24,7 +24,7 @@ const { notifyNewRequest, notifyQaFailure, notifyQaReplaced } = require('./src/n
 const views = require('./src/views');
 const { buildExamDocx } = require('./src/export');
 const { inspectDocx, designMinPt } = require('./src/qa');
-const { normalizeDesign, isDefaultDesign } = require('./src/design-template');
+const { normalizeDesign, isDefaultDesign, DEFAULT_DESIGN } = require('./src/design-template');
 const { renderDesignPdf, measureDesignSheet, designPlan: sharedDesignPlan } = require('./src/pdfdesign');
 const { docxPagePlan } = require('./src/export');
 
@@ -2131,13 +2131,15 @@ app.post('/teacher/brand/design', teacherOnly, auth.requireCsrf, async (req, res
   const design = normalizeDesign(parsed);
   const hex = (v) => (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v.toUpperCase() : null);
   // ألوان المدرس بتتساب زي ما هي — الافتراضي بيتحط بس لو القيمة ناقصة أو مش hex صحيحة
-  design.colors.primary = hex(design.colors.primary) || '#0B5D57';
+  // القيم الناقصة بترجع للقالب المعتمد (الأزرق الهادي) — مش لألوان قالب النيل القديمة
+  const D = DEFAULT_DESIGN.colors;
+  design.colors.primary = hex(design.colors.primary) || D.primary;
   design.colors.accent = hex(design.colors.accent) || design.colors.primary;
-  design.colors.gold = hex(design.colors.gold) || '#E0A526';
-  design.colors.ink = hex(design.colors.ink) || '#12242E';
-  design.colors.band = hex(design.colors.band) || '#F4F8F8';
-  design.colors.border = hex(design.colors.border) || '#CFD8DD';
-  design.colors.muted = hex(design.colors.muted) || '#7A8B96';
+  design.colors.gold = hex(design.colors.gold) || D.gold;
+  design.colors.ink = hex(design.colors.ink) || D.ink;
+  design.colors.band = hex(design.colors.band) || D.band;
+  design.colors.border = hex(design.colors.border) || D.border;
+  design.colors.muted = hex(design.colors.muted) || D.muted;
   const sectionColors = Array.isArray(design.colors.sections) ? design.colors.sections.map(hex).filter(Boolean) : [];
   design.colors.sections = sectionColors.length ? sectionColors : [design.colors.primary];
   design.header.badgeColor = hex(design.header.badgeColor) || design.colors.gold;

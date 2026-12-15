@@ -664,6 +664,38 @@ async function requestIds(client, base = '/admin') {
       });
     }
 
+    console.log('\n19) مفيش ألوان قديمة في كود مسار التوليد');
+    {
+      const fs = require('fs');
+      const path = require('path');
+      const BANNED = ['#0B5D57', '#E0A526', '#C8102E', '#6B2D8E', '#4A1E6E', '#1E8449', '#B8860B', '#F2B233', '#D4A32C', '#C9A227', '#F2CE6B', '#1F4E79'];
+      // design-template.js مستثنى: فيه قالب مرجعي لمدرسة بعينها (NILE_DESIGN) بألوانها هي
+      const files = ['server.js', 'src/design-assets.js', 'src/branded-style.js', 'src/pdfbranded.js', 'src/pdfdesign.js', 'src/export.js', 'src/sheet.js'];
+      const hits = [];
+      files.forEach((f) => {
+        const text = fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+        BANNED.forEach((hex) => {
+          const re = new RegExp(hex.replace('#', '#?'), 'gi');
+          const n = (text.match(re) || []).length;
+          if (n) hits.push(`${f}: ${hex} ×${n}`);
+        });
+      });
+      check('مفيش ولا hex من الباليتة القديمة (أحمر/بنفسجي/أخضر/ذهبي) في كود التوليد', () => {
+        if (hits.length) throw new Error('ألوان قديمة لسه في الكود: ' + hits.join(', '));
+      });
+      check('قيم تصميم ناقصة بترجع للباليتة الهادية', () => {
+        const { DEFAULT_DESIGN } = require('../src/design-template');
+        const { PALETTE } = require('../src/branded-style');
+        const allowed = new Set(Object.values(PALETTE).filter((v) => typeof v === 'string').map((v) => v.toUpperCase())
+          .concat(DEFAULT_DESIGN.colors.sections.map((v) => v.toUpperCase())));
+        ['primary', 'accent', 'gold'].forEach((k) => {
+          if (!allowed.has(DEFAULT_DESIGN.colors[k].toUpperCase())) {
+            throw new Error(`DEFAULT_DESIGN.colors.${k}=${DEFAULT_DESIGN.colors[k]} مش من الباليتة الهادية`);
+          }
+        });
+      });
+    }
+
   } catch (err) {
     failed += 1;
     failures.push({ name: 'خطأ غير متوقع', message: err.stack || err.message });

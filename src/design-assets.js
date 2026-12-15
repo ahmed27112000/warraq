@@ -37,7 +37,7 @@ function onePagePdf({ color, glyph, size = 120, bg = '#FFFFFF' }) {
 }
 
 /** PNG مربّع فيه دايرة ملوّنة وحرف/رقم أبيض في النص. */
-async function badgePng({ color = '#E0A526', glyph = '1', px = 240, bg = '#FFFFFF' }) {
+async function badgePng({ color = '#6B7C8D', glyph = '1', px = 240, bg = '#FFFFFF' }) {
   const key = `${String(color).toUpperCase()}-${glyph}-${px}-${bg}`;
   if (cache.has(key)) return cache.get(key);
   const promise = (async () => {

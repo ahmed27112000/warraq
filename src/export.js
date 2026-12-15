@@ -720,23 +720,6 @@ function brandedNames(brand) {
   return { isRtl, name, subject, tag };
 }
 
-const CIRCLE_NAMES = { C8102E: 'red', '2E9FD4': 'blue', '1F8A4C': 'green', '2E5F8A': 'purple', '1F3B73': 'navy' };
-const circleBytes = new Map();
-/** دايرة حرف الاختيار كصورة صغيرة بلون القسم — زي التصميم المعتمد. */
-function circleRun(lang, color, index) {
-  const name = CIRCLE_NAMES[String(color).toUpperCase()];
-  if (!name) return null;
-  const key = `${lang}-${name}-${index}`;
-  if (!circleBytes.has(key)) {
-    try {
-      circleBytes.set(key, fs.readFileSync(path.join(__dirname, '..', 'public', 'assets', 'circles', `${key}.png`)));
-    } catch { circleBytes.set(key, null); }
-  }
-  const data = circleBytes.get(key);
-  if (!data) return null;
-  return new ImageRun({ type: 'png', data, transformation: { width: 16, height: 16 } });
-}
-
 function brandedHeader({ brand }) {
   const { isRtl, name, subject, tag } = brandedNames(brand);
   const P = BRANDED[isRtl ? 'ar' : 'en'];

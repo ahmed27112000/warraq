@@ -351,8 +351,8 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
   // نضيف: سطر اسم واحد، خط فاصل رفيع، عنوان، سطر بيانات نصي، سطر اسم الطالب.
   // مفيش جداول ولا خلايا ملوّنة ولا صناديق.
   // ── تصميم «الطارق»: شريط بنفسجي + خط ذهبي + شرائح المادة/الزمن/الدرجة ──
-  const TK_PURPLE = '4A1E6E';
-  const TK_GOLD = 'D4A32C';
+  const TK_PURPLE = '2E5F8A';
+  const TK_GOLD = '6B7C8D';
   const chipBits = [
     subject ? `${T.subject}: ${isRtl ? subject : subjectEn(subject)}` : '',
     totalMarks ? `${T.total}: ${dg(String(totalMarks))}` : '',
@@ -393,7 +393,7 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
               bidirectional: isRtl,
               alignment: isRtl ? AlignmentType.LEFT : AlignmentType.RIGHT,
               spacing: { before: 0, after: 0 },
-              children: [...runs(chipBits || (withAnswers ? T.model : T.student), { size: 24, color: 'F2CE6B', bold: true })],
+              children: [...runs(chipBits || (withAnswers ? T.model : T.student), { size: 24, color: 'FFFFFF', bold: true })],
             })], { width: 42 }),
           ],
         })],
@@ -439,10 +439,10 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
             alignment: isRtl ? AlignmentType.LEFT : AlignmentType.RIGHT,
             spacing: { before: 0, after: 0 },
             children: [
-              new TextRun({ text: T.page + ' ', size: 24, color: 'F2CE6B', font: AR_FONT, rightToLeft: true }),
-              new TextRun({ children: [PageNumber.CURRENT], size: 24, bold: true, color: 'F2CE6B', font: LAT_FONT, rightToLeft: false }),
-              new TextRun({ text: ' ' + T.of + ' ', size: 24, color: 'F2CE6B', font: AR_FONT, rightToLeft: true }),
-              new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 24, bold: true, color: 'F2CE6B', font: LAT_FONT, rightToLeft: false }),
+              new TextRun({ text: T.page + ' ', size: 24, color: 'FFFFFF', font: AR_FONT, rightToLeft: true }),
+              new TextRun({ children: [PageNumber.CURRENT], size: 24, bold: true, color: 'FFFFFF', font: LAT_FONT, rightToLeft: false }),
+              new TextRun({ text: ' ' + T.of + ' ', size: 24, color: 'FFFFFF', font: AR_FONT, rightToLeft: true }),
+              new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 24, bold: true, color: 'FFFFFF', font: LAT_FONT, rightToLeft: false }),
             ],
           })], { width: 38 }),
         ],
@@ -509,7 +509,7 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
               spacing: { before: 10, after: 60 },
               children: [new TextRun({
                 text: ` ${toDigits(index + 1, lang)} `, bold: true, size: 24, color: 'FFFFFF', font: LAT_FONT, rightToLeft: false,
-                shading: { type: ShadingType.CLEAR, fill: '4A1E6E', color: 'auto' },
+                shading: { type: ShadingType.CLEAR, fill: '2E5F8A', color: 'auto' },
               })],
             })],
           });

@@ -2306,10 +2306,10 @@ const PAPER_CSS = `
         display: flex; align-items: stretch; gap: 0; margin: 0; padding: 0;
         border: 0; background: #fff; height: 13mm;
       }
-      .pdf-title .pdf-flag { width: 24mm; background: #C8102E; flex: 0 0 auto; height: 100%; }
+      .pdf-title .pdf-flag { width: 24mm; background: #2E5F8A; flex: 0 0 auto; height: 100%; }
       .pdf-title strong {
-        flex: 1; text-align: center; color: #C8102E; font-size: 15pt; font-weight: 700;
-        border-top: .7mm solid #C8102E; border-bottom: .7mm solid #C8102E; padding: 2.2mm 4mm;
+        flex: 1; text-align: center; color: #2E5F8A; font-size: 15pt; font-weight: 700;
+        border-top: .7mm solid #2E5F8A; border-bottom: .7mm solid #2E5F8A; padding: 2.2mm 4mm;
       }
       .pdf-info {
         display: flex; justify-content: space-between; gap: 4mm;
@@ -2371,8 +2371,8 @@ const PAPER_CSS = `
       }
       .pdf-circle {
         display: inline-flex; align-items: center; justify-content: center;
-        width: 4.6mm; height: 4.6mm; border-radius: 50%; border: .3mm solid #1F4E79;
-        color: #1F4E79; font-size: 8pt; font-weight: 700; vertical-align: middle;
+        width: 4.6mm; height: 4.6mm; border-radius: 50%; border: .3mm solid #2E5F8A;
+        color: #2E5F8A; font-size: 8pt; font-weight: 700; vertical-align: middle;
       }
       /* الخيارات الطويلة بتلتف على سطرين بدل ما تتراكب على اللي جنبها */
       .pdf-opt { white-space: normal; overflow-wrap: anywhere; flex: 1 1 calc(50% - 3mm); min-width: 0; }
@@ -2388,7 +2388,7 @@ const PAPER_CSS = `
         display: flex; align-items: center; justify-content: space-between;
       }
       .pdf-foot-name, .pdf-foot-phone {
-        background: #6B2D8E; height: 100%; display: flex; align-items: center;
+        background: #6B7C8D; height: 100%; display: flex; align-items: center;
         padding: 0 8mm; font-weight: 700; font-size: 9pt;
       }
       .pdf-foot-name { flex: 0 0 34%; justify-content: flex-start; }
@@ -2406,11 +2406,11 @@ const PAPER_CSS = `
         display: flex; flex-direction: row; align-items: stretch; gap: 0;
         margin: 0; padding: 0; border: 0; background: #fff; height: 13mm;
       }
-      .pdf-page .pdf-title .pdf-flag { width: 24mm; background: #C8102E; flex: 0 0 auto; height: 100%; }
+      .pdf-page .pdf-title .pdf-flag { width: 24mm; background: #2E5F8A; flex: 0 0 auto; height: 100%; }
       .pdf-page .pdf-title strong {
         flex: 1; display: flex; align-items: center; justify-content: center;
-        color: #C8102E; font-size: 15pt; font-weight: 700; white-space: nowrap;
-        border-top: .7mm solid #C8102E; border-bottom: .7mm solid #C8102E; padding: 0 4mm;
+        color: #2E5F8A; font-size: 15pt; font-weight: 700; white-space: nowrap;
+        border-top: .7mm solid #2E5F8A; border-bottom: .7mm solid #2E5F8A; padding: 0 4mm;
       }
       .pdf-page .pdf-info {
         display: flex; flex-direction: row; justify-content: space-between; gap: 4mm;
@@ -2593,9 +2593,9 @@ function brandPage({ teacher, templates, user, csrf, flash, canEdit, subjectName
 
         <div class="grid-2">
           <label class="field"><span>لون الهيدر</span>
-            <input type="color" value="${esc((design && design.colors && design.colors.primary) || '#0B5D57')}" ${canEdit ? '' : 'disabled'} data-d="colors.primary"></label>
+            <input type="color" value="${esc((design && design.colors && design.colors.primary) || '#2E5F8A')}" ${canEdit ? '' : 'disabled'} data-d="colors.primary"></label>
           <label class="field"><span>اللون الذهبي (الشريط والخط)</span>
-            <input type="color" value="${esc((design && design.colors && design.colors.gold) || '#E0A526')}" ${canEdit ? '' : 'disabled'} data-d="colors.gold"></label>
+            <input type="color" value="${esc((design && design.colors && design.colors.gold) || '#2E5F8A')}" ${canEdit ? '' : 'disabled'} data-d="colors.gold"></label>
           <label class="field"><span>لون النص</span>
             <input type="color" value="${esc((design && design.colors && design.colors.ink) || '#12242E')}" ${canEdit ? '' : 'disabled'} data-d="colors.ink"></label>
           <label class="field"><span>خلفية صناديق البيانات</span>
@@ -3079,7 +3079,7 @@ function pdfHeader({ brand, template, T = pdfLabels(false), lang = 'ar' }) {
 function questionBlock(question, counter, withAnswers, L = LETTERS_AR, T = pdfLabels(false), opts = {}) {
   const letters = L;
   const options = Array.isArray(question.options) ? question.options : [];
-  const color = opts.color || '#C8102E';
+  const color = opts.color || '#2E5F8A';
   const section = opts.section
     ? `<div class="pdf-sec">
          <div class="pdf-sec-num">${opts.section.number}</div>
@@ -3198,7 +3198,7 @@ function printPage({ req, brand, questions, withAnswers, template, isAdmin, user
   }));
   req = { ...req, title: dg(titleForLang(req.title, lang)) };
   // تجميع الأسئلة في أقسام زي القالب المعتمد، وكل قسم بلونه وباره
-  const SEC_COLORS = ['#C8102E', '#1F6FB2', '#1E8449', '#B8860B'];
+  const SEC_COLORS = ['#2E5F8A', '#2E5F8A', '#6B7C8D', '#6B7C8D'];
   const AR_ORD = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس'];
   const kindOf = (q) => sectionKindOf(q);
   const secTitle = (kind, gi, typeName) => sectionTitleFor(kind, gi, typeName, lang !== 'en');
