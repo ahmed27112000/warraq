@@ -1385,9 +1385,8 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
     footers: {
       default: brandedFooter({
         brand,
-        pageLabel: isRtl
-          ? `${lb(brand).page || 'صفحة'} ${toDigits(i + 1, 'ar')} ${pageWord} ${toDigits(totalPages, 'ar')}`
-          : `Page ${i + 1} ${pageWord} ${totalPages}`,
+        // التصميم الافتراضي في الـPDF من غير بادئة: «١ من ٢» / «1 of 2» — الورد لازم يطابقها بالحرف
+        pageLabel: `${toDigits(i + 1, isRtl ? 'ar' : 'en')} ${pageWord} ${toDigits(totalPages, isRtl ? 'ar' : 'en')}`,
       }),
     },
     children: [...children, tailParagraph()],

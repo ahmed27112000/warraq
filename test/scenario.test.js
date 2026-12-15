@@ -504,6 +504,109 @@ async function requestIds(client, base = '/admin') {
     const rp = await renderPdfPages(pdfBuf, { scale: 1 });
     check('صفحة واحدة اترندرت', () => eq(rp.pages.length >= 1, true));
     check('الصورة PNG مش فاضية', () => eq(rp.pages[0].buffer.slice(1, 4).toString(), 'PNG'));
+    console.log('\n17) تطابق فوتر الـPDF والورد (أرقام عربية-هندية مقابل لاتينية)');
+    {
+      const { spawnSync } = require('child_process');
+      const os = require('os');
+      const pathMod = require('path');
+      const fsMod = require('fs');
+      const { renderBrandedPdf } = require('../src/pdfbranded');
+      const { renderDesignPdf } = require('../src/pdfdesign');
+      const { buildExamDocx, docxPagePlan } = require('../src/export');
+      const { DEFAULT_DESIGN, NILE_DESIGN, normalizeDesign } = require('../src/design-template');
+
+      const has = (bin) => { try { return spawnSync(bin, ['-v'], { stdio: 'ignore' }).status === 0 || spawnSync(bin, ['--version'], { stdio: 'ignore' }).status === 0; } catch { return false; } };
+      const canRender = has('soffice') && has('pdftotext');
+
+      // نص الفوتر: بنشيل علامات الاتجاه والمسافات الزايدة عشان نقارن النص نفسه
+      const norm = (t) => String(t)
+        .replace(/[\u202A-\u202E\u2066-\u2069\u200E\u200F\u061C]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      // فوتر كل صفحة = آخر سطر في الصفحة
+      const pageFooters = (pdfPath) => {
+        const out = spawnSync('pdftotext', ['-layout', pdfPath, '-'], { encoding: 'utf8' }).stdout || '';
+        return out.split('\f').map((pg) => {
+          const lines = pg.split('\n').map((l) => l.trim()).filter(Boolean);
+          return lines.length ? norm(lines[lines.length - 1]) : '';
+        }).filter(Boolean);
+      };
+
+      const ARQ = [
+        { position: 1, text: 'عاصمة مصر الموحدة في عهد الملك مينا هي:', options: ['منف', 'طيبة', 'أسوان', 'رشيد'], correct_index: 0, type_name: 'اختيار من متعدد', answer_kind: 'options' },
+        { position: 2, text: 'بنى المصري القديم الأهرامات في الدولة القديمة.', tf_answer: 'true', type_name: 'صح وخطأ', answer_kind: 'truefalse' },
+        { position: 3, text: 'من أهم عوامل قيام الحضارة المصرية القديمة:', options: ['نهر النيل', 'الصحراء', 'الجبال', 'الرياح'], correct_index: 0, type_name: 'اختيار من متعدد', answer_kind: 'options' },
+        { position: 4, text: 'انتهت الدولة الوسطى بغزو الهكسوس لمصر.', tf_answer: 'true', type_name: 'صح وخطأ', answer_kind: 'truefalse' },
+        { position: 5, text: 'الملك الذي وحّد القطرين هو:', options: ['مينا', 'خوفو', 'رمسيس', 'تحتمس'], correct_index: 0, type_name: 'اختيار من متعدد', answer_kind: 'options' },
+        { position: 6, text: 'كتب المصري القديم بالسطور على ورق البردي.', tf_answer: 'true', type_name: 'صح وخطأ', answer_kind: 'truefalse' },
+        { position: 7, text: 'أشهر معابد الدولة الحديثة يوجد في:', options: ['الأقصر', 'الإسكندرية', 'بورسعيد', 'أسيوط'], correct_index: 0, type_name: 'اختيار من متعدد', answer_kind: 'options' },
+        { position: 8, text: 'تقع أهرامات الجيزة على الضفة الغربية للنيل.', tf_answer: 'true', type_name: 'صح وخطأ', answer_kind: 'truefalse' },
+      ];
+      const ENQ = [
+        { position: 1, text: 'The capital of unified Egypt in the time of King Menes was:', options: ['Memphis', 'Thebes', 'Aswan', 'Rosetta'], correct_index: 0, type_name: 'Multiple choice', answer_kind: 'options' },
+        { position: 2, text: 'The ancient Egyptians built the pyramids during the Old Kingdom.', tf_answer: 'true', type_name: 'True / False', answer_kind: 'truefalse' },
+        { position: 3, text: 'The most important factor in the rise of ancient Egypt was:', options: ['The Nile', 'The desert', 'The mountains', 'The wind'], correct_index: 0, type_name: 'Multiple choice', answer_kind: 'options' },
+        { position: 4, text: 'The Middle Kingdom ended with the Hyksos invasion of Egypt.', tf_answer: 'true', type_name: 'True / False', answer_kind: 'truefalse' },
+        { position: 5, text: 'The king who united Upper and Lower Egypt was:', options: ['Menes', 'Khufu', 'Ramses', 'Thutmose'], correct_index: 0, type_name: 'Multiple choice', answer_kind: 'options' },
+        { position: 6, text: 'Ancient Egyptians wrote in hieroglyphs on papyrus.', tf_answer: 'true', type_name: 'True / False', answer_kind: 'truefalse' },
+        { position: 7, text: 'The most famous temple of the New Kingdom is located in:', options: ['Luxor', 'Alexandria', 'Port Said', 'Asyut'], correct_index: 0, type_name: 'Multiple choice', answer_kind: 'options' },
+        { position: 8, text: 'The Giza pyramids stand on the west bank of the Nile.', tf_answer: 'true', type_name: 'True / False', answer_kind: 'truefalse' },
+      ];
+
+      const dir = fsMod.mkdtempSync(pathMod.join(os.tmpdir(), 'warraq-footer-'));
+      const pageCounts = {};
+      for (const lang of ['ar', 'en']) {
+        for (const [label, designRaw] of [['default', DEFAULT_DESIGN], ['teacher', NILE_DESIGN]]) {
+          const design = normalizeDesign(designRaw);
+          const questions = lang === 'ar' ? ARQ : ENQ;
+          const brand = {
+            name: lang === 'ar' ? 'مستر عبد الرحيم طه' : 'Mr. Abdelrahim Taha',
+            tagline: lang === 'ar' ? 'قسم الدراسات الاجتماعية' : 'Social Studies Department',
+            subject: lang === 'ar' ? 'الدراسات الاجتماعية' : 'Social Studies',
+            color: design.colors.primary, lang, marks: '40', template: 'branded', design,
+          };
+          const request = { title: lang === 'ar' ? 'اختبار نهاية الفصل الدراسي' : 'End of Term Exam', subtitle: lang === 'ar' ? 'الصف الأول الإعدادي' : 'Grade 7', total_marks: 40, duration_min: 60 };
+          const plan = docxPagePlan({ brand, questions, withAnswers: false });
+          /* eslint-disable no-await-in-loop */
+          const pdf = label === 'default'
+            ? await renderBrandedPdf({ request, brand, questions, withAnswers: false, forcedPlan: plan, sectionLeadMm: plan.leadMm || 0 })
+            : await renderDesignPdf({ request, brand, questions, withAnswers: false, forcedPlan: plan });
+          const docx = await buildExamDocx({ request, brand, questions, withAnswers: false, template: 'branded' });
+          // أسماء مختلفة عن ملف الورد المحوّل — soffice بيكتب PDF بنفس الاسم ويقلب المقارنة
+          const pdfPath = pathMod.join(dir, `${lang}-${label}-pdf.pdf`);
+          const docxPath = pathMod.join(dir, `${lang}-${label}-word.docx`);
+          fsMod.writeFileSync(pdfPath, pdf);
+          fsMod.writeFileSync(docxPath, docx);
+
+          if (!canRender) {
+            check(`فوتر ${lang}-${label}: مقارنة الرندر مش متاحة هنا (soffice/pdftotext مش موجودين)`, () => {});
+            continue;
+          }
+          spawnSync('soffice', ['--headless', '--convert-to', 'pdf', '--outdir', dir, docxPath], { stdio: 'ignore' });
+          const converted = pathMod.join(dir, `${lang}-${label}-word.pdf`);
+          // soffice بيكتب فوق نفس الاسم — بنستخدم ملف باسم مختلف عشان منخلطش الاتنين
+          const a = pageFooters(pdfPath);
+          const b = pageFooters(converted);
+          pageCounts[`${lang}-${label}`] = a.length;
+          check(`فوتر ${lang}-${label}: عدد صفحات الـPDF والورد متطابق`, () => eq(b.length, a.length));
+          check(`فوتر ${lang}-${label}: نص الفوتر متطابق حرفيًا في كل صفحة`, () => eq(b, a));
+          check(`فوتر ${lang}-${label}: الأرقام ${lang === 'ar' ? 'عربية-هندية' : 'لاتينية'} في الـPDF والورد`, () => {
+            const want = lang === 'ar' ? /[\u0660-\u0669]/ : /[0-9]/;
+            const bad = lang === 'ar' ? /[0-9]/ : /[\u0660-\u0669]/;
+            [...a, ...b].forEach((f) => {
+              if (!want.test(f)) throw new Error(`مفيش أرقام مطلوبة في الفوتر: "${f}"`);
+              if (bad.test(f)) throw new Error(`أرقام بالنوع الغلط في الفوتر: "${f}"`);
+            });
+          });
+          /* eslint-enable no-await-in-loop */
+        }
+      }
+      check('الفوتر متعدد الصفحات مغطى (ترقيم الصفحة التانية)', () => {
+        const max = Math.max(...Object.values(pageCounts));
+        if (max < 2) throw new Error(`كل التركيبات صفحة واحدة (${JSON.stringify(pageCounts)}) — الترقيم على أكتر من صفحة مش مغطى`);
+      });
+    }
+
   } catch (err) {
     failed += 1;
     failures.push({ name: 'خطأ غير متوقع', message: err.stack || err.message });
