@@ -306,17 +306,30 @@
       mode = null;
     }
 
-    // يفضل فوق شريط التنقّل السفلي لو موجود، ويحترم منطقة الأمان في الآيفون
+    // يفضل فوق شريط التنقّل السفلي لو ظاهر في الشاشة، ويحترم منطقة الأمان في الآيفون
     function place() {
       const nav = document.querySelector('.wq .nav');
-      const navH = nav ? Math.round(nav.getBoundingClientRect().height) : 0;
-      document.documentElement.style.setProperty('--wrq-install-bottom', (navH + 10) + 'px');
+      const vh = window.innerHeight || 0;
+      let offset = 12;
+      if (nav) {
+        const r = nav.getBoundingClientRect();
+        if (r.top < vh - 4 && r.bottom > vh - 160) offset = Math.max(12, Math.round(vh - r.top) + 10);
+      }
+      document.documentElement.style.setProperty('--wrq-install-bottom', offset + 'px');
+    }
+
+    let placing = false;
+    function placeSoon() {
+      if (placing) return;
+      placing = true;
+      window.requestAnimationFrame(() => { placing = false; if (bar) place(); });
     }
 
     function mount(node) {
       place();
       document.body.appendChild(node);
       window.addEventListener('resize', place, { passive: true });
+      window.addEventListener('scroll', placeSoon, { passive: true });
     }
 
     function dismiss() {
