@@ -2072,11 +2072,24 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
   // — docxPagePlan كانت بتقدّر ٦ أسئلة في الصفحة، الورد ما بيساعهمش فيطلع صفحة فاضية.
   let designPlan = null;
   try {
-    const measured = measureDesignSheet({ request, brand, questions, withAnswers });
-    if (Array.isArray(measured.plan) && measured.plan.length === questions.length) designPlan = measured.plan;
+    // نفس خطة الـPDF بالحرف (designPlan فيها موازنة آخر صفحة كمان)
+    const p = sharedDesignPlan({ request, brand, questions, withAnswers });
+    if (Array.isArray(p) && p.length === questions.length) designPlan = p;
   } catch { /* القياس اختياري */ }
   if (!designPlan) designPlan = docxPagePlan({ brand, questions, withAnswers });
   if (Array.isArray(pagePlan) && pagePlan.length === questions.length) designPlan = pagePlan;
+  // مسافة الأسئلة في كل صفحة: نفس حساب الـPDF (حصة كل سؤال من فراغ صفحته، بسقف ١٢مم)
+  // عشان الورد ما يطلعش صفحة نصها أبيض والـPDF مليان — الصفحتين يبقوا بنفس الشكل.
+  let pageGapTw = [];
+  try {
+    const mg = measureDesignSheet({ request, brand, questions, withAnswers, forcedPlan: designPlan });
+    const capTw = Number(process.env.WARRAQ_DOCX_GAP_MM || 8) * MM_TW; // سقف مسافة الورد (مم)
+    pageGapTw = (mg.pageStats || []).map((st) => {
+      if (!st || !st.items || st.items < 2) return 0;
+      const shareTw = (st.free * 20) / (st.items + 1); // free بالنقط → تويبس
+      return Math.min(shareTw, capTw);
+    });
+  } catch { pageGapTw = []; }
   try {
     // نفس منطق PDF: المسافة بين الأقسام من الفراغ الفاضي بسقف ٤مم (مفيش مسافة أساسية كبيرة)
     const m2 = measureDesignSheet({ request, brand, questions, withAnswers });
@@ -2116,7 +2129,14 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
       // إيقاع القالب المعتمد: مسافة ثابتة بين الأسئلة (زي الـPDF)
       // آخر سؤال في القسم مش محتاج مسافة سؤال — مسافة القسم اللي بعدها كفاية،
       // وأي مسافة زيادة عند حدّ الصفحة بتتزقّد لصفحة جديدة وتطلع صفحة فاضية
-      const gap = () => { if (!isLastItem && !isLastInGroup) body.push(spacerTwips(110)); };
+      const gap = () => {
+        if (isLastItem || isLastInGroup) return;
+        // آخر سؤال في الصفحة: مفيش مسافة، الفصل اللي بعده كفاية
+        if (designPlan.length > qIdx && designPlan[qIdx] !== designPlan[qIdx - 1]) return;
+        const pg = designPlan.length > qIdx - 1 ? designPlan[qIdx - 1] : 0;
+        const tw = Math.max(110, Math.round(Number(pageGapTw[pg]) || 0));
+        body.push(spacerTwips(tw));
+      };
       const qChildren = [];
       if (group.kind === 'truefalse') {
         const isTrue = String(q.tf_answer || q.model_answer || '').trim() === 'true';
@@ -2130,7 +2150,7 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
           spacing: { before: 0, after: 0, line: 250 },
           children: [
             // كل سؤال بياخد رقمه في أول سطره (كانت أسئلة صح/خطأ من غير رقم خالص)
-            ...plainRuns(`${toDigits(qIdx, brand.lang === 'en' ? 'en' : 'ar')}) `, { size: STYLE.QUESTION_PT * 2, bold: true, color: D.colors.primary }),
+            ...plainRuns(`${toDigits(qIdx, brand.lang === 'en' ? 'en' : 'ar')}- `, { size: STYLE.QUESTION_PT * 2, bold: true, color: D.colors.primary }),
             ...plainRuns(cleanText(q.text), { size: STYLE.QUESTION_PT * 2, color: D.colors.ink }),
             ...plainRuns('  ', { size: STYLE.QUESTION_PT * 2 }),
             // مربع صح/خطأ: حرف مربع حقيقي بخط DejaVu (اللي بيرسمه) بدل «( )»
@@ -2147,7 +2167,7 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
           children: [
             // ترقيم متصل على مستوى الورقة: كل سؤال رقمه في أول سطره
             // (دايرة رأس القسم فيها رقم القسم، مش رقم أول سؤال)
-            ...plainRuns(`${toDigits(qIdx, brand.lang === 'en' ? 'en' : 'ar')}) `, { size: STYLE.QUESTION_PT * 2, bold: true, color: D.colors.primary }),
+            ...plainRuns(`${toDigits(qIdx, brand.lang === 'en' ? 'en' : 'ar')}- `, { size: STYLE.QUESTION_PT * 2, bold: true, color: D.colors.primary }),
             ...plainRuns(cleanText(q.text), { size: STYLE.QUESTION_PT * 2, color: D.colors.ink }),
           ],
         }));

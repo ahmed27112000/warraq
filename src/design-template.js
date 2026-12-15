@@ -23,13 +23,14 @@ const DEFAULT_DESIGN = {
   },
   header: {
     style: 'band',           // band = شريط ملوّن بعرض الصفحة
-    heightMm: 38,
-    stripeMm: 2.8,
-    badgeMm: 22,             // دايرة الشعار
+    // هيدر صغير: نص الارتفاع (١٩مم بدل ٣٨) — بيكسب ~٥٠ نقطة في الصفحة لصالح الأسئلة
+    heightMm: 19,
+    stripeMm: 1.6,
+    badgeMm: 11,             // دايرة الشعار
     badgeColor: '#6B7C8D',
     badgeText: '',           // حرف جوه الدايرة (فاضي = أول حرف من الاسم)
-    namePt: 16,
-    subPt: 9.5,
+    namePt: 10,
+    subPt: 6,
     showTagline: true,
     align: 'start',          // start = ناحية بداية السطر (شمال في العربي)
   },
@@ -58,12 +59,12 @@ const DEFAULT_DESIGN = {
   },
   question: { style: 'plain', sizePt: 14, gapMm: 1.5 },
   options: {
-    columns: 2,
+    columns: 4,              // الأربع اختيارات في سطر واحد — مش ٢×٢
     boxed: true,
     borderMm: 0.4,
     heightMm: 6.5,
-    gapMm: 2.5,
-    sizePt: 14,
+    gapMm: 2,
+    sizePt: 12,
   },
   answers: { lines: 2, box: true, borderMm: 0.4, gapMm: 4 },
   footer: { style: 'line', pageNumbers: true, sizePt: 9 },

@@ -782,6 +782,15 @@ async function nativePdf({ request, brand, questions, withAnswers }) {
   });
 }
 
+/** نفس خطة التسليم بالظبط — المعاينة والملف النازل لازم يبقوا ورقة واحدة. */
+function printPlan({ request, brand, questions, withAnswers }) {
+  try {
+    const p = sharedDesignPlan({ request, brand, questions, withAnswers });
+    if (Array.isArray(p) && p.length === questions.length) return p;
+  } catch { /* القياس اختياري */ }
+  return docxPagePlan({ brand, questions, withAnswers });
+}
+
 /**
  * ملفات التسليم المخزّنة (Word) لازم تطابق الأسئلة الحالية.
  * لو الأسئلة اتغيّرت أو الملفات ناقصة، بنعيد توليد النسختين (بالحل / بدون حل)
@@ -1049,7 +1058,7 @@ app.get('/admin/requests/:id/print', adminOnly, async (req, res) => {
       brand,
       questions: bundle.questions,
       withAnswers: withAnswersPdf,
-      forcedPlan: docxPagePlan({ brand, questions: bundle.questions, withAnswers: withAnswersPdf }),
+      forcedPlan: printPlan({ request: bundle.request, brand, questions: bundle.questions, withAnswers: withAnswersPdf }),
     });
     const label = `${bundle.request.title} - ${withAnswersPdf ? 'بالحل' : 'بدون حل'}.pdf`;
     res.setHeader('Content-Type', 'application/pdf');
@@ -1092,7 +1101,7 @@ app.get('/teacher/requests/:id/print', teacherOnly, async (req, res) => {
       brand,
       questions: bundle.questions,
       withAnswers: withAnswersPdf,
-      forcedPlan: docxPagePlan({ brand, questions: bundle.questions, withAnswers: withAnswersPdf }),
+      forcedPlan: printPlan({ request: bundle.request, brand, questions: bundle.questions, withAnswers: withAnswersPdf }),
     });
     const label = `${bundle.request.title} - ${withAnswersPdf ? 'بالحل' : 'بدون حل'}.pdf`;
     res.setHeader('Content-Type', 'application/pdf');
