@@ -1385,7 +1385,9 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
     footers: {
       default: brandedFooter({
         brand,
-        pageLabel: `${toDigits(i + 1, isRtl ? 'ar' : 'en')} ${pageWord} ${toDigits(totalPages, isRtl ? 'ar' : 'en')}`,
+        pageLabel: isRtl
+          ? `${lb(brand).page || 'صفحة'} ${toDigits(i + 1, 'ar')} ${pageWord} ${toDigits(totalPages, 'ar')}`
+          : `Page ${i + 1} ${pageWord} ${totalPages}`,
       }),
     },
     children: [...children, tailParagraph()],
@@ -2006,7 +2008,7 @@ function designAnswerBox(count, brand) {
   });
 }
 
-function designFooter({ brand }) {
+function designFooter({ brand, pageLabel = null }) {
   const { isRtl, name } = brandedNames(brand);
   const D = brand.design;
   const F = D.footer;
@@ -2025,9 +2027,11 @@ function designFooter({ brand }) {
   });
   const nameCell = cell(plainRuns(name, { size: F.sizePt * 2, color: muted }), isRtl ? AlignmentType.LEFT : AlignmentType.LEFT);
   const pageCell = cell(F.pageNumbers
-    ? (isRtl
+    ? (pageLabel
+      ? [new TextRun({ text: pageLabel, size: F.sizePt * 2, color: muted, font: FONT })]
+      : (isRtl
       ? [new TextRun({ text: 'صفحة ', size: F.sizePt * 2, color: muted, font: FONT }), pageFieldRun('PAGE', { isRtl: true, size: F.sizePt * 2, color: muted, font: FONT }), new TextRun({ text: ' من ', size: F.sizePt * 2, color: muted, font: FONT }), pageFieldRun('NUMPAGES', { isRtl: true, size: F.sizePt * 2, color: muted, font: FONT })]
-      : [new TextRun({ text: 'Page ', size: F.sizePt * 2, color: muted, font: FONT }), pageFieldRun('PAGE', { isRtl: false, size: F.sizePt * 2, color: muted, font: FONT }), new TextRun({ text: ' of ', size: F.sizePt * 2, color: muted, font: FONT }), pageFieldRun('NUMPAGES', { isRtl: false, size: F.sizePt * 2, color: muted, font: FONT })])
+      : [new TextRun({ text: 'Page ', size: F.sizePt * 2, color: muted, font: FONT }), pageFieldRun('PAGE', { isRtl: false, size: F.sizePt * 2, color: muted, font: FONT }), new TextRun({ text: ' of ', size: F.sizePt * 2, color: muted, font: FONT }), pageFieldRun('NUMPAGES', { isRtl: false, size: F.sizePt * 2, color: muted, font: FONT })]))
     : [new TextRun({ text: '', size: 2 })], isRtl ? AlignmentType.RIGHT : AlignmentType.RIGHT);
   return new Footer({
     children: [new Table({
@@ -2097,6 +2101,8 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
   } catch { /* القياس اختياري — من غيره الورقة عادي */ }
 
   let qIdx = 0;
+  // سكشن لكل صفحة: رقم الصفحة بيتكتب نص ثابت (عربي-هندي) بدل حقل PAGE
+  const pageBreaks = [];
   groups.forEach((group, gi) => {
     const color = palette[gi % palette.length];
     const headText = group.typeName || brandedSectionTitle(group.kind, gi, brand, group.typeName);
@@ -2106,7 +2112,8 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
     if (gi > 0 && sectionGapTw > 0 && !headBreak) body.push(spacerTwips(sectionGapTw));
     // الفصل بيتحط على عنوان القسم نفسه (مش باراجراف PageBreak منفصل) — الباراجراف المنفصل
     // كان بيعمل صفحة فاضية في الورد لما يقابل break تاني على أول سؤال
-    body.push(designSectionHead(gi, color, headText, brand, assets, headBreak));
+    if (headBreak) pageBreaks.push(body.length);
+    body.push(designSectionHead(gi, color, headText, brand, assets, false));
     body.push(spacerTwips(40));
     group.items.forEach((q, qi) => {
       const isLastItem = gi === groups.length - 1 && qi === group.items.length - 1;
@@ -2126,7 +2133,7 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
           bidirectional: isRtl,
           alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
           keepLines: true,
-          pageBreakBefore: breakOnQuestion,
+          pageBreakBefore: false,
           // ارتفاع السطر لازم يستوعب صورة مربع صح/خطأ (١٤pt) — قبل كده كانت بتتقصّ
           spacing: { before: 0, after: 0, line: 250 },
           children: [
@@ -2141,7 +2148,7 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
           bidirectional: isRtl,
           alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
           keepLines: true,
-          pageBreakBefore: breakOnQuestion,
+          pageBreakBefore: false,
           spacing: { before: 0, after: 0, line: 250 },
           children: [
             // ترقيم متصل على مستوى الورقة
@@ -2151,6 +2158,7 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
           ],
         }));
       }
+      if (breakOnQuestion) pageBreaks.push(body.length);
       body.push(...qChildren);
       body.push(spacerTwips(60));
 
@@ -2185,25 +2193,40 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
     body.push(line([rtl(lb(brand).noQuestions, { size: 26, color: '7A8794' })]));
   }
 
+  // تقسيم الصفحات على سكاشن: كل سكشن = صفحة، والفوتر بيتكتب نص ثابت
+  // «صفحة ٢ من ٢» بأرقام عربية-هندية — مش حقل PAGE اللي بيطلع أرقام لاتينية
+  const pageChunks = [];
+  {
+    let st = 0;
+    pageBreaks.forEach((idx) => {
+      if (idx > st && idx <= body.length) { pageChunks.push(body.slice(st, idx)); st = idx; }
+    });
+    pageChunks.push(body.slice(st));
+  }
+  const totalPages = pageChunks.length;
+  const pageWord = isRtl ? 'من' : 'of';
+  const pageMargin = {
+    // المسافة بعد الشريط صفر: الـPDF بيبدأ العنوان فورًا بعد الشريط، فأي زيادة بتزحزح الصفحة كلها
+    top: mmTw((Number(D.header && D.header.heightMm) || 26) + (Number(D.header && D.header.stripeMm) || 2)),
+    right: mmTw(12), bottom: mmTw(16), left: mmTw(12), header: 0, footer: mmTw(6),
+  };
+  const sections = pageChunks.map((children, i) => ({
+    properties: { type: i === 0 ? undefined : 'nextPage', page: { margin: pageMargin } },
+    headers: { default: designHeader({ brand, assets }) },
+    footers: {
+      default: designFooter({
+        brand,
+        pageLabel: `${toDigits(i + 1, isRtl ? 'ar' : 'en')} ${pageWord} ${toDigits(totalPages, isRtl ? 'ar' : 'en')}`,
+      }),
+    },
+    children,
+  }));
+
   const doc = new Document({
     creator: brand.name || 'ورّاق',
     title: (request && request.title) || lb(brand).exam,
     styles: { default: { document: { run: { font: FONT, size: 26 } } } },
-    sections: [{
-      properties: {
-        page: {
-          // الهيدر بياخد مساحته فوق، فالمحتوى بيبدأ تحته بدل ما يتراكب معاه في الصفحات بعد الأولى
-          margin: {
-            // المسافة بعد الشريط صفر: الـPDF بيبدأ العنوان فورًا بعد الشريط، فأي زيادة بتزحزح الصفحة كلها
-            top: mmTw((Number(D.header && D.header.heightMm) || 26) + (Number(D.header && D.header.stripeMm) || 2)),
-            right: mmTw(12), bottom: mmTw(16), left: mmTw(12), header: 0, footer: mmTw(6),
-          },
-        },
-      },
-      headers: { default: designHeader({ brand, assets }) },
-      footers: { default: designFooter({ brand }) },
-      children: body,
-    }],
+    sections,
   });
 
   const out = await Packer.toBuffer(doc)
