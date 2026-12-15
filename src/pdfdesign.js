@@ -128,8 +128,11 @@ class DesignPdf {
     if (letter) {
       const size = badge * 0.5;
       doc.font('arB').fontSize(size).fillColor('#FFFFFF');
-      const w = doc.widthOfString(letter);
-      doc.text(letter, bx + (badge - w) / 2, by + badge / 2 - size * 0.62, { lineBreak: false });
+      // توسيط حقيقي لمركز الحرف على مركز الدايرة (الطرح الثابت القديم كان بينزّل «م» لتحت
+      // لحد ما تخرج من الدايرة لأن Cairo خطه أطول من التقدير)
+      doc.text(letter, bx, by + badge / 2, {
+        width: badge, align: 'center', baseline: 'middle', lineBreak: false,
+      });
     }
 
     const textW = this.page.w - this.margin * 2 - badge - 6 * MM;
