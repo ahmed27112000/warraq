@@ -251,19 +251,21 @@ class DesignPdf {
     const w = this.page.w - this.margin * 2;
     const size = Q.sizePt;
     const closeParen = this.isRtl ? '\u0028' : ')'; // في RTL القوس بيتعكس في الرسم، فبنكتب المقابل
-    // رقم السؤال بيتكتب مرة واحدة: في دايرة رأس القسم لو السؤال أول واحد في قسمه، وإلا في نص السؤال
-    const prefix = (kind === 'truefalse' || !showNumber) ? '' : `${this.dg(number)}${closeParen} `;
-    // عمود ثابت للرقم: النص بيبدأ بعده بمسافة، فمافيش تراكب بين الرقم وأول كلمة
-    const pSize = size * 1.25; // الأرقام الهندية في Cairo بترسم أصغر من النص
-    const prefixW = prefix ? this.width(prefix, pSize, true, true) + 2 * MM : 0;
+    // كل سؤال بياخد رقمه في أول سطره — نفس الشكل والحجم لكل الأسئلة (كان الأول في دايرة القسم
+    // والباقي صغير بره هامش النص، فكانوا بيختلفوا)
+    const prefix = showNumber ? `${this.dg(number)}${closeParen} ` : '';
+    // الرقم بيتكتب بنفس حجم النص وبخط الأرقام الغامق ولون القسم — زي الورد بالظبط
+    const prefixW = prefix ? this.width(prefix, size, true, false) + 1.2 * MM : 0;
     const text = cleanText(q.text);
     const textW = w - prefixW;
     const h = this.height(text, textW, size, false);
     if (prefix) {
-      this.text(prefix, this.isRtl ? x + w - prefixW : x, this.y, { size: pSize, bold: true, color: this.color('primary'), width: prefixW, align: this.isRtl ? 'right' : 'left', lineBreak: false, digits: true });
+      this.text(prefix, this.isRtl ? x + w - prefixW : x, this.y, {
+        size, bold: true, color: this.color('primary'), width: prefixW,
+        align: this.isRtl ? 'right' : 'left', lineBreak: false, digits: false,
+      });
     }
-    const tx = this.isRtl ? x : x + prefixW;
-    this.text(text, tx, this.y, { size, bold: false, color: this.color('ink'), width: textW, align: this.isRtl ? 'right' : 'left' });
+    this.text(text, this.isRtl ? x : x + prefixW, this.y, { size, bold: false, color: this.color('ink'), width: textW, align: this.isRtl ? 'right' : 'left' });
     this.y += h + 0.5 * MM * this.density;
     if (kind === 'truefalse') {
       // قوس عادي ( ) في آخر كلمة من السؤال — زي التصميم الافتراضي، مش مربع
@@ -482,7 +484,7 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
       itemsOnPage += 1;
       plan[qGlobal] = pageIdx;
       qGlobal += 1;
-      r.questionBlock(q, qGlobal, group.kind, color, qi > 0); // أول سؤال في القسم رقمه في الدايرة
+      r.questionBlock(q, qGlobal, group.kind, color, true); // كل سؤال بياخد رقمه — دايرة القسم فيها رقم القسم
       if (group.kind === 'options') r.optionsBlock(q.options || [], { letters, color, mark: withAnswers ? q.correct_index : null });
       else if (group.kind === 'text') {
         if (withAnswers) {
@@ -570,6 +572,31 @@ async function renderDesignPdf({ request = {}, brand = {}, questions = [], withA
       pd2.end();
     }
   }
+
+  // حارس الصفحات الفاضية: مفيش صفحة (غير الأخيرة) تقل عن ٤ أسئلة.
+  // الفاصل اللي بيخلي صفحة فيها سؤال أو اتنين بيتهد — الصفحة اللي قبله بتاخدهم،
+  // وده اللي المدرس بيشوفه: صفحة فيها سؤال واحد والباقي أبيض مرفوضة.
+  const MIN_PAGE_ITEMS = 4;
+  const dropThinPages = (fb, plan) => {
+    for (let guard = 0; guard < 3 && fb.size; guard += 1) {
+      const pd = makeDesignDoc();
+      pd.on('data', () => {});
+      const pr = paintDesignSheet(pd, { ...opts, extraGap: 0, baseGap, density, forceBreak: fb });
+      const stats = pr.pageStats || [];
+      pd.end();
+      let dropped = false;
+      stats.forEach((st, pi) => {
+        if (pi >= stats.length - 1) return; // آخر صفحة ممكن تكون خفيفة
+        if (!st || (st.items || 0) >= MIN_PAGE_ITEMS) return;
+        // الفاصل اللي بيفتح الصفحة دي = أول سؤال خطته pi
+        const idx = Array.isArray(plan) ? plan.indexOf(pi) : -1;
+        if (idx > 0 && fb.has(idx)) { fb.delete(idx); dropped = true; }
+      });
+      if (!dropped) break;
+    }
+    return fb;
+  };
+  if (forceBreak.size && Array.isArray(forcedPlan) && forcedPlan.length) dropThinPages(forceBreak, forcedPlan);
 
   // خطة المسافات: الفراغ الفاضل في كل صفحة بيتوزّع بالتساوي بين أسئلتها،
   // وبنقلّلها لو اتسببت إن سؤال يتزحزح لصفحة تانية (يعني عدد أسئلة الصفحة قل)

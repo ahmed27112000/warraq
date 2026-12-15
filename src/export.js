@@ -2122,6 +2122,8 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
           // ارتفاع السطر لازم يستوعب صورة مربع صح/خطأ (١٤pt) — قبل كده كانت بتتقصّ
           spacing: { before: 0, after: 0, line: 250 },
           children: [
+            // كل سؤال بياخد رقمه في أول سطره (كانت أسئلة صح/خطأ من غير رقم خالص)
+            ...plainRuns(`${toDigits(qIdx, brand.lang === 'en' ? 'en' : 'ar')}) `, { size: STYLE.QUESTION_PT * 2, bold: true, color: D.colors.primary }),
             ...plainRuns(cleanText(q.text), { size: STYLE.QUESTION_PT * 2, color: D.colors.ink }),
             ...plainRuns('  ', { size: STYLE.QUESTION_PT * 2 }),
             // مربع صح/خطأ: حرف مربع حقيقي بخط DejaVu (اللي بيرسمه) بدل «( )»
@@ -2136,9 +2138,9 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
           pageBreakBefore: false,
           spacing: { before: 0, after: 0, line: 250 },
           children: [
-            // ترقيم متصل على مستوى الورقة
-            // أول سؤال في القسم رقمه في دايرة الرأس — مش بنكرره في النص
-            ...(qi > 0 ? plainRuns(`${toDigits(qIdx, brand.lang === 'en' ? 'en' : 'ar')}) `, { size: STYLE.QUESTION_PT * 2, bold: true, color: D.colors.primary }) : []),
+            // ترقيم متصل على مستوى الورقة: كل سؤال رقمه في أول سطره
+            // (دايرة رأس القسم فيها رقم القسم، مش رقم أول سؤال)
+            ...plainRuns(`${toDigits(qIdx, brand.lang === 'en' ? 'en' : 'ar')}) `, { size: STYLE.QUESTION_PT * 2, bold: true, color: D.colors.primary }),
             ...plainRuns(cleanText(q.text), { size: STYLE.QUESTION_PT * 2, color: D.colors.ink }),
           ],
         }));
@@ -2230,7 +2232,7 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
  * صفوف الخيارات، سطور الإجابة، المسافات) وتوزّعها على صفحات بارتفاع آمن.
  * الخطة دي هي المرجع للـPDF كمان، فالورقتين بيطلعوا بنفس التقسيم.
  */
-const DOCX_PAGE_MM = 240; // ارتفاع آمن للصفحة جوه الـDOCX (أقل من مساحة الـPDF)
+const DOCX_PAGE_MM = 210; // ارتفاع آمن للصفحة جوه الـDOCX (الورد أطول من الـPDF — كان ٢٤٠ فكان بيطلع صفحة فاضية)
 function docxPagePlan({ brand = {}, questions = [], withAnswers = false } = {}) {
   const D = brand.design || {};
   const branded = isDefaultDesign(brand.design);
@@ -2351,6 +2353,25 @@ function docxPagePlan({ brand = {}, questions = [], withAnswers = false } = {}) 
       if (idx < 0) break;
       pl[idx] = last;
       c = counts();
+    }
+  }
+  if (!branded) {
+    // موازنة آخر صفحة في مسار الديزاين: صفحة أخيرة فيها سؤال أو اتنين شكلها وحش،
+    // فبننقل من الصفحة اللي قبلها لحد ما تبقى ٣ على الأقل (الورد بيساعهم).
+    const counts = () => pl.reduce((m, p2) => (m[p2] = (m[p2] || 0) + 1, m), {});
+    let c = counts();
+    const pages = Object.keys(c).map(Number).sort((a, b) => a - b);
+    if (pages.length > 1) {
+      const last = pages[pages.length - 1];
+      const prev = pages[pages.length - 2];
+      let guard = 0;
+      while (c[last] < 3 && c[prev] > 4 && guard < 4) {
+        const idx = pl.lastIndexOf(prev);
+        if (idx < 0) break;
+        pl[idx] = last;
+        c = counts();
+        guard += 1;
+      }
     }
   }
   pl.forEach((p2) => plan.push(p2));
