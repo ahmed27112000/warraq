@@ -1404,8 +1404,9 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
   };
   brand = head; // الـlayouts القديمة بتبني من brand مباشرة
 
-  // قالب ديزاين محفوظ من المدرس بيحكم الورقة كلها — مهما كان الـlayout المختار
-  if (!isDefaultDesign(head.design)) {
+  // كل الحسابات بتطلع من محرك الديزاين — نفس الورقة اللي الـPDF بيطلعها بالظبط،
+  // سواء فيه قالب محفوظ أو الافتراضي (كان الافتراضي بيروح على القوالب القديمة)
+  {
     const buf = await buildDesignDoc({ request, brand: head, questions, withAnswers });
     return head.lang === 'en' ? forceLtrDocx(buf) : buf;
   }

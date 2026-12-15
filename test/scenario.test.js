@@ -568,9 +568,8 @@ async function requestIds(client, base = '/admin') {
           const request = { title: lang === 'ar' ? 'اختبار نهاية الفصل الدراسي' : 'End of Term Exam', subtitle: lang === 'ar' ? 'الصف الأول الإعدادي' : 'Grade 7', total_marks: 40, duration_min: 60 };
           const plan = docxPagePlan({ brand, questions, withAnswers: false });
           /* eslint-disable no-await-in-loop */
-          const pdf = label === 'default'
-            ? await renderBrandedPdf({ request, brand, questions, withAnswers: false, forcedPlan: plan, sectionLeadMm: plan.leadMm || 0 })
-            : await renderDesignPdf({ request, brand, questions, withAnswers: false, forcedPlan: plan });
+          // التسليم كله بقى من محرك الديزاين (حتى الافتراضي) — فالاتنين بيترندروا بنفس المحرك
+          const pdf = await renderDesignPdf({ request, brand, questions, withAnswers: false, forcedPlan: plan });
           const docx = await buildExamDocx({ request, brand, questions, withAnswers: false, template: 'branded' });
           // أسماء مختلفة عن ملف الورد المحوّل — soffice بيكتب PDF بنفس الاسم ويقلب المقارنة
           const pdfPath = pathMod.join(dir, `${lang}-${label}-pdf.pdf`);

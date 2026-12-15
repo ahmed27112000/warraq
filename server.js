@@ -765,12 +765,9 @@ async function nativePdf({ request, brand, questions, withAnswers }) {
     duration_min: request.duration_min,
     total_marks: request.total_marks,
   };
-  if (isDefaultDesign(brand.design)) {
-    const plan = docxPagePlan({ brand, questions, withAnswers });
-    return renderBrandedPdf({
-      request: pdfRequest, brand, questions, withAnswers, forcedPlan: plan, sectionLeadMm: plan.leadMm || 0,
-    });
-  }
+  // مسار واحد لكل الحسابات: محرك الديزاين هو اللي بيطلّع الـPDF، سواء الحساب عنده
+  // قالب محفوظ أو لسه على الافتراضي. (قبل كده الافتراضي كان بيروح على pdfbranded،
+  // فإصلاحات الهيدر والأربع اختيارات ماكانتش بتوصل لأي مدرس من غير قالب محفوظ.)
   // خطة واحدة للورقتين: قياس الـPDF هو المصدر (والورد بياخد نفس الخطة في buildDesignDoc)
   let plan = null;
   try {
