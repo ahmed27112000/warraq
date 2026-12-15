@@ -2058,6 +2058,8 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
   };
 
   const body = [];
+  // فراغ بسيط بعد الهيدر قبل صندوق العنوان — من غيره الحد الأعلى للصندوق كان بيتقطع تحت الهيدر
+  body.push(spacerTwips(110));
   body.push(designTitleBlock(request, brand));
   body.push(spacerTwips(97));
   body.push(designInfoRow(request, brand));
@@ -2150,7 +2152,9 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
           spacing: { before: 0, after: 0, line: 250 },
           children: [
             // كل سؤال بياخد رقمه في أول سطره (كانت أسئلة صح/خطأ من غير رقم خالص)
-            ...plainRuns(`${toDigits(qIdx, brand.lang === 'en' ? 'en' : 'ar')}- `, { size: STYLE.QUESTION_PT * 2, bold: true, color: D.colors.primary }),
+            // الرقم في رن لوحده والشرطة في رن بعده: في فقرة RTL الرقم يبقى أيمن حاجة والشرطة شماله
+            ...plainRuns(toDigits(qIdx, brand.lang === 'en' ? 'en' : 'ar'), { size: STYLE.QUESTION_PT * 2, bold: true, color: D.colors.primary }),
+            ...plainRuns('- ', { size: STYLE.QUESTION_PT * 2, bold: true, color: D.colors.primary }),
             ...plainRuns(cleanText(q.text), { size: STYLE.QUESTION_PT * 2, color: D.colors.ink }),
             ...plainRuns('  ', { size: STYLE.QUESTION_PT * 2 }),
             // مربع صح/خطأ: حرف مربع حقيقي بخط DejaVu (اللي بيرسمه) بدل «( )»
@@ -2167,7 +2171,9 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
           children: [
             // ترقيم متصل على مستوى الورقة: كل سؤال رقمه في أول سطره
             // (دايرة رأس القسم فيها رقم القسم، مش رقم أول سؤال)
-            ...plainRuns(`${toDigits(qIdx, brand.lang === 'en' ? 'en' : 'ar')}- `, { size: STYLE.QUESTION_PT * 2, bold: true, color: D.colors.primary }),
+            // الرقم في رن لوحده والشرطة في رن بعده: في فقرة RTL الرقم يبقى أيمن حاجة والشرطة شماله
+            ...plainRuns(toDigits(qIdx, brand.lang === 'en' ? 'en' : 'ar'), { size: STYLE.QUESTION_PT * 2, bold: true, color: D.colors.primary }),
+            ...plainRuns('- ', { size: STYLE.QUESTION_PT * 2, bold: true, color: D.colors.primary }),
             ...plainRuns(cleanText(q.text), { size: STYLE.QUESTION_PT * 2, color: D.colors.ink }),
           ],
         }));

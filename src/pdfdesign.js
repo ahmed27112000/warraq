@@ -238,21 +238,27 @@ class DesignPdf {
     const x = this.margin;
     const w = this.page.w - this.margin * 2;
     const size = Q.sizePt;
-    const closeParen = '-'; // شرطة بدل قوس: «١-» بتتقرأ صح في الاتجاهين ومفيش لبس في القوس
-    // كل سؤال بياخد رقمه في أول سطره — نفس الشكل والحجم لكل الأسئلة (كان الأول في دايرة القسم
-    // والباقي صغير بره هامش النص، فكانوا بيختلفوا)
-    const prefix = showNumber ? `${this.dg(number)}${closeParen} ` : '';
-    // الرقم بيتكتب بنفس حجم النص وبخط الأرقام الغامق ولون القسم — زي الورد بالظبط
-    const prefixW = prefix ? this.width(prefix, size, true, false) + 1.2 * MM : 0;
+    // الرقم والشرطة بيتكتبوا عنصرين منفصلين بمواضع محسوبة: الرقم أيمن حاجة في السطر
+    // والشرطة على شماله — مفيش اعتماد على إعادة ترتيب الاتجاه (كانت بتقلب الترتيب)
+    const numText = showNumber ? this.dg(number) : '';
+    const numW = numText ? this.width(numText, size, true, false) : 0;
+    const dashW = numText ? this.width('-', size, true, false) : 0;
+    const prefixW = numText ? numW + dashW + 2.2 * MM : 0;
     // قوس الإجابة في صح/خطأ جزء من نص السؤال نفسه: بيتكتب مع السطر وبياخد مسافته،
     // فمستحيل يقع فوق آخر كلمة أو يتقص (قبل كده كان بيتحسب بمقاس تقديري ويلزق فوق النص)
-    const tfParen = kind === 'truefalse' ? (this.isRtl ? '  )   (' : '  (   )') : '';
+    const tfParen = kind === 'truefalse' ? (this.isRtl ? '  (   )' : '  (   )') : '';
     const text = cleanText(q.text) + tfParen;
     const textW = w - prefixW;
     const h = this.height(text, textW, size, false);
-    if (prefix) {
-      this.text(prefix, this.isRtl ? x + w - prefixW : x, this.y, {
-        size, bold: true, color: this.color('primary'), width: prefixW,
+    if (numText) {
+      const numX = this.isRtl ? x + w - numW : x;
+      const dashX = this.isRtl ? numX - dashW - 1.0 * MM : numX + numW + 1.0 * MM;
+      this.text(numText, numX, this.y, {
+        size, bold: true, color: this.color('primary'), width: numW,
+        align: this.isRtl ? 'right' : 'left', lineBreak: false, digits: false,
+      });
+      this.text('-', dashX, this.y, {
+        size, bold: true, color: this.color('primary'), width: dashW,
         align: this.isRtl ? 'right' : 'left', lineBreak: false, digits: false,
       });
     }
@@ -603,11 +609,13 @@ async function renderDesignPdf({ request = {}, brand = {}, questions = [], withA
   // توزيع الفراغ: كل صفحة بتاخد مسافة إضافية متساوية بين أسئلتها، في حدود حصة كل سؤال
   // من الفراغ الفاضل (فمستحيل تزق سؤال لصفحة تانية) وبسقف ١٢مم عشان الورقة ما تبقاش مبهدلة.
   // ده شغال كمان مع الخطة المفروضة من الورد، عشان مفيش صفحة آخرها أبيض.
-  const gapCapMm = 8;
-  let gaps = baseStats.map((st) => {
+  const gapCapMm = 12;      // الصفحات العادية
+  const lastCapMm = 25;     // آخر صفحة: مسافة أكبر عشان متبقاش نصها أبيض
+  let gaps = baseStats.map((st, i) => {
     if (!st || !st.items || st.items < 2 || st.free <= 3 * MM) return 0;
     const baseGapMm = Number((brand.design && brand.design.question && brand.design.question.gapMm) || 1.5);
-    const cap = probePages > 1 ? gapCapMm * MM : baseGapMm * 1.5 * MM;
+    const isLast = i === baseStats.length - 1;
+    const cap = probePages > 1 ? (isLast ? lastCapMm : gapCapMm) * MM : baseGapMm * 1.5 * MM;
     return Math.min(st.free / (st.items + 1), cap);
   });
   for (let attempt = 0; attempt < 4 && gaps.some((g) => g > 0); attempt += 1) {
@@ -685,41 +693,8 @@ function designPlan({ request = {}, brand = {}, questions = [], withAnswers = fa
   let plan = Array.isArray(m.plan) && m.plan.length === questions.length ? m.plan : null;
   if (!plan) return null;
   // (شيلنا حيلة «ننقل آخر سؤال من الصفحة الأولى» القديمة — الموازنة تحت بتعملها بالقياس)
-  // موازنة الصفحات: مفيش ورقة آخرها نصها أبيض. بنجرّب نبدأ آخر صفحة من كل سؤال في
-  // آخر الصفحة اللي قبلها، ونختار الحد اللي بيساوي أكتر بين امتلاء الصفحتين — بشرط إن
-  // الصفحة اللي قبلها تفضل بأربع أسئلة على الأقل وإن عدد الصفحات ما يزيدش.
-  const MIN_KEEP = 4;
-  const breaksOf = (pl) => {
-    const set = new Set();
-    pl.forEach((pg, i) => { if (i > 0 && pg !== pl[i - 1]) set.add(i); });
-    return set;
-  };
-  const usableMm = Number(m.usableMm) || 271;
-  const fillOf = (st) => (st ? Math.max(0, usableMm - st.free / MM) / usableMm : 0);
-  if (m.pages > 1 && Array.isArray(m.pageStats) && m.pageStats.length >= m.pages) {
-    const last = m.pages - 1;
-    const prev = last - 1;
-    const boundary = plan.indexOf(last);
-    if (boundary > 0) {
-      const base = breaksOf(plan);
-      base.delete(boundary); // الحد الطبيعي لآخر صفحة — بنجرّب بدايات تانية مكانه
-      let best = { diff: Math.abs(fillOf(m.pageStats[prev]) - fillOf(m.pageStats[last])), plan, m };
-      for (let k = boundary - 1; k >= MIN_KEEP + 1; k -= 1) {
-        const cand = new Set(base);
-        cand.add(k);
-        const mc = measureDesignSheet({ request, brand, questions, withAnswers, forceBreak: cand });
-        if (!(mc.pages === m.pages)) continue;
-        const st = mc.pageStats || [];
-        if (!st[prev] || !st[last] || (st[prev].items || 0) < MIN_KEEP) continue;
-        const diff = Math.abs(fillOf(st[prev]) - fillOf(st[last]));
-        if (diff < best.diff - 0.005) best = { diff, plan: mc.plan, m: mc };
-      }
-      if (best.m !== m) {
-        plan = Array.isArray(best.plan) && best.plan.length === questions.length ? best.plan : plan;
-        m = best.m;
-      }
-    }
-  }
+  // مفيش موازنة: الصفحات بتتملى للآخر (أي صفحة مش الأخيرة ≥ ٨٥٪)، والفراغ الباقي
+  // بيتوزّع مسافات في الصفحة نفسها — آخر صفحة بتاخد مسافات أكبر عشان متبقاش نصها أبيض.
   return plan;
 }
 
