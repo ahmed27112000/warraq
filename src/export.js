@@ -38,6 +38,8 @@ function pageFieldRun(kind, { isRtl, size, color, font, bold = false }) {
   if (isRtl) {
     return new SimpleField(`${kind} \\* Arabic`, '١', {
       size, color, font, bold, rightToLeft: true,
+      // لغة الجريان العربي على الحقل نفسه: LibreOffice بيرندر الأرقام عربي-هندي بيها
+      language: { value: 'ar-EG', bidirectional: 'ar-EG' },
     });
   }
   const children = kind === 'PAGE' ? [PageNumber.CURRENT] : [PageNumber.TOTAL_PAGES];
