@@ -399,7 +399,7 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
   const groupStarts = [];   // فهرس أول سؤال في كل قسم — القسم مايتقسمش على صفحتين
   const pageLimit = () => r.page.h - r.footerH;
   // سطور صندوق الإجابة: الأساس من التصميم، وأي سؤال ليه رقم في خطة السطور
-  // (answerLinesPlan) بياخد الرقم ده — الفراغ الفاضل بيروح لمساحة كتابة حقيقية
+
   const ansOf = (q) => {
     if (ansLines && typeof ansLines.get === 'function') {
       const n = Number(ansLines.get(q));
@@ -649,7 +649,7 @@ async function renderDesignPdf({ request = {}, brand = {}, questions = [], withA
   const gapCapMm = 12;      // الصفحات العادية
   const lastCapMm = 25;     // آخر صفحة: مسافة أكبر عشان متبقاش نصها أبيض
   // مفيش توزيع للفراغ بين السطور: مسافات طبيعية زي ورقة الامتحان.
-  // الفراغ الفاضل بيروح لسطور إجابة حقيقية في صناديق «علل» (answerLinesPlan).
+  // عدد سطور صناديق الإجابة ثابت من التصميم (٤) — مفيش توسيع بالفراغ الفاضل.
   const gaps = [];
   for (let attempt = 0; attempt < 4 && gaps.some((g) => g > 0); attempt += 1) {
     const testDoc = makeDesignDoc();
@@ -699,9 +699,7 @@ async function renderDesignPdf({ request = {}, brand = {}, questions = [], withA
   const chunks = [];
   doc.on('data', (c) => chunks.push(c));
   const done = new Promise((resolve, reject) => { doc.on('end', () => resolve(Buffer.concat(chunks))); doc.on('error', reject); });
-  // الفراغ الفاضل بيروح لسطور إجابة «علل» — مساحة كتابة حقيقية بدل مسافات مصطنعة
-  const ansLines = answerLinesPlan({ request, brand, questions, withAnswers, forceBreak });
-  const { r } = paintDesignSheet(doc, { ...opts, extraGap, baseGap, density, gaps, forceBreak, ansLines });
+  const { r } = paintDesignSheet(doc, { ...opts, extraGap, baseGap, density, gaps, forceBreak });
 
   const total = doc.bufferedPageRange().count;
   for (let i = 0; i < total; i += 1) {
@@ -741,48 +739,4 @@ function designPlan({ request = {}, brand = {}, questions = [], withAnswers = fa
   return plan;
 }
 
-/**
- * خطة سطور صندوق الإجابة: الفراغ الفاضل في كل صفحة بيروح لصناديق «علل» كسطور
- * إجابة حقيقية (بين ٣ و٧ سطور)، مش مسافات بين السطور. الخطة واحدة للـPDF والورد
- * عشان الصفحتين يطلعوا بنفس عدد السطور بالظبط.
- */
-function answerLinesPlan({ request = {}, brand = {}, questions = [], withAnswers = false, forceBreak = null, maxLines = Number(process.env.WARRAQ_ANS_MAX || 7), lastMaxLines = Number(process.env.WARRAQ_ANS_MAX_LAST || 12) } = {}) {
-  const map = new Map();
-  if (withAnswers || !questions.length) return map;
-  const A = (brand && brand.design && brand.design.answers) || {};
-  const base = Math.max(3, Number(A.lines) || 0);
-  if (maxLines <= base && lastMaxLines <= base) return map;
-  const LINE = 4.2 * MM;   // نفس تباعد answerBox
-  const SLACK = 4 * MM;    // احتياطي عشان ما نفيضش لصفحة جديدة
-  const m = measureDesignSheet({ request, brand, questions, withAnswers, forceBreak });
-  const plan = Array.isArray(m.plan) && m.plan.length === questions.length ? m.plan : null;
-  if (!plan) return map;
-  const counts = questions.map(() => base);
-  const boxed = (i) => sectionKindOf(questions[i]) === 'text' && !isFillBlank(questions[i]);
-  const lastPage = Math.max(...plan);
-  [...new Set(plan)].forEach((pg) => {
-    const st = (m.pageStats || [])[pg];
-    if (!st || !(st.free > 0)) return;
-    // آخر صفحة: الصندوق بيكبر لحد ١٢ سطر عشان الفراغ يبقى مساحة كتابة حقيقية،
-    // مش فراغ ميت. باقي الصفحات سقفها ٧.
-    const cap = pg === lastPage ? Math.max(maxLines, lastMaxLines) : maxLines;
-    const idxs = questions.map((q, i) => i).filter((i) => plan[i] === pg && boxed(i) && counts[i] < cap);
-    if (!idxs.length) return;
-    const per = Math.floor((st.free - SLACK) / (LINE * idxs.length));
-    if (per <= 0) return;
-    const add = Math.min(per, cap - base);
-    if (add > 0) idxs.forEach((i) => { counts[i] = base + add; });
-  });
-  const build = () => { const mm = new Map(); questions.forEach((q, i) => mm.set(q, counts[i])); return mm; };
-  // تحقّق: الزيادة ما تزوّدش صفحة وما تغيّرش تقسيم الأسئلة على الصفحات
-  for (let guard = 0; guard < 5; guard += 1) {
-    if (counts.every((c) => c === base)) return new Map();
-    const mm = build();
-    const m2 = measureDesignSheet({ request, brand, questions, withAnswers, forceBreak, ansLines: mm });
-    if (m2.pages === m.pages && Array.isArray(m2.plan) && m2.plan.join() === plan.join()) return mm;
-    questions.forEach((q, i) => { if (counts[i] > base) counts[i] -= 1; });
-  }
-  return new Map();
-}
-
-module.exports = { renderDesignPdf, measureDesignSheet, isFillBlank, designPlan, answerLinesPlan };
+module.exports = { renderDesignPdf, measureDesignSheet, isFillBlank, designPlan };

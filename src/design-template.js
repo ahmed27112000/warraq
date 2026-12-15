@@ -66,7 +66,7 @@ const DEFAULT_DESIGN = {
     gapMm: 2,
     sizePt: 12,
   },
-  answers: { lines: 3, box: true, borderMm: 0.4, gapMm: 4 },
+  answers: { lines: 4, box: true, borderMm: 0.4, gapMm: 4 },
   footer: { style: 'line', pageNumbers: true, sizePt: 9 },
 };
 
@@ -109,7 +109,7 @@ const NILE_DESIGN = {
   section: { style: 'circle', circleMm: 10, sizePt: 13, underline: true, gapMm: 2.5 },
   question: { style: 'plain', sizePt: 14, gapMm: 1.5 },
   options: { columns: 2, boxed: true, borderMm: 0.4, heightMm: 9, gapMm: 3, sizePt: 14 },
-  answers: { lines: 3, box: true, borderMm: 0.4, gapMm: 4 },
+  answers: { lines: 4, box: true, borderMm: 0.4, gapMm: 4 },
   footer: { style: 'line', pageNumbers: true, sizePt: 9 },
 };
 
