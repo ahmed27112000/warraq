@@ -2216,7 +2216,9 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
     footers: {
       default: designFooter({
         brand,
-        pageLabel: `${toDigits(i + 1, isRtl ? 'ar' : 'en')} ${pageWord} ${toDigits(totalPages, isRtl ? 'ar' : 'en')}`,
+        pageLabel: isRtl
+          ? `${lb(brand).page || 'صفحة'} ${toDigits(i + 1, 'ar')} ${pageWord} ${toDigits(totalPages, 'ar')}`
+          : `Page ${i + 1} ${pageWord} ${totalPages}`,
       }),
     },
     children,
