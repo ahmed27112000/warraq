@@ -523,26 +523,17 @@ main.page:has(> .wq) { padding: 0; max-width: 100%; }
 .wq .tab { min-height: 34px; display: inline-flex; align-items: center; }
 .wq .quick-nav { min-height: 40px; display: inline-flex; align-items: center; }
 
-/* عيب #19: شريط التثبيت كان من غير أي تنسيق (بيتكسر ويغطي الهيدر على الموبايل) */
+/* عيب #19: شريط التثبيت — كارت صغير تحت بهوية اللوحة (مش صف فوق المحتوى) */
 .wq .install-bar {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  margin: 0 0 10px; padding: 10px 12px; border-radius: 12px;
-  background: var(--card); border: 1px solid var(--bord); box-shadow: 0 2px 10px rgba(16,24,40,.06);
-  font-size: 13px; color: var(--ink);
+  background: var(--card);
+  color: var(--ink);
+  border-color: var(--bord);
 }
-.wq .install-bar-text { font-weight: 600; }
-.wq .install-bar-actions { display: flex; align-items: center; gap: 8px; }
-.wq .install-bar-btn {
-  border: 0; border-radius: 10px; background: var(--acc, #1a73a7); color: #fff;
-  font: inherit; cursor: pointer;
-}
-.wq .install-bar-close {
-  border: 1px solid var(--bord); border-radius: 10px; background: none;
-  color: var(--ink2); font: inherit; line-height: 1; cursor: pointer;
-}
-@media (max-width: 520px) {
-  .wq .install-bar { margin-inline: 0; padding: 8px 10px; font-size: 12.5px; }
-}
+.wq .install-bar.is-hint .install-bar-text { color: var(--ink2); }
+.wq .install-bar-btn { background: var(--acc); color: #fff; }
+.d.dark .wq .install-bar-btn { color: #12171d; }
+.wq .install-bar-close { border-color: var(--bord); color: var(--mut); }
+.wq .install-bar-close:hover { color: var(--ink); }
 
 /* عيب #10: إجراءات الطلب في الأدمن (حذف/أرشفة) كانت متكسرة المحاذاة */
 .wq .danger-zone { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap;

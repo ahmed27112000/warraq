@@ -1218,26 +1218,33 @@ html, body { max-width: 100%; overflow-x: hidden; }
 }
 
 /* --------------------------- شريط تثبيت التطبيق --------------------------- */
+/* كارت صغير ثابت تحت: مش بياخد صف فوق المحتوى، وبيطلع بهدوء بعد شوية استخدام */
 .install-bar {
+  position: fixed;
+  z-index: 60;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(var(--wrq-install-bottom, 12px) + env(safe-area-inset-bottom, 0px));
+  width: min(366px, calc(100vw - 24px));
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 7px 14px;
-  background: linear-gradient(90deg, #0e1f3a 0%, #1b3b6f 100%);
-  color: #eef4ff;
-  font-size: 13px;
-  line-height: 1.5;
-  border-bottom: 1px solid rgba(255, 255, 255, .14);
+  gap: 8px;
+  padding: 9px 10px 9px 12px;
+  border-radius: 14px;
+  background: #ffffff;
+  color: #1b2027;
+  border: 1px solid #e6e1d6;
+  box-shadow: 0 12px 28px -14px rgba(16, 24, 40, .45), 0 2px 6px rgba(16, 24, 40, .08);
+  font: 600 12.5px/1.45 'IBM Plex Sans Arabic', sans-serif;
+  animation: wrq-install-in .26s ease-out;
 }
-.install-bar-text { font-weight: 600; }
-.install-bar.is-hint { background: #1f3350; }
-.install-bar.is-hint .install-bar-text { font-weight: 500; }
-.install-bar-actions { display: inline-flex; align-items: center; gap: 6px; }
+.install-bar-text { flex: 1 1 auto; min-width: 0; font-weight: 600; }
+.install-bar.is-hint .install-bar-text { font-weight: 500; color: #4a515c; }
+.install-bar-actions { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; }
 .install-bar-btn {
-  font: inherit;
-  font-weight: 700;
-  padding: 4px 14px;
+  font: 700 12.5px/1 'IBM Plex Sans Arabic', sans-serif;
+  min-height: 32px;
+  padding: 0 14px;
   border-radius: 999px;
   border: 0;
   background: #f5c451;
@@ -1246,20 +1253,22 @@ html, body { max-width: 100%; overflow-x: hidden; }
 }
 .install-bar-btn:hover { background: #ffd66b; }
 .install-bar-close {
-  font: inherit;
-  font-size: 17px;
-  line-height: 1;
+  font: 400 16px/1 'IBM Plex Sans Arabic', sans-serif;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
   background: none;
-  border: 0;
-  color: #c9d8f5;
+  border: 1px solid #e6e1d6;
+  color: #76715f;
   cursor: pointer;
-  padding: 2px 6px;
+  padding: 0;
 }
-.install-bar-close:hover { color: #fff; }
-@media (max-width: 480px) {
-  .install-bar { font-size: 13px; padding: 6px 10px; gap: 8px; }
-  .install-bar-btn { padding: 4px 11px; }
+.install-bar-close:hover { color: #1b2027; }
+@keyframes wrq-install-in {
+  from { opacity: 0; transform: translate(-50%, 10px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
 }
+@media (prefers-reduced-motion: reduce) { .install-bar { animation: none; } }
 @media print { .install-bar { display: none !important; } }
 
 /* ------------------------ إعدادات الأدمن: وضوح ------------------------ */

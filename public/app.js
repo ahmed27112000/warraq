@@ -266,16 +266,25 @@
   })();
 
   /* --------------------------- شريط تثبيت التطبيق --------------------------- */
+  /* شريط هادي: كارت صغير تحت، مش صف فوق المحتوى، وبيظهر بعد ما المستخدم
+     يبدأ يستخدم الصفحة (تمرير أو ٢٠ ثانية)، مرة واحدة في الجلسة،
+     ولو قفله ما بيرجعش شهر. لو التطبيق متثبّت خلاص ما بيظهرش خالص. */
   (function installBar() {
     const KEY_OFF = 'wrq_install_off_until';
     const KEY_DONE = 'wrq_install_done';
-    const WEEK = 7 * 24 * 60 * 60 * 1000;
+    const KEY_SHOWN = 'wrq_install_shown';
+    const OFF_MS = 30 * 24 * 60 * 60 * 1000; // شهر
+    const DWELL_MS = 20000; // أقصى انتظار لو المستخدم واقف مكانه
+    const SCROLL_PX = 320; // أو أول ما ينزل في الصفحة
     let deferred = null;
     let bar = null;
     let mode = null; // 'prompt' أو 'hint'
+    let armed = false;
 
     const read = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
     const write = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* مش مشكلة */ } };
+    const sread = (k) => { try { return sessionStorage.getItem(k); } catch (e) { return null; } };
+    const swrite = (k, v) => { try { sessionStorage.setItem(k, v); } catch (e) { /* مش مشكلة */ } };
 
     const isStandalone = () => {
       if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
@@ -286,6 +295,10 @@
     const muted = () => Number(read(KEY_OFF) || 0) > Date.now();
     const isAndroid = () => /Android/i.test(navigator.userAgent);
     const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+    const isMobile = () => isAndroid() || isIOS();
+    // صفحة الدخول مش مكان عرض التطبيق
+    const offPage = () => /^\/(login|logout|print)\b/.test(location.pathname);
+    const shouldOffer = () => !installed() && !muted() && sread(KEY_SHOWN) !== '1' && !offPage();
 
     function remove() {
       if (bar && bar.parentNode) bar.parentNode.removeChild(bar);
@@ -293,19 +306,33 @@
       mode = null;
     }
 
+    // يفضل فوق شريط التنقّل السفلي لو موجود، ويحترم منطقة الأمان في الآيفون
+    function place() {
+      const nav = document.querySelector('.wq .nav');
+      const navH = nav ? Math.round(nav.getBoundingClientRect().height) : 0;
+      document.documentElement.style.setProperty('--wrq-install-bottom', (navH + 10) + 'px');
+    }
+
     function mount(node) {
-      const topbar = document.querySelector('.topbar') || document.querySelector('#wq .top');
-      if (topbar && topbar.parentNode) topbar.parentNode.insertBefore(node, topbar.nextSibling);
-      else document.body.insertBefore(node, document.body.firstChild);
+      place();
+      document.body.appendChild(node);
+      window.addEventListener('resize', place, { passive: true });
+    }
+
+    function dismiss() {
+      write(KEY_OFF, String(Date.now() + OFF_MS));
+      remove();
     }
 
     function buildPromptBar() {
-      if (bar || mode === 'prompt' || installed() || muted()) return;
+      if (bar || installed() || muted()) return;
       remove();
       mode = 'prompt';
       bar = document.createElement('div');
       bar.className = 'install-bar';
       bar.setAttribute('dir', 'rtl');
+      bar.setAttribute('role', 'region');
+      bar.setAttribute('aria-label', 'تثبيت التطبيق');
       bar.innerHTML =
         '<span class="install-bar-text">ثبّت ورّاق على جهازك</span>' +
         '<span class="install-bar-actions">' +
@@ -339,15 +366,11 @@
           write(KEY_DONE, '1');
           remove();
         } else {
-          write(KEY_OFF, String(Date.now() + WEEK));
-          remove();
+          dismiss();
         }
       });
 
-      bar.querySelector('.install-bar-close').addEventListener('click', () => {
-        write(KEY_OFF, String(Date.now() + WEEK));
-        remove();
-      });
+      bar.querySelector('.install-bar-close').addEventListener('click', dismiss);
     }
 
     function showHintBar(text) {
@@ -357,26 +380,45 @@
       bar = document.createElement('div');
       bar.className = 'install-bar is-hint';
       bar.setAttribute('dir', 'rtl');
+      bar.setAttribute('role', 'region');
+      bar.setAttribute('aria-label', 'تثبيت التطبيق');
       bar.innerHTML =
-        '<span class="install-bar-text">' + (text || 'ثبّت ورّاق على جهازك: من ⋮ ← «إضافة إلى الشاشة الرئيسية»') + '</span>' +
+        '<span class="install-bar-text">' + (text || 'ثبّت ورّاق: من ⋮ ← «إضافة إلى الشاشة الرئيسية»') + '</span>' +
         '<span class="install-bar-actions">' +
         '<button type="button" class="install-bar-close" aria-label="إغلاق">×</button>' +
         '</span>';
       mount(bar);
-      bar.querySelector('.install-bar-close').addEventListener('click', () => {
-        write(KEY_OFF, String(Date.now() + WEEK));
-        remove();
-      });
+      bar.querySelector('.install-bar-close').addEventListener('click', dismiss);
     }
 
-    const isMobile = () => isAndroid() || isIOS();
+    // الظهور في وقته: بعد تمرير حقيقي أو بعد شوية وقت، مش أول ما الصفحة تفتح
+    function reveal() {
+      if (bar || !shouldOffer()) return;
+      if (!isMobile()) return; // على الديسكتوب مش بنعرض الشريط
+      swrite(KEY_SHOWN, '1');
+      if (deferred) buildPromptBar();
+      else if (isIOS()) showHintBar('ثبّت ورّاق: زر المشاركة ⤴ ← «إضافة إلى الشاشة الرئيسية»');
+      else showHintBar();
+    }
+
+    function arm() {
+      if (armed || !shouldOffer() || !isMobile()) return;
+      armed = true;
+      const onScroll = () => {
+        if (window.scrollY > SCROLL_PX) {
+          window.removeEventListener('scroll', onScroll);
+          reveal();
+        }
+      };
+      window.addEventListener('scroll', onScroll, { passive: true });
+      window.setTimeout(reveal, DWELL_MS);
+    }
 
     window.addEventListener('beforeinstallprompt', (event) => {
       event.preventDefault();
       deferred = event;
       if (installed()) return;
-      if (!isMobile()) return; // على الديسكتوب مش بنعرض الشريط
-      buildPromptBar();
+      arm();
     });
 
     window.addEventListener('appinstalled', () => {
@@ -385,21 +427,8 @@
       remove();
     });
 
-    // fallback: أندرويد من غير beforeinstallprompt → نص إرشادي بس، من غير زرار
-    if (!installed() && isAndroid() && !isIOS()) {
-      window.setTimeout(() => {
-        if (!deferred && !installed() && !muted() && !bar) showHintBar();
-      }, 2500);
-    }
-
-    // fallback: آيفون/آيباد (سفاري مش بيطلق beforeinstallprompt) → إرشاد المشاركة
-    if (!installed() && isIOS()) {
-      window.setTimeout(() => {
-        if (!installed() && !muted() && !bar) {
-          showHintBar('ثبّت ورّاق على جهازك: زرار المشاركة ⤴ ← «إضافة إلى الشاشة الرئيسية»');
-        }
-      }, 2500);
-    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', arm);
+    else arm();
   })();
 
   /* --------------------------- القائمة الجانبية (ديسكتوب) --------------------------- */
