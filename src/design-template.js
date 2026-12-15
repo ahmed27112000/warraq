@@ -66,7 +66,7 @@ const DEFAULT_DESIGN = {
     gapMm: 2,
     sizePt: 12,
   },
-  answers: { lines: 2, box: true, borderMm: 0.4, gapMm: 4 },
+  answers: { lines: 3, box: true, borderMm: 0.4, gapMm: 4 },
   footer: { style: 'line', pageNumbers: true, sizePt: 9 },
 };
 

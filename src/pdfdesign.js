@@ -278,27 +278,30 @@ class DesignPdf {
     for (let i = 0; i < options.length; i += cols) {
       let rowH = O.heightMm * MM;
       const slice = options.slice(i, i + cols);
+      const padX = 2.2 * MM;
+      // الحرف والقوس جزء من نص الاختيار نفسه: نفس الحجم ونفس خط الأساس بالظبط،
+      // والنص بيلف جوّه عموده — مفيش عنصر منفصل يطلع صغير أو مرتفع.
       const wrapped = slice.map((opt, j) => {
         const idx = i + j;
         const letter = String(letters[idx] || idx + 1);
-        const letterW = this.width(letter, size, false);
-        return { idx, opt, letter, letterW, th: this.height(opt, cw - 6 * MM - letterW, size, mark !== null && Number(mark) === idx) };
+        const label = `${letter}) `;
+        const textW = cw - padX * 2;
+        return {
+          idx, opt, label, textW,
+          th: this.height(label + opt, textW, size, mark !== null && Number(mark) === idx),
+        };
       });
-      rowH = Math.max(O.heightMm * 0.62 * MM, ...wrapped.map((r) => r.th + 1.2 * MM));
+      rowH = Math.max(O.heightMm * 0.62 * MM, ...wrapped.map((r) => r.th + 2.4 * MM));
       wrapped.forEach((r, j) => {
         const cx = this.isRtl ? x + w - cw * (j + 1) - gap * j : x + cw * j + gap * j;
         const y = this.y;
         doc.lineWidth(O.borderMm * MM).strokeColor(this.color('border')).rect(cx, y, cw, rowH, radiusOf(cw, rowH)).stroke();
         const isCorrect = mark !== null && Number(mark) === r.idx;
         const ink = isCorrect ? color : this.color('ink');
-        // الحرف في أقصى شمال الصندوق بلون ذهبي عادي، والنص على اليمين
-        // الحرف على جهة البداية زي القالب الأساسي: يمين في العربي، شمال في الإنجليزي
-        const padX = 2.2 * MM;
-        const letterX = this.isRtl ? cx + cw - padX - r.letterW : cx + padX;
-        this.text(r.letter, letterX, y + 2 * MM, { size, bold: false, color: this.color('gold'), width: r.letterW, align: 'left', lineBreak: false });
-        const textX = this.isRtl ? cx + padX : cx + padX + r.letterW + 1.2 * MM;
-        const textW = cw - padX * 2 - r.letterW - 1.2 * MM;
-        this.text(r.opt, textX, y + 2 * MM, { size, bold: isCorrect, color: ink, width: textW, align: this.isRtl ? 'right' : 'left' });
+        // توسيط رأسي حقيقي: الحرف والقوس والنص كلهم في نص ارتفاع الصف
+        const textY = y + Math.max(1.2 * MM, (rowH - r.th) / 2);
+        // الحرف والقوس مع النص في فقرة واحدة: نفس الحجم ونفس خط الأساس، والنص بيلف جوّه عموده
+        this.text(r.label + r.opt, cx + padX, textY, { size, bold: isCorrect, color: ink, width: r.textW, align: this.isRtl ? 'right' : 'left' });
       });
       this.y += rowH + 0.8 * MM * this.density;
     }
@@ -377,9 +380,9 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
   r.infoRow();
 
   const letters = brand.letters || (isRtl ? ['أ', 'ب', 'ج', 'د', 'هـ', 'و'] : ['A', 'B', 'C', 'D', 'E', 'F']);
-  const palette = (brand.design.colors.sections && brand.design.colors.sections.length)
-    ? brand.design.colors.sections
-    : [brand.design.colors.primary];
+  // لون واحد لكل الأقسام: شريط رقم القسم ولون العنوان والرقم بنفس لون الهوية.
+  // (كان بيتبدّل بين لونين فقسم يطلع أغمق من التاني من غير سبب)
+  const palette = [brand.design.colors.primary];
 
   // توزيع الفراغ المتبقي في كل صفحة على المسافات بين الأسئلة (مسافات متساوية ومفيش فراغ كبير في الآخر)
   let pageIdx = 0;
@@ -480,7 +483,7 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
           r.text(`✓ ${ans}`, r.margin, r.y, { size, color, width: r.page.w - r.margin * 2, align: isRtl ? 'right' : 'left' });
           r.y += h + 4 * MM;
         } else if (!isFillBlank(q)) {
-          r.answerBox(r.design.answers.lines);
+          r.answerBox(Math.max(3, Number(r.design.answers.lines) || 0));
         }
       }
       r.y += 0.8 * MM;

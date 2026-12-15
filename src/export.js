@@ -1925,12 +1925,14 @@ function designOptions(options, { brand, letters, mark = null, color }) {
         // نفس ترتيب الـPDF. قبل كده كان بيتزقّ بطاب على الطرف التاني في العربي.
         children: [
           ...(isCorrect ? plainRuns('\u2713 ', { size: O.sizePt * 2, bold: true, color }) : []),
-          ...plainRuns(letter + ' ', { size: Math.round(O.sizePt * 2), bold: false, color: D.colors.gold }),
+          // الحرف بنفس حجم نص الاختيار، غامق، بلون الهوية، وبعده «)» — زي الـPDF بالظبط
+          ...plainRuns(letter + ') ', { size: Math.round(O.sizePt * 2), bold: true, color: D.colors.primary }),
           ...plainRuns(opt, { size: O.sizePt * 2, bold: isCorrect, color: isCorrect ? color : D.colors.ink }),
         ],
       });
       return new TableCell({
         width: { size: Math.floor(100 / cols), type: WidthType.PERCENTAGE },
+        verticalAlign: VerticalAlign.CENTER, // توسيط رأسي زي الـPDF
         ...(O.boxed
           ? boxedCellProps({ fill: 'FFFFFF', lineColor: D.colors.border, lineMm: O.borderMm, padMm: 0.9 })
           : { borders: noBorders(), margins: { top: 0, bottom: mmTw(0.3), left: mmTw(O.gapMm / 2), right: mmTw(O.gapMm / 2) } }),
