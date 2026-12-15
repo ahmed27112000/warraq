@@ -278,30 +278,35 @@ class DesignPdf {
     for (let i = 0; i < options.length; i += cols) {
       let rowH = O.heightMm * MM;
       const slice = options.slice(i, i + cols);
-      const padX = 2.2 * MM;
-      // الحرف والقوس جزء من نص الاختيار نفسه: نفس الحجم ونفس خط الأساس بالظبط،
-      // والنص بيلف جوّه عموده — مفيش عنصر منفصل يطلع صغير أو مرتفع.
+      const padX = O.boxed ? 2.2 * MM : 0.8 * MM;
+      // الحرف «أ)» بنفس حجم النص وبلون الهوية، وبعده مسافة واحدة، والنص بيلف جوّه عموده
       const wrapped = slice.map((opt, j) => {
         const idx = i + j;
         const letter = String(letters[idx] || idx + 1);
-        const label = `${letter}) `;
-        const textW = cw - padX * 2;
-        return {
-          idx, opt, label, textW,
-          th: this.height(label + opt, textW, size, mark !== null && Number(mark) === idx),
-        };
+        const label = `${letter})`;
+        const labelW = this.width(label, size, true) + 0.9 * MM;
+        const textW = cw - padX * 2 - labelW;
+        const th = this.height(opt, textW, size, mark !== null && Number(mark) === idx);
+        return { idx, opt, label, labelW, textW, th };
       });
       rowH = Math.max(O.heightMm * 0.62 * MM, ...wrapped.map((r) => r.th + 2.4 * MM));
       wrapped.forEach((r, j) => {
         const cx = this.isRtl ? x + w - cw * (j + 1) - gap * j : x + cw * j + gap * j;
         const y = this.y;
-        doc.lineWidth(O.borderMm * MM).strokeColor(this.color('border')).rect(cx, y, cw, rowH, radiusOf(cw, rowH)).stroke();
+        // مفيش إطار حوالين كل اختيار: الأعمدة تبان كسطر واحد في ورقة امتحان، مش صناديق فاضية
+        if (O.boxed) doc.lineWidth(O.borderMm * MM).strokeColor(this.color('border')).rect(cx, y, cw, rowH, radiusOf(cw, rowH)).stroke();
         const isCorrect = mark !== null && Number(mark) === r.idx;
         const ink = isCorrect ? color : this.color('ink');
         // توسيط رأسي حقيقي: الحرف والقوس والنص كلهم في نص ارتفاع الصف
-        const textY = y + Math.max(1.2 * MM, (rowH - r.th) / 2);
-        // الحرف والقوس مع النص في فقرة واحدة: نفس الحجم ونفس خط الأساس، والنص بيلف جوّه عموده
-        this.text(r.label + r.opt, cx + padX, textY, { size, bold: isCorrect, color: ink, width: r.textW, align: this.isRtl ? 'right' : 'left' });
+        // توسيط رأسي: الحرف والنص على نفس خط الأساس، في نص ارتفاع الصف
+        const textY = y + Math.max(0.8 * MM, (rowH - r.th) / 2);
+        const labelX = this.isRtl ? cx + cw - padX - r.labelW : cx + padX;
+        const optX = this.isRtl ? cx + padX : cx + padX + r.labelW;
+        this.text(r.label, labelX, textY, {
+          size, bold: true, color: this.color('primary'), width: r.labelW,
+          align: this.isRtl ? 'right' : 'left', lineBreak: false,
+        });
+        this.text(r.opt, optX, textY, { size, bold: isCorrect, color: ink, width: r.textW, align: this.isRtl ? 'right' : 'left' });
       });
       this.y += rowH + 0.8 * MM * this.density;
     }
@@ -696,8 +701,35 @@ function designPlan({ request = {}, brand = {}, questions = [], withAnswers = fa
   let plan = Array.isArray(m.plan) && m.plan.length === questions.length ? m.plan : null;
   if (!plan) return null;
   // (شيلنا حيلة «ننقل آخر سؤال من الصفحة الأولى» القديمة — الموازنة تحت بتعملها بالقياس)
-  // مفيش موازنة: الصفحات بتتملى للآخر (أي صفحة مش الأخيرة ≥ ٨٥٪)، والفراغ الباقي
-  // بيتوزّع مسافات في الصفحة نفسها — آخر صفحة بتاخد مسافات أكبر عشان متبقاش نصها أبيض.
+  // موازنة الصفحتين: لو آخر صفحة طلعت أقل من نصها فاضي، بنبدأ آخر صفحة من سؤال
+  // أبدر شوية (مع الحفاظ على ٤ أسئلة على الأقل في الصفحة اللي قبلها) لحد ما الصفحتين
+  // يقربوا من بعض. الفراغ الباقي بيتوزّع مسافات في نفس الصفحة.
+  const MIN_KEEP = 4;
+  const usableMm = Number(m.usableMm) || 271;
+  const fillOf = (st) => (st ? Math.max(0, usableMm - st.free / MM) / usableMm : 0);
+  if (m.pages === 2 && Array.isArray(m.pageStats) && m.pageStats.length >= 2) {
+    const breaksOf = (pl) => {
+      const set = new Set();
+      pl.forEach((pg, i) => { if (i > 0 && pg !== pl[i - 1]) set.add(i); });
+      return set;
+    };
+    const boundary = plan.indexOf(1);
+    if (boundary > 0) {
+      let best = { diff: Math.abs(fillOf(m.pageStats[0]) - fillOf(m.pageStats[1])), plan, m };
+      for (let k = boundary - 1; k >= MIN_KEEP + 1; k -= 1) {
+        const mc = measureDesignSheet({ request, brand, questions, withAnswers, forceBreak: new Set([k]) });
+        if (!(mc.pages === 2)) continue;
+        const st = mc.pageStats || [];
+        if (!st[0] || !st[1] || (st[0].items || 0) < MIN_KEEP) continue;
+        const diff = Math.abs(fillOf(st[0]) - fillOf(st[1]));
+        if (diff < best.diff - 0.005) best = { diff, plan: mc.plan, m: mc };
+      }
+      if (best.m !== m) {
+        plan = Array.isArray(best.plan) && best.plan.length === questions.length ? best.plan : plan;
+        m = best.m;
+      }
+    }
+  }
   return plan;
 }
 

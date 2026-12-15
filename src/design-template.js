@@ -60,7 +60,7 @@ const DEFAULT_DESIGN = {
   question: { style: 'plain', sizePt: 14, gapMm: 1.5 },
   options: {
     columns: 4,              // الأربع اختيارات في سطر واحد — مش ٢×٢
-    boxed: true,
+    boxed: false,            // من غير إطار حوالين كل اختيار — الأعمدة تبان كسطر واحد
     borderMm: 0.4,
     heightMm: 6.5,
     gapMm: 2,
