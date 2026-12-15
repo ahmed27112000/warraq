@@ -1320,8 +1320,8 @@ html, body { max-width: 100%; overflow-x: hidden; }
 .qt-state.is-off { color: #b91c1c; }
 .qt-price { margin-top: 0; justify-self: end; display: inline-block; white-space: nowrap; font-size: 13px; color: var(--ink-soft); background: #f4f7fc; border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; }
 .qt-price b { color: #0e1f3a; font-size: 14px; }
-/* ٤ حقول في سطر على العرض الكبير، وتنزل لـ٢ أو ١ لو المكان ضاق بدل ما تطلع بره الكارت */
-.qt-form { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+/* ٤ حقول في سطر زي الديسكتوب الأصلي، وتلف لـ٣/٢/١ لو المكان ضاق بدل ما تطلع بره الكارت */
+.qt-form { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
 .qt-form > .qt-field { min-width: 0; }
 .qt-form > .qt-field input, .qt-form > .qt-field select { min-width: 0; width: 100%; box-sizing: border-box; }
 .qt-field { display: flex; flex-direction: column; gap: 5px; }
