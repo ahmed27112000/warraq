@@ -2176,7 +2176,14 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
           ],
         }));
       }
-      if (breakOnQuestion) pageBreaks.push(body.length);
+      if (breakOnQuestion) {
+        pageBreaks.push(body.length);
+        // البند كمل على صفحة جديدة: عنوان البند + «(تابع)» فوق الصفحة زي الـPDF
+        if (qi > 0) {
+          body.push(designSectionHead(gi, color, `${headText} (تابع)`, brand, assets, false));
+          body.push(spacerTwips(40));
+        }
+      }
       body.push(...qChildren);
       body.push(spacerTwips(60));
 

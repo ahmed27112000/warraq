@@ -451,8 +451,15 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
     const itemH = group.items.reduce((sum, q) => sum + blockHeightOf(group, q) + 0.8 * MM, 0);
     const groupH = headH + itemH;
     const usableH = (r.page.h - r.footerH) - r.margin;
-    if (groupH <= usableH) r.ensure(groupH + 2 * MM);
-    else r.ensure(firstH + 2 * MM); // قسم أطول من صفحة: ينقسم، وعنوانه بيتكرر (تابع)
+    // البند ينفع ينقسم على صفحتين (زي ورقة الامتحان الحقيقية) والصفحة اللي بعدها
+    // بتفتح بعنوانه + «(تابع)». اللي ممنوع إن السؤال نفسه يتقسم.
+    // فبنضمن بس إن العنوان ينزل مع أول سؤال، والباقي بيتقسم بالقياس الحقيقي.
+    r.ensure(firstH + 2 * MM);
+    const headText = group.typeName || sectionTitle(group.kind, gi, group.typeName, isRtl);
+    const contHead = () => {
+      r.sectionHead(gi, group.kind, color, `${headText} (تابع)`);
+      r.currentSection = { gi, kind: group.kind, color, typeName: group.typeName };
+    };
     if (r.y < yHeadBefore) { // كسر صفحة عند بداية القسم
       pageStats[pageIdx] = { items: itemsOnPage, free: pageLimit() - yHeadBefore };
       pageIdx += 1;
@@ -466,8 +473,9 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
       itemsOnPage = 0;
       r.newPage();
     }
-    r.sectionHead(gi, group.kind, color, group.typeName);
+    r.sectionHead(gi, group.kind, color, headText);
     r.currentSection = { gi, kind: group.kind, color, typeName: group.typeName };
+    let onThisPage = 0;   // أسئلة البند اللي على الصفحة الحالية — لرأس (تابع)
     group.items.forEach((q, qi) => {
       // التقدير محسوب من نفس معادلات الرسم الحقيقية (questionBlock/optionsBlock/answerBox)
       // عشان مايكسرش الصفحة بدري ويسيب فراغ في آخر الصفحة
@@ -480,6 +488,8 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
         pageIdx += 1;
         itemsOnPage = 0;
         r.newPage();
+        // البند اتقسم بكسر مفروض: الصفحة الجديدة تفتح بعنوان البند + (تابع)
+        if (qi > 0) { contHead(); onThisPage = 0; }
       }
       const yBefore = r.y;
       r.ensure(blockH);
@@ -489,12 +499,10 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
         pageStats[pageIdx] = { items: itemsOnPage, free: pageLimit() - yBefore };
         pageIdx += 1;
         itemsOnPage = 0;
-        // قسم أطول من صفحة: الصفحة الجديدة بتفتح بعنوان القسم + «(تابع)»
-        if (groupH > usableH) {
-          r.sectionHead(gi, group.kind, color, `${group.typeName} (تابع)`.trim());
-          r.currentSection = { gi, kind: group.kind, color, typeName: group.typeName };
-        }
+        // البند كمل على صفحة جديدة: عنوان البند + «(تابع)» فوق الصفحة
+        if (onThisPage > 0) { contHead(); onThisPage = 0; }
       }
+      onThisPage += 1;
       itemsOnPage += 1;
       plan[qGlobal] = pageIdx;
       qGlobal += 1;
@@ -723,31 +731,12 @@ function designPlan({ request = {}, brand = {}, questions = [], withAnswers = fa
   // له مكان فعلي. وفوق كده توازن بسقف: لو آخر صفحة أقل من ٥٥٪ بننقل سؤال كامل
   // (ممنوع تقسيم سؤال) من الصفحة اللي قبلها، ونوقف لو آخر صفحة وصلت ٥٥٪+ أو لو
   // الفراغ في آخر الصفحة اللي بننقل منها عدّى ١٥٪. مفيش حشو ولا مسافات زيادة.
-  const MIN_KEEP = 3;
+  // ملء الصفحة الأول: الصفحة بتتلي بالقياس الحقيقي قبل ما تكسر — مفيش سؤال بيتزحزح
+  // لصفحة تانية وفيه مكان فاضي مكانه. البند ينفع ينقسم بعنوان «(تابع)»،
+  // والسؤال نفسه ممنوع يتقسم على صفحتين.
   const usableMm = Number(m.usableMm) || 271;
   const fillOf = (st) => (st ? Math.max(0, usableMm - st.free / MM) / usableMm : 0);
-  if (m.pages === 2 && Array.isArray(m.pageStats) && m.pageStats.length >= 2) {
-    for (let guard = 0; guard < 8; guard += 1) {
-      const st = m.pageStats || [];
-      if (!st[0] || !st[1]) break;
-      const lastFill = fillOf(st[1]);
-      const firstFree = 1 - fillOf(st[0]);
-      if (lastFill >= 0.55) break;          // (أ) آخر صفحة وصلت ٥٥٪
-      if (firstFree > 0.15) break;          // (ب) الفراغ في صفحة ١ عدّى ١٥٪
-      const boundary = plan.indexOf(1);
-      if (boundary <= MIN_KEEP) break;      // مفيش سؤال كامل ينفع ينقل
-      // النقل مسموح بس عند حد قسم: القسم مايتقسمش على صفحتين أبدًا
-      const starts = Array.isArray(m.groupStarts) ? m.groupStarts : [];
-      const target = starts.filter((k) => k > MIN_KEEP && k < boundary).pop();
-      if (target == null) break;
-      const mc = measureDesignSheet({ request, brand, questions, withAnswers, forceBreak: new Set([target]) });
-      if (!(mc.pages === 2)) break;
-      const st2 = mc.pageStats || [];
-      if (!st2[0] || !st2[1] || (st2[0].items || 0) < MIN_KEEP) break;
-      plan = Array.isArray(mc.plan) && mc.plan.length === questions.length ? mc.plan : plan;
-      m = mc;
-    }
-  }
+  void fillOf;
   return plan;
 }
 
@@ -756,7 +745,7 @@ function designPlan({ request = {}, brand = {}, questions = [], withAnswers = fa
  * إجابة حقيقية (بين ٣ و٧ سطور)، مش مسافات بين السطور. الخطة واحدة للـPDF والورد
  * عشان الصفحتين يطلعوا بنفس عدد السطور بالظبط.
  */
-function answerLinesPlan({ request = {}, brand = {}, questions = [], withAnswers = false, forceBreak = null, maxLines = 7 } = {}) {
+function answerLinesPlan({ request = {}, brand = {}, questions = [], withAnswers = false, forceBreak = null, maxLines = Number(process.env.WARRAQ_ANS_MAX || 7) } = {}) {
   const map = new Map();
   if (withAnswers || !questions.length) return map;
   const A = (brand && brand.design && brand.design.answers) || {};
