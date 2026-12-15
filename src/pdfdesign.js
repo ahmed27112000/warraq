@@ -745,12 +745,12 @@ function designPlan({ request = {}, brand = {}, questions = [], withAnswers = fa
  * إجابة حقيقية (بين ٣ و٧ سطور)، مش مسافات بين السطور. الخطة واحدة للـPDF والورد
  * عشان الصفحتين يطلعوا بنفس عدد السطور بالظبط.
  */
-function answerLinesPlan({ request = {}, brand = {}, questions = [], withAnswers = false, forceBreak = null, maxLines = Number(process.env.WARRAQ_ANS_MAX || 7) } = {}) {
+function answerLinesPlan({ request = {}, brand = {}, questions = [], withAnswers = false, forceBreak = null, maxLines = Number(process.env.WARRAQ_ANS_MAX || 7), lastMaxLines = Number(process.env.WARRAQ_ANS_MAX_LAST || 12) } = {}) {
   const map = new Map();
   if (withAnswers || !questions.length) return map;
   const A = (brand && brand.design && brand.design.answers) || {};
   const base = Math.max(3, Number(A.lines) || 0);
-  if (maxLines <= base) return map;
+  if (maxLines <= base && lastMaxLines <= base) return map;
   const LINE = 4.2 * MM;   // نفس تباعد answerBox
   const SLACK = 4 * MM;    // احتياطي عشان ما نفيضش لصفحة جديدة
   const m = measureDesignSheet({ request, brand, questions, withAnswers, forceBreak });
@@ -758,14 +758,18 @@ function answerLinesPlan({ request = {}, brand = {}, questions = [], withAnswers
   if (!plan) return map;
   const counts = questions.map(() => base);
   const boxed = (i) => sectionKindOf(questions[i]) === 'text' && !isFillBlank(questions[i]);
+  const lastPage = Math.max(...plan);
   [...new Set(plan)].forEach((pg) => {
     const st = (m.pageStats || [])[pg];
     if (!st || !(st.free > 0)) return;
-    const idxs = questions.map((q, i) => i).filter((i) => plan[i] === pg && boxed(i) && counts[i] < maxLines);
+    // آخر صفحة: الصندوق بيكبر لحد ١٢ سطر عشان الفراغ يبقى مساحة كتابة حقيقية،
+    // مش فراغ ميت. باقي الصفحات سقفها ٧.
+    const cap = pg === lastPage ? Math.max(maxLines, lastMaxLines) : maxLines;
+    const idxs = questions.map((q, i) => i).filter((i) => plan[i] === pg && boxed(i) && counts[i] < cap);
     if (!idxs.length) return;
     const per = Math.floor((st.free - SLACK) / (LINE * idxs.length));
     if (per <= 0) return;
-    const add = Math.min(per, maxLines - base);
+    const add = Math.min(per, cap - base);
     if (add > 0) idxs.forEach((i) => { counts[i] = base + add; });
   });
   const build = () => { const mm = new Map(); questions.forEach((q, i) => mm.set(q, counts[i])); return mm; };
