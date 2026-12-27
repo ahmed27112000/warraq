@@ -2638,13 +2638,13 @@ function brandPage({ teacher, templates, user, csrf, flash, canEdit, subjectName
 
         <div class="grid-2">
           <label class="field"><span>ارتفاع الهيدر (مم)</span>
-            <input type="number" min="10" max="60" step="0.5" value="${esc((design && design.header && design.header.heightMm) || 38)}" ${canEdit ? '' : 'disabled'} data-d="header.heightMm"></label>
+            <input type="number" min="10" max="60" step="0.1" value="${esc((design && design.header && design.header.heightMm) || 38)}" ${canEdit ? '' : 'disabled'} data-d="header.heightMm"></label>
           <label class="field"><span>سُمك الشريط الذهبي (مم)</span>
             <input type="number" min="0.5" max="8" step="0.1" value="${esc((design && design.header && design.header.stripeMm) || 2.8)}" ${canEdit ? '' : 'disabled'} data-d="header.stripeMm"></label>
           <label class="field"><span>قطر دايرة الشعار (مم)</span>
-            <input type="number" min="8" max="40" step="0.5" value="${esc((design && design.header && design.header.badgeMm) || 22)}" ${canEdit ? '' : 'disabled'} data-d="header.badgeMm"></label>
+            <input type="number" min="8" max="40" step="0.1" value="${esc((design && design.header && design.header.badgeMm) || 22)}" ${canEdit ? '' : 'disabled'} data-d="header.badgeMm"></label>
           <label class="field"><span>قطر دايرة رقم القسم (مم)</span>
-            <input type="number" min="5" max="20" step="0.5" value="${esc((design && design.section && design.section.circleMm) || 10)}" ${canEdit ? '' : 'disabled'} data-d="section.circleMm"></label>
+            <input type="number" min="5" max="20" step="0.1" value="${esc((design && design.section && design.section.circleMm) || 10)}" ${canEdit ? '' : 'disabled'} data-d="section.circleMm"></label>
           <label class="field"><span>أعمدة الاختيارات</span>
             <select ${canEdit ? '' : 'disabled'} data-d="options.columns">
               ${[1, 2, 3, 4].map((n) => `<option value="${n}" ${Number((design && design.options && design.options.columns) || 2) === n ? 'selected' : ''}>${n}</option>`).join('')}
@@ -2687,7 +2687,22 @@ function brandPage({ teacher, templates, user, csrf, flash, canEdit, subjectName
         function set(path, val) {
           var el = field(path);
           if (!el) return;
-          if (el.type === 'checkbox') el.checked = !!val; else el.value = val;
+          if (el.type === 'checkbox') { el.checked = !!val; return; }
+          // القيم اللي بنقراها من الصورة بتتقص على حدود الحقل نفسه، وإلا المتصفح
+          // بيرفض الفورم كله في صمت (زرار الحفظ يبان كأنه مابيعملش حاجة)
+          if (el.type === 'number') {
+            var n = Number(val);
+            if (isFinite(n)) {
+              if (el.min !== '' && n < Number(el.min)) n = Number(el.min);
+              if (el.max !== '' && n > Number(el.max)) n = Number(el.max);
+              var step = Number(el.step) || 0;
+              if (step > 0) n = Math.round(n / step) * step;
+              n = Math.round(n * 100) / 100;
+            }
+            el.value = n;
+            return;
+          }
+          el.value = val;
         }
 
         function collect() {
