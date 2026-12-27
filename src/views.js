@@ -674,6 +674,7 @@ function loginPage({ flash = '' } = {}) {
       <h2>تسجيل الدخول</h2>
       <p class="muted">ادخل ببيانات حسابك للوصول للوحة التحكم.</p>
       ${flashBlock(flash)}
+      <div class="flash flash-err" id="login-note" role="alert" style="display:none"></div>
       <form method="post" action="/login" class="stack" autocomplete="on">
         <label class="field">
           <span>اسم المستخدم</span>
@@ -687,6 +688,73 @@ function loginPage({ flash = '' } = {}) {
       </form>
     </section>
   </div>
+  <script>
+    /* الدخول: حالة واضحة أثناء الإرسال، ورسالة حقيقية لو الطلب فشل.
+       قبل كده لو الطلب علّق أو رجع خطأ، الصفحة كانت تفضل زي ما هي برسالة
+       «تم تسجيل الخروج» وكأن الزرار مش شغال. */
+    (function () {
+      var form = document.querySelector('form[action="/login"]');
+      if (!form) return;
+      var btn = form.querySelector('button[type="submit"]');
+      var note = document.getElementById('login-note');
+      var slow = null;
+
+      function setNote(kind, text) {
+        if (!note) return;
+        if (!text) { note.style.display = 'none'; note.textContent = ''; return; }
+        note.className = 'flash flash-' + kind;
+        note.textContent = text;
+        note.style.display = '';
+      }
+
+      function busy(on) {
+        if (!btn) return;
+        btn.disabled = on;
+        btn.textContent = on ? 'جارٍ الدخول…' : 'دخول';
+      }
+
+      /* رسالة الخروج/الخطأ بتيجي في الرابط وبتفضل مع أي تحديث للصفحة.
+         بنشيلها من الرابط بعد ما الصفحة رسمتها. */
+      try {
+        if (window.location.search.indexOf('flash=') >= 0 && window.history.replaceState) {
+          var u = new URL(window.location.href);
+          u.searchParams.delete('flash');
+          window.history.replaceState(null, '', u.pathname + (u.search ? u.search : ''));
+        }
+      } catch (e) { /* مش مشكلة */ }
+
+      form.addEventListener('submit', function (ev) {
+        if (!window.fetch) return; /* من غير fetch الفورم بيمشي طبيعي */
+        ev.preventDefault();
+        setNote('', '');
+        busy(true);
+        slow = window.setTimeout(function () {
+          setNote('ok', 'السيرفر بيصحى، ممكن ياخد دقيقة. استنى من غير ما تعيد.');
+        }, 8000);
+
+        fetch('/login', {
+          method: 'POST',
+          body: new URLSearchParams(new FormData(form)),
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' }
+        }).then(function (res) {
+          window.clearTimeout(slow);
+          if (!res.ok) {
+            busy(false);
+            setNote('err', 'السيرفر رد بخطأ (' + res.status + '). جرّب تاني بعد لحظة.');
+            return;
+          }
+          /* res.url = آخر عنوان بعد التحويل: اللوحة لو نجح، أو صفحة الدخول
+             لو كلمة السر غلط (والسيرفر بيحط رسالته هناك). */
+          window.location.replace(res.url || '/');
+        }).catch(function () {
+          window.clearTimeout(slow);
+          busy(false);
+          setNote('err', 'مش عارفين نوصل للسيرفر. اتأكد من النت وجرّب تاني.');
+        });
+      });
+    })();
+  </script>
 </body>
 </html>`;
 }
