@@ -124,6 +124,9 @@ async function shot(page, name, { full = true } = {}) {
       { w: 360, h: 640, tag: 'm360' },
       { w: 390, h: 844, tag: 'm390' },
       { w: 768, h: 1024, tag: 't768' },
+      // 1024 هي العرض اللي صفحة الإعدادات كانت بتطلع فيه سكرول أفقي،
+      // فبتفضل تحت الاختبار هنا.
+      { w: 1024, h: 768, tag: 'd1024' },
       { w: 1280, h: 800, tag: 'd1280' },
       { w: 1366, h: 768, tag: 'd1366' },
       { w: 1440, h: 900, tag: 'd1440' },
@@ -132,35 +135,52 @@ async function shot(page, name, { full = true } = {}) {
       { path: '/teacher', name: 'teacher-dashboard', as: 'teacher' },
       { path: '/teacher/new', name: 'teacher-new', as: 'teacher' },
       { path: '/admin', name: 'admin-dashboard', as: 'admin' },
+      // صفحة الإعدادات: كانت بتطلع سكرول أفقي على 1024
+      { path: '/admin/settings', name: 'admin-settings', as: 'admin' },
     ];
 
     for (const size of SIZES) {
-      const browser = await launch(size.w, size.h);
+      // الكوكيز على مستوى المتصفح، فالأدمن والمدرس كل واحد في متصفح لوحده
+      const teacherBrowser = await launch(size.w, size.h);
+      const adminBrowser = await launch(size.w, size.h);
       try {
-        await signIn(browser, harness.base, 'rabbeh_placeholder', 'x').catch(() => {});
-        await signIn(browser, harness.base, 'qa_demo', 'Teacher@2026');
-        const page = await browser.newPage();
+        await signIn(teacherBrowser, harness.base, 'qa_demo', 'Teacher@2026');
+        await signIn(adminBrowser, harness.base, 'admin', 'Admin@2026');
         for (const item of PAGES) {
-          await page.goto(`${harness.base}${item.path}`, { waitUntil: 'domcontentloaded' });
-          await page.evaluate(() => (document.fonts ? document.fonts.ready : Promise.resolve()));
-          const overflow = await page.evaluate(() => {
-            const win = window.innerWidth;
-            const wide = [...document.querySelectorAll('body *')]
-              .filter((el) => {
-                const r = el.getBoundingClientRect();
-                return r.width > 0 && (r.right > win + 1 || r.left < -1);
-              })
-              .slice(0, 5)
-              .map((el) => `${el.tagName}.${String(el.className || '').split(' ')[0]}(${Math.round(el.getBoundingClientRect().right)})`);
-            return { doc: document.documentElement.scrollWidth, win, wide };
-          });
-          if (overflow.doc > overflow.win + 1 || overflow.wide.length) {
-            throw new Error(`أوفر فلو على ${size.w}px في ${item.path}: doc=${overflow.doc} win=${overflow.win} ${overflow.wide.join(', ')}`);
+          const browser = item.as === 'admin' ? adminBrowser : teacherBrowser;
+          const page = await browser.newPage();
+          try {
+            await page.goto(`${harness.base}${item.path}`, { waitUntil: 'domcontentloaded' });
+            await page.evaluate(() => (document.fonts ? document.fonts.ready : Promise.resolve()));
+            const overflow = await page.evaluate(() => {
+              const win = window.innerWidth;
+              // أشكال SVG الداخلية (circle/path) ليها إحداثيات مش إحداثيات
+              // الصفحة، فبتطلع «بره الشاشة» وهي جوّه الأيقونة — بنفحص عناصر
+              // HTML بس. السكرول الأفقي نفسه بيتقاس من scrollWidth.
+              const wide = [...document.querySelectorAll('body *')]
+                .filter((el) => !el.closest('svg'))
+                .filter((el) => {
+                  const r = el.getBoundingClientRect();
+                  return r.width > 0 && (r.right > win + 1 || r.left < -1);
+                })
+                .slice(0, 5)
+                .map((el) => `${el.tagName}.${String(el.className || '').split(' ')[0]}(${Math.round(el.getBoundingClientRect().right)})`);
+              return { doc: document.documentElement.scrollWidth, win, wide };
+            });
+            // الحكم على السكرول الأفقي نفسه (scrollWidth) مش على أي عنصر
+            // واخد مكانه بره الشاشة: درج القائمة الجانبية بيتحرّك بره الشاشة
+            // عن قصد، وده مش أوفر فلو. العناصر الواسعة بتتطبع للتشخيص بس.
+            if (overflow.doc > overflow.win + 1) {
+              throw new Error(`أوفر فلو على ${size.w}px في ${item.path}: doc=${overflow.doc} win=${overflow.win} ${overflow.wide.join(', ')}`);
+            }
+            await shot(page, `${size.tag}-${item.name}`, { full: true });
+          } finally {
+            await page.close().catch(() => {});
           }
-          await shot(page, `${size.tag}-${item.name}`, { full: true });
         }
       } finally {
-        await browser.close().catch(() => {});
+        await teacherBrowser.close().catch(() => {});
+        await adminBrowser.close().catch(() => {});
       }
     }
 
