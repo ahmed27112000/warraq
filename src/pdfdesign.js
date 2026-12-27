@@ -324,19 +324,19 @@ class DesignPdf {
 
   answerBox(count) {
     const { doc } = this;
-    const A = this.design.answers;
     const x = this.margin;
     const w = this.page.w - this.margin * 2;
-    const lineGap = 4.2 * MM;
-    const h = count * lineGap + 3.0 * MM;
-    doc.lineWidth(A.borderMm * MM).strokeColor(this.color('border')).rect(x, this.y, w, h, radiusOf(w, h)).stroke();
+    // سطرين منقّطين للطالب يكتب عليهم، بمسافة كفاية للكتابة — من غير صندوق حواليهم
+    const firstGap = 4.5 * MM;
+    const lineGap = 7.0 * MM;
     for (let i = 0; i < count; i += 1) {
-      const ly = this.y + 4 * MM + i * lineGap;
-      doc.moveTo(x + 3 * MM, ly).lineTo(x + w - 3 * MM, ly)
-        .lineWidth(0.3).dash(1, { space: 2 }).strokeColor('#9AA6B2').stroke().undash();
+      const ly = this.y + firstGap + i * lineGap;
+      doc.moveTo(x + 1 * MM, ly).lineTo(x + w - 1 * MM, ly)
+        .lineWidth(0.35).dash(1.2, { space: 2.4 }).strokeColor('#9AA6B2').stroke().undash();
     }
-    this.y += h + 2 * MM;
+    this.y += firstGap + Math.max(0, count - 1) * lineGap + 3.2 * MM;
   }
+
 
   newPage() {
     this.pageNo = (this.pageNo || 1) + 1;
@@ -446,7 +446,7 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
       const optH = Math.max(O.heightMm * 0.62 * MM, r.height(String(longest), colW - 6 * MM, O.sizePt, false) + 1.2 * MM);
       h += rows * (optH + 0.8 * MM * den) + 1.6 * MM * den;
     } else if (group.kind === 'text') {
-      h += withAnswers ? 9 * MM : (ansOf(q) * 4.2 * MM + 5.0 * MM);
+      h += withAnswers ? 9 * MM : (ansOf(q) * 7.0 * MM + 7.7 * MM);
     }
     h += 0.8 * MM * den;
     // هامش أمان ١٥٪: تقدير الارتفاع كان بيقل عن الرسم الفعلي في بعض الأسئلة،

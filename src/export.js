@@ -1973,7 +1973,8 @@ function designAnswerBox(count, brand) {
     lines.push(new Paragraph({
       bidirectional: isRtl,
       // إيقاع سطور الإجابة في الـDOCX = نفس تباعد الـPDF (4.2 مم بين السطور)
-      spacing: { before: i === 0 ? 90 : 185, after: 0, line: 30, lineRule: 'exact' },
+      // نفس إيقاع الـPDF: أول سطر ٤.٥مم تحت السؤال، وبعده ٧مم مسافة كتابة
+      spacing: { before: i === 0 ? 130 : 397, after: 0, line: 30, lineRule: 'exact' },
       border: { bottom: { style: BorderStyle.DOTTED, size: 8, color: shades[i % shades.length], space: 2 } },
       children: [new TextRun({ text: '\u00A0', size: 2, font: DESIGN_FONT })],
     }));
