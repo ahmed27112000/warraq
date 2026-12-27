@@ -1616,7 +1616,7 @@ function roundedShape({ widthPx, fill, lineColor, lineMm, children, padMm = 3, c
   });
 }
 
-const DESIGN_FONT = 'Amiri'; // نسخ مطبعي زي ورقة الامتحان المطبوعة، بدل السانس الحديث
+const DESIGN_FONT = 'Cairo';
 
 // صندوق بخلفية وإطار كخلية جدول عادية — النص جواها فقرة عادية مش textbox
 // (الـtextbox في LibreOffice كان بيكسّر شكل الحروف العربية)
@@ -2270,7 +2270,7 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
   });
 
   const out = await Packer.toBuffer(doc)
-    .then((buf) => postProcess(buf, { mathSize: 20, fontFamily: 'amiri' }))
+    .then((buf) => postProcess(buf, { mathSize: 20, fontFamily: 'cairo' }))
     .then((buf) => (brand && brand.lang === 'en' ? forceLtrDocx(buf) : buf));
   setFont(previousFont);
   return out;
