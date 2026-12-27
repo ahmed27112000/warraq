@@ -11,6 +11,7 @@ const { readZip, writeZip, get, set } = require('./zipmini');
 const FONTS = {
   plex: { name: 'IBM Plex Sans Arabic', regular: 'IBMPlexSansArabic-Regular.ttf', bold: 'IBMPlexSansArabic-Bold.ttf' },
   cairo: { name: 'Cairo', regular: 'Cairo-Regular.ttf', bold: 'Cairo-Bold.ttf' },
+  amiri: { name: 'Amiri', regular: 'Amiri-Regular.ttf', bold: 'Amiri-Bold.ttf' },
 };
 const FONT_NAME = FONTS.plex.name;
 const FONT_DIR = path.join(__dirname, '..', 'public', 'assets', 'fonts');

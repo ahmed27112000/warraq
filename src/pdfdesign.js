@@ -367,8 +367,8 @@ class DesignPdf {
 
 function makeDesignDoc() {
   const doc = new PDFDocument({ size: 'A4', margin: 0, autoFirstPage: true, bufferPages: true });
-  doc.registerFont('ar', path.join(FONT_DIR, 'Cairo-Regular.ttf'));
-  doc.registerFont('arB', path.join(FONT_DIR, 'Cairo-Bold.ttf'));
+  doc.registerFont('ar', path.join(FONT_DIR, 'Amiri-Regular.ttf'));
+  doc.registerFont('arB', path.join(FONT_DIR, 'Amiri-Bold.ttf'));
   // خط الأرقام: Plex بيرسم ٥ بذيل واضح، وCairo بيرسمها دايرة مقفولة زي ٠
   doc.registerFont('digits', path.join(FONT_DIR, 'IBMPlexSansArabic-Bold.ttf'));
   // رموز ✓/✗ مش موجودة في Cairo ولا Amiri — بنرسمها من DejaVu اللي فيه الاتنين
