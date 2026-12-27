@@ -271,7 +271,7 @@ class DesignPdf {
       });
     }
     this.text(text, this.isRtl ? x : x + prefixW, this.y, { size, bold: false, color: this.color('ink'), width: textW, align: this.isRtl ? 'right' : 'left' });
-    this.y += h + 0.35 * MM * this.density;
+    this.y += h + 0.2 * MM * this.density;
   }
 
   optionsBlock(options, { letters, color, mark = null }) {
@@ -297,7 +297,7 @@ class DesignPdf {
         const th = this.height(opt, textW, size, mark !== null && Number(mark) === idx);
         return { idx, opt, label, labelW, textW, th };
       });
-      rowH = Math.max(O.heightMm * 0.62 * MM, ...wrapped.map((r) => r.th + 2.4 * MM));
+      rowH = Math.max(O.heightMm * 0.62 * MM, ...wrapped.map((r) => r.th + 0.8 * MM));
       wrapped.forEach((r, j) => {
         const cx = this.isRtl ? x + w - cw * (j + 1) - gap * j : x + cw * j + gap * j;
         const y = this.y;
@@ -317,9 +317,9 @@ class DesignPdf {
         });
         this.text(r.opt, optX, textY, { size, bold: isCorrect, color: ink, width: r.textW, align: this.isRtl ? 'right' : 'left' });
       });
-      this.y += rowH + 0.8 * MM * this.density;
+      this.y += rowH + 0.4 * MM * this.density;
     }
-    this.y += 0.9 * MM * this.density;
+    this.y += 0.4 * MM * this.density;
   }
 
   answerBox(count) {
@@ -537,7 +537,7 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
           r.answerBox(ansOf(q));
         }
       }
-      r.y += 0.8 * MM;
+      r.y += 2.2 * MM; // مسافة قصيرة بين سؤال والتالي — كفاية للقراءة وبس
       // لو الرسم نفسه كسر صفحة (PDFKit بيكسر تلقائي)، بنسجّل الفراغ اللي كان فاضل
       if (r.y < yAfterEnsure) {
         pageStats[pageIdx] = { items: itemsOnPage, free: pageLimit() - yAfterEnsure };
@@ -779,6 +779,9 @@ function designPlan({ request = {}, brand = {}, questions = [], withAnswers = fa
   const total = sections.reduce((sum, sec) => sum + sec.h, 0);
   if (!total) return natural;
   // عدد الصفحات: أقل عدد ممكن (نفس اللي الملء الجشع بيطلعه)، وبعدين التوزيع بالتساوي
+  // ورقة الامتحان بتتملى الأول: الخطة الطبيعية (ملء جشع) هي الافتراضية،
+  // والموازنة اللي بتسيب فراغ كبير تحت الصفحة الأولى بقت اختيارية
+  if (process.env.WARRAQ_BALANCE_PAGES !== '1') return natural;
   const pages = Math.max(1, Math.min(m.pages, Math.ceil(total / usable)));
   if (pages <= 1) return natural;
   const target = total / pages;
@@ -814,7 +817,9 @@ function designPlan({ request = {}, brand = {}, questions = [], withAnswers = fa
       for (let i = 1; i <= k; i += 1) {
         for (let j = p - 1; j < i; j += 1) {
           if (dp[p - 1][j] === INF) continue;
-          const v = Math.max(dp[p - 1][j], sum(j, i) / cap); // نسبة ملء الصفحة
+          // التكلفة = مجموع مربعات نسبة الملء: بتملأ الصفحات الأولى الأول (زي ورقة
+          // امتحان مطبوعة) بدل ما توزّع الفراغ بالتساوي على كل الصفحات
+          const v = dp[p - 1][j] + Math.pow(sum(j, i) / cap, 2);
           if (v < dp[p][i]) { dp[p][i] = v; cut[p][i] = j; }
         }
       }
@@ -827,7 +832,12 @@ function designPlan({ request = {}, brand = {}, questions = [], withAnswers = fa
       for (let a = j; a < i; a += 1) for (let q = items[a].from; q < items[a].to; q += 1) out[q] = p - 1;
       i = j;
     }
-    return { plan: out, maxPage: dp[P][k] };
+    const fills = new Array(P).fill(0);
+    for (let a = 0; a < k; a += 1) {
+      const pg = out[items[a].from];
+      fills[pg] += items[a].h / Math.max(1, capOf(pg));
+    }
+    return { plan: out, maxPage: Math.max(...fills) };
   };
   let pages2 = Math.max(1, Math.min(m.pages, Math.ceil(total / usable)));
   const repack = () => {

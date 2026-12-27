@@ -43,7 +43,7 @@ const DEFAULT_DESIGN = {
   },
   info: {
     style: 'boxes',          // boxes = 3 صناديق منفصلة
-    heightMm: 9,
+    heightMm: 8,
     gapMm: 4,
     sizePt: 11,
     fill: '#F3F6F9',
@@ -55,18 +55,18 @@ const DEFAULT_DESIGN = {
     circleMm: 8,
     sizePt: 13,
     underline: true,
-    gapMm: 2.5,
+    gapMm: 1.2,
   },
-  question: { style: 'plain', sizePt: 14, gapMm: 1.0 },
+  question: { style: 'plain', sizePt: 13, gapMm: 0.6 },
   options: {
     columns: 4,              // الأربع اختيارات في سطر واحد — مش ٢×٢
     boxed: false,            // من غير إطار حوالين كل اختيار — الأعمدة تبان كسطر واحد
     borderMm: 0.4,
-    heightMm: 6.5,
-    gapMm: 2,
+    heightMm: 4.6,
+    gapMm: 1.4,
     sizePt: 12,
   },
-  answers: { lines: 4, box: true, borderMm: 0.4, gapMm: 4 },
+  answers: { lines: 2, box: true, borderMm: 0.4, gapMm: 2.5 },
   footer: { style: 'line', pageNumbers: true, sizePt: 9 },
 };
 
