@@ -11,6 +11,8 @@ const { readZip, writeZip, get, set } = require('./zipmini');
 const FONTS = {
   plex: { name: 'IBM Plex Sans Arabic', regular: 'IBMPlexSansArabic-Regular.ttf', bold: 'IBMPlexSansArabic-Bold.ttf' },
   cairo: { name: 'Cairo', regular: 'Cairo-Regular.ttf', bold: 'Cairo-Bold.ttf' },
+  // Amiri مقتطع على المحارف اللي الورقة بتستخدمها فعلاً (خط النسخ بتاع أوراق الامتحان)
+  amiri: { name: 'Amiri', regular: 'Amiri-Regular-sub.ttf', bold: 'Amiri-Bold-sub.ttf' },
 };
 const FONT_NAME = FONTS.plex.name;
 const FONT_DIR = path.join(__dirname, '..', 'public', 'assets', 'fonts');
@@ -33,7 +35,7 @@ function newGuid(seed) {
   return `{${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}}`;
 }
 
-function postProcess(buffer, { mathSize = 24, embedFonts = true, fontFamily = 'plex', extraCairo = false } = {}) {
+function postProcess(buffer, { mathSize = 24, embedFonts = true, fontFamily = 'amiri', extraCairo = false } = {}) {
   const FAMILY = FONTS[fontFamily] || FONTS.plex;
   const entries = readZip(buffer);
 

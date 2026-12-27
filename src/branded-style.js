@@ -58,7 +58,7 @@ function optionFontPt(options, cols, usableMm = 182) {
   const opts = Array.isArray(options) ? options : [];
   if (!opts.length) return 12;
   const cellMm = usableMm / Math.max(1, cols) - 10;
-  const widest = (pt) => opts.reduce((m, o) => Math.max(m, measureMm(String(o || ''), { font: 'cairo-r', size: pt })), 0);
+  const widest = (pt) => opts.reduce((m, o) => Math.max(m, measureMm(String(o || ''), { font: 'amiri-r', size: pt })), 0);
   let pt = 12;
   while (pt > 10 && widest(pt) > cellMm) pt -= 0.5;
   return Math.max(10, Math.round(pt * 2) / 2);

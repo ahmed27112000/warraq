@@ -13,6 +13,8 @@ const FILES = {
   'cairo-b': 'Cairo-Bold.ttf',
   'plex-r': 'IBMPlexSansArabic-Regular.ttf',
   'plex-b': 'IBMPlexSansArabic-Bold.ttf',
+  'amiri-r': 'Amiri-Regular-sub.ttf',
+  'amiri-b': 'Amiri-Bold-sub.ttf',
 };
 
 let doc = null;

@@ -61,9 +61,9 @@ function optionLetters(text) {
   const arabic = (t.match(/[\u0600-\u06FF]/g) || []).length;
   return latin > arabic ? LATIN_LETTERS : OPTION_LETTERS;
 }
-let FONT = 'IBM Plex Sans Arabic';
+let FONT = 'Amiri';
 // أرقام عربية-هندية بخط Cairo: ٥ في Plex بيتقفل ويبان زي ٠
-const NUM_FONT = 'Cairo';
+const NUM_FONT = 'Amiri';
 function setFont(name) { if (name) FONT = name; }
 
 const LAYOUTS = ['branded', 'sheet', 'cards', 'classic', 'modern', 'minimal'];
@@ -667,7 +667,7 @@ async function buildCardsDoc({ request, brand, questions = [], withAnswers = fal
 
   // نفس معالجة قالب الورقة: أحجام OMML مضبوطة على حجم نص الورقة
   return Packer.toBuffer(doc)
-    .then((buf) => postProcess(buf, { mathSize: 24 }))
+    .then((buf) => postProcess(buf, { mathSize: 24, fontFamily: 'amiri' }))
     .then((buf) => (brand && brand.lang === 'en' ? forceLtrDocx(buf) : buf));
 }
 
@@ -1042,7 +1042,7 @@ function brandedOptionCols(options) {
   if (opts.length <= 2) return Math.max(1, opts.length);
   const cellMm = (182 / opts.length) - 10;
   if (cellMm < 18) return 2;
-  const fits = opts.every((o) => measureMm(String(o || ''), { font: 'cairo-r', size: BS.OPT_PT }) <= cellMm);
+  const fits = opts.every((o) => measureMm(String(o || ''), { font: 'amiri-r', size: BS.OPT_PT }) <= cellMm);
   return fits ? opts.length : 2;
 }
 
@@ -1086,7 +1086,7 @@ function brandedEstimate(question, kind, withAnswers) {
   // الارتفاعات دي مقاسة من رندر حقيقي بـ LibreOffice (كارت + المسافة اللي بعده)
   // عدد السطور بالقياس الحقيقي للعرض المتاح (أدق من تقدير عدد الحروف)
   const textWmm = 186 - 10 - 2 * BS.CARD_PAD_MM;
-  const lines = Math.max(1, Math.ceil(measureMm(String(question.text || ''), { font: 'cairo-r', size: BS.Q_PT }) / textWmm));
+  const lines = Math.max(1, Math.ceil(measureMm(String(question.text || ''), { font: 'amiri-r', size: BS.Q_PT }) / textWmm));
   let h = 500 + (lines - 1) * Math.round(BS.Q_PT * BS.LINE_FACTOR * 20);
   // الأرقام دي معايرة على رندر حقيقي للـDOCX (اختيارات 16.3مم، صح/خطأ 10مم، مقالي 18.8مم)
   if (kind === 'options') h += 380;
@@ -1386,7 +1386,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
   });
 
   return Packer.toBuffer(doc)
-    .then((buf) => postProcess(buf, { mathSize: 20, extraCairo: true }))
+    .then((buf) => postProcess(buf, { mathSize: 20, fontFamily: 'amiri' }))
     .then((buf) => (brand && brand.lang === 'en' ? forceLtrDocx(buf) : buf));
 }
 
@@ -1575,7 +1575,7 @@ async function buildExamDocx({ request, brand = {}, questions = [], withAnswers 
 
   // نفس معالجة قالب الورقة: أحجام OMML مضبوطة على حجم نص الورقة
   return Packer.toBuffer(doc)
-    .then((buf) => postProcess(buf, { mathSize: 24 }))
+    .then((buf) => postProcess(buf, { mathSize: 24, fontFamily: 'amiri' }))
     .then((buf) => (brand && brand.lang === 'en' ? forceLtrDocx(buf) : buf));
 }
 
@@ -1616,7 +1616,7 @@ function roundedShape({ widthPx, fill, lineColor, lineMm, children, padMm = 3, c
   });
 }
 
-const DESIGN_FONT = 'Cairo';
+const DESIGN_FONT = 'Amiri';
 
 // صندوق بخلفية وإطار كخلية جدول عادية — النص جواها فقرة عادية مش textbox
 // (الـtextbox في LibreOffice كان بيكسّر شكل الحروف العربية)
@@ -1843,7 +1843,7 @@ function designSectionHead(index, color, text, brand, assets, breakBefore = fals
   const img = assets && assets.numbers && (assets.numbers.get(numGlyph) || assets.numbers.get(String(index + 1)));
   const titleSize = (S.sizePt || 13) * 2;
   // عرض الخط الذهبي = عرض نص العنوان بالظبط (مقاس بنفس خط الورقة)
-  const titleMm = measureMm(text, { font: 'cairo-b', size: titleSize / 2 });
+  const titleMm = measureMm(text, { font: 'amiri-b', size: titleSize / 2 });
   const underlinePx = Math.max(24, Math.round((titleMm + 3) * 3.7795));
   const titleCell = new TableCell({
     width: { size: 100, type: WidthType.PERCENTAGE },
@@ -2271,7 +2271,7 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
   });
 
   const out = await Packer.toBuffer(doc)
-    .then((buf) => postProcess(buf, { mathSize: 20, fontFamily: 'cairo' }))
+    .then((buf) => postProcess(buf, { mathSize: 20, fontFamily: 'amiri' }))
     .then((buf) => (brand && brand.lang === 'en' ? forceLtrDocx(buf) : buf));
   setFont(previousFont);
   return out;
@@ -2305,11 +2305,11 @@ function docxPagePlan({ brand = {}, questions = [], withAnswers = false } = {}) 
   let y = branded ? BS.FIRST_HEAD_MM + BS.SEC_BAR_MM + BS.SEC_GAP_MM : 62; // هيدر + بلوك العنوان + صف البيانات
   // مساحة النص الحقيقية في الورد ناقص هامش الأمان (الورد أطول من الـPDF)
   const pageMm = branded ? 261 - BS.WORD_SAFETY_MM : DOCX_PAGE_MM;
-  const textH = (text, size) => Math.max(1, Math.ceil(measureMm(String(text || ''), { font: 'cairo-r', size }) / (contentMm - 10))) * lineMm(size);
+  const textH = (text, size) => Math.max(1, Math.ceil(measureMm(String(text || ''), { font: 'amiri-r', size }) / (contentMm - 10))) * lineMm(size);
   const qHeight = (q) => {
     const kind = brandedKindOf(q);
     if (branded) {
-      const textH2 = Math.max(1, Math.ceil(measureMm(String(q.text || ''), { font: 'cairo-r', size: BS.Q_PT }) / (contentMm - 2 * BS.CARD_PAD_MM - 10))) * lineMm(BS.Q_PT);
+      const textH2 = Math.max(1, Math.ceil(measureMm(String(q.text || ''), { font: 'amiri-r', size: BS.Q_PT }) / (contentMm - 2 * BS.CARD_PAD_MM - 10))) * lineMm(BS.Q_PT);
       let h = textH2 + 2 * BS.CARD_PAD_MM + BS.CARD_GAP_MM;
       if (kind === 'options') {
         const opts = Array.isArray(q.options) ? q.options : [];
@@ -2317,7 +2317,7 @@ function docxPagePlan({ brand = {}, questions = [], withAnswers = false } = {}) 
         const cols = brandedOptionCols(opts);
         const optPt = BS.optionFontPt(opts, cols);
         const cellMm = (contentMm - 2 * BS.CARD_PAD_MM) / cols;
-        const lines = Math.max(1, ...opts.map((o) => Math.ceil(measureMm(String(o || ''), { font: 'cairo-r', size: optPt }) / Math.max(4, cellMm - 8))));
+        const lines = Math.max(1, ...opts.map((o) => Math.ceil(measureMm(String(o || ''), { font: 'amiri-r', size: optPt }) / Math.max(4, cellMm - 8))));
         const rowsN = Math.ceil(opts.length / cols);
         h += BS.OPT_TOP_MM + rowsN * Math.max(BS.OPT_ROW_MM, lines * lineMm(optPt));
       } else if (kind === 'text' && !withAnswers) {
@@ -2338,7 +2338,7 @@ function docxPagePlan({ brand = {}, questions = [], withAnswers = false } = {}) 
       const os = Number(O.sizePt) || 12;
       for (let i = 0; i < opts.length; i += cols) {
         const row = opts.slice(i, i + cols);
-        const lines = Math.max(1, ...row.map((o) => Math.ceil(measureMm(String(o || ''), { font: 'cairo-r', size: os }) / (cellMm - 8))));
+        const lines = Math.max(1, ...row.map((o) => Math.ceil(measureMm(String(o || ''), { font: 'amiri-r', size: os }) / (cellMm - 8))));
         h += lines * lineMm(os) + 2.2;
       }
     } else if (kind === 'text' && !withAnswers) {

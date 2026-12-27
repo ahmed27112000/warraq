@@ -11,8 +11,8 @@ const {
 } = require('docx');
 
 // الخطوط بتتحدد لكل بناء؛ الافتراضي خط متاح على ويندوز وأوفيس عشان ما يتستبدلش
-let AR_FONT = 'IBM Plex Sans Arabic';
-let LAT_FONT = 'IBM Plex Sans Arabic';
+let AR_FONT = 'Amiri';
+let LAT_FONT = 'Amiri';
 const SHEET_FONTS = ['Cairo', 'IBM Plex Sans Arabic', 'Arial'];
 function setFonts(name) {
   if (name) { AR_FONT = name; LAT_FONT = name; }
@@ -628,7 +628,7 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
   });
 
   return Packer.toBuffer(doc).then((buf) => {
-    const out = postProcess(buf, { mathSize: 24 });
+    const out = postProcess(buf, { mathSize: 24, fontFamily: 'amiri' });
     return lang === 'en' ? forceLtrDocx(out) : out;
   });
 }
