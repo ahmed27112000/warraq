@@ -2889,14 +2889,48 @@ function brandPage({ teacher, templates, user, csrf, flash, canEdit, subjectName
               if (!near(m.color, primary)) break;
               headRows += 1;
             }
-            // الشريط: الصفوف اللي بعده بلون مختلف
+            // لون الهيدر: الأكثر تكرارًا في كل صفوفه، مش أول صف — أول صف
+            // ساعات بيكون إطار الصورة أو صف انتقال مخلوط.
+            if (headRows > 0) {
+              var hc = {};
+              for (var hy = 0; hy < headRows; hy += 1) {
+                for (var hx = 0; hx < w; hx += 2) {
+                  var hi = (hy * w + hx) * 4;
+                  var hk = (data[hi] >> 3) + ',' + (data[hi + 1] >> 3) + ',' + (data[hi + 2] >> 3);
+                  hc[hk] = (hc[hk] || 0) + 1;
+                }
+              }
+              var hKey = null, hN = -1;
+              for (var hk2 in hc) if (hc[hk2] > hN) { hN = hc[hk2]; hKey = hk2; }
+              if (hKey) primary = hKey.split(',').map(function (v) { return Number(v) * 8 + 4; });
+            }
+
+            // الشريط: الصفوف اللي بعده بلون مختلف عن الهيدر. مابنوقفش عند أول
+            // اختلاف في اللون، لأن صف الانتقال بين الهيدر والشريط لونه مخلوط
+            // (ذهبي + أخضر = زيتوني) — الشريط بيكمّل لحد ما الأبيض يرجع.
             var stripeRows = 0, gold = null;
             for (var y2 = headRows; y2 < Math.min(h, headRows + 40); y2 += 1) {
               var m2 = rowMode(data, w, y2);
               if (lum(m2.color) > 245) break;
+              if (primary && near(m2.color, primary)) break;
               if (!gold) gold = m2.color;
-              if (!near(m2.color, gold)) break;
               stripeRows += 1;
+            }
+            // لون الشريط نفسه: الأكثر تكرارًا في كل صفوفه. صف الانتقال بين
+            // الهيدر والشريط لونه مخلوط (ذهبي + أخضر = زيتوني)، فلو أخدناه
+            // الشريط بيطلع زيتوني بدل الذهبي.
+            if (stripeRows > 0) {
+              var sc = {};
+              for (var sy = headRows; sy < headRows + stripeRows; sy += 1) {
+                for (var sx = 0; sx < w; sx += 2) {
+                  var si = (sy * w + sx) * 4;
+                  var sk = (data[si] >> 3) + ',' + (data[si + 1] >> 3) + ',' + (data[si + 2] >> 3);
+                  sc[sk] = (sc[sk] || 0) + 1;
+                }
+              }
+              var sKey = null, sN = -1;
+              for (var sk2 in sc) if (sc[sk2] > sN) { sN = sc[sk2]; sKey = sk2; }
+              if (sKey) gold = sKey.split(',').map(function (v) { return Number(v) * 8 + 4; });
             }
 
             // ألوان الجسم: أكتر ألوان متكررة بعد الهيدر
