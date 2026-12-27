@@ -166,6 +166,22 @@ app.use((req, res, next) => {
 });
 
 app.disable('x-powered-by');
+
+// السيرفر ورا بروكسي الاستضافة (Render/Cloudflare). من غير السطر ده req.ip
+// بيبقى IP البروكسي الداخلي، وكل المستخدمين بيقعوا في نفس دلو تحديد محاولات
+// الدخول — فأي حد بيغلط في كلمة السر بيقفل حساب غيره ربع ساعة.
+app.set('trust proxy', true);
+
+// صفحات HTML مش بتتخزن في المتصفح: بعد تسجيل الخروج مفيش صفحة قديمة (برسالة
+// قديمة أو شاشة إقلاع قديمة) تفضل معروضة، وكل طلب بيروح للسيرفر.
+app.use((req, res, next) => {
+  if (req.method === 'GET' && !/^\/(assets|files|api)\b/.test(req.path)) {
+    res.setHeader('Cache-Control', 'no-store, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+  }
+  next();
+});
+
 app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 app.use('/assets', express.static(path.join(__dirname, 'public'), { maxAge: '1h' }));
 app.use(auth.attachSession);
@@ -293,13 +309,15 @@ app.post('/login', async (req, res) => {
   auth.clearLoginAttempts(key);
   const { token, expires } = await auth.createSession(row.id, req.ip);
   res.setHeader('Set-Cookie', auth.sessionCookie(token, expires));
-  res.redirect(row.role === 'admin' ? '/admin' : '/teacher');
+  // 303 مش 302: بعد الدخول المتصفح يعمل GET على اللوحة، فمفيش إعادة إرسال
+  // للفورم لو المستخدم ضغط تحديث أو رجع بورّا.
+  res.redirect(303, row.role === 'admin' ? '/admin' : '/teacher');
 });
 
 app.post('/logout', auth.requireCsrf, async (req, res) => {
   await auth.destroySession(req);
   res.setHeader('Set-Cookie', auth.clearCookie());
-  res.redirect('/login?flash=logged_out');
+  res.redirect(303, '/login?flash=logged_out');
 });
 
 app.get('/account', auth.requireAuth, async (req, res) => {
