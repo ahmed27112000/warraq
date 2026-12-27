@@ -565,7 +565,11 @@ function buildSheetDoc({ request, brand = {}, questions = [], withAnswers = fals
                 alignment: AL,
                 spacing: { before: 0, after: 0, line: 400 },
                 children: [
-                  ...runs(`${marked ? '✓ ' : ''}${head}${opt}`, {
+                  // الاختيار الصحيح بيتعلّم بنفس الطريقة في الوورد وفي الـPDF:
+                  // خط عريض ولون. مفيش ✓ هنا، لأن خط الورقة (Cairo) مفيهوش
+                  // الرمز، والـPDF كان بيطلّع الاختيار عريض بس — فالاتنين بقوا
+                  // زي بعض. علامة ✓/✗ في الورقة محفوظة لأسئلة صح/خطأ.
+                  ...runs(`${head}${opt}`, {
                     size: 28, bold: marked, color: marked ? GREEN : INK,
                   }),
                 ],
