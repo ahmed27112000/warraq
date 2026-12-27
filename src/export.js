@@ -1924,7 +1924,8 @@ function designOptions(options, { brand, letters, mark = null, color }) {
         // الحرف الأول في الفقرة بيظهر على جهة البداية: يمين في العربي وشمال في الإنجليزي —
         // نفس ترتيب الـPDF. قبل كده كان بيتزقّ بطاب على الطرف التاني في العربي.
         children: [
-          ...(isCorrect ? plainRuns('\u2713 ', { size: O.sizePt * 2, bold: true, color }) : []),
+          // مفيش ✓ هنا: الاختيار الصحيح بيتعلّم بالخط العريض واللون في الـPDF
+          // وفي الوورد على السواء، وعلامة ✓/✗ في الورقة محفوظة لأسئلة صح/خطأ.
           // الحرف بنفس حجم نص الاختيار، غامق، بلون الهوية، وبعده «)» — زي الـPDF بالظبط
           ...plainRuns(letter + ') ', { size: Math.round(O.sizePt * 2), bold: true, color: D.colors.primary }),
           ...plainRuns(opt, { size: O.sizePt * 2, bold: isCorrect, color: isCorrect ? color : D.colors.ink }),
