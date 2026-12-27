@@ -2367,7 +2367,7 @@ const PAPER_CSS = `
       .frac-num { padding: 0 0.18em 0.04em; border-bottom: 1px solid currentColor; }
       .frac-den { padding: 0.04em 0.18em 0; }
       /* خط الورقة الوحيد في المعاينة والطباعة: IBM Plex Sans Arabic */
-      .pdf-page, .pdf-page * { font-family: 'IBM Plex Sans Arabic', 'Cairo', system-ui, sans-serif !important; }
+      .pdf-page, .pdf-page * { font-family: 'Amiri', 'Cairo', system-ui, sans-serif !important; }
       /* الطباعة/الحفظ كـPDF: صفحة A4 بدون هوامش المتصفح، وكل .pdf-page لوحدها */
       @media print {
         @page { size: A4; margin: 0; }

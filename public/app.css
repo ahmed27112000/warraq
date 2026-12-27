@@ -7,6 +7,22 @@
   font-display: swap;
 }
 
+/* Amiri — خط الورقة (نسخ)، مستضاف محليًا وبنفس الملفات اللي بتتطبع */
+@font-face {
+  font-family: 'Amiri';
+  src: url('/fonts/Amiri-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Amiri';
+  src: url('/fonts/Amiri-Bold.ttf') format('truetype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 /* =========================================================
    ورّاق — مكتب الامتحانات
    واجهة عربية RTL، تدرّج أزرق/تركوازي، كروت نضيفة.
@@ -939,7 +955,7 @@ a.file-chip:hover { border-color: #9fd8d0; background: #f4fbfa; color: var(--ink
 .sheet {
   background: #fff; border: 1px solid #e6eef4; border-radius: 12px;
   padding: 22px 20px 16px; box-shadow: 0 10px 30px rgba(16,49,63,.06);
-  font-family: 'Cairo', system-ui, sans-serif; color: #0c2230;
+  font-family: 'Amiri', 'Cairo', system-ui, sans-serif; color: #0c2230;
 }
 .sheet-head { display: flex; align-items: center; gap: 12px; padding-bottom: 12px; }
 .sheet-logo {
@@ -1019,7 +1035,7 @@ a.file-chip:hover { border-color: #9fd8d0; background: #f4fbfa; color: var(--ink
   background: #fff; color: #0c2230; position: relative;
   box-shadow: 0 12px 34px rgba(16,49,63,.12); border: 1px solid #e6eef4;
   display: flex; flex-direction: column;
-  font-family: 'Cairo', system-ui, sans-serif;
+  font-family: 'Amiri', 'Cairo', system-ui, sans-serif;
 }
 .pdf-head { display: flex; align-items: center; gap: 10px; padding-bottom: 4mm; }
 .pdf-logo {
