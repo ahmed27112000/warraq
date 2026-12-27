@@ -60,6 +60,22 @@ function pngFile(name = 'reference.png') {
   return new File([Buffer.from(b64, 'base64')], name, { type: 'image/png' });
 }
 
+/** التسليم بقى شغل خلفي — بنستنى الحالة النهائية بدل ما نفترض إن الرد معناه خلص. */
+async function waitDelivered(client, id, timeoutMs = 120000) {
+  const start = Date.now();
+  let last = null;
+  while (Date.now() - start < timeoutMs) {
+    const res = await client.get(`/api/requests/${id}`);
+    if (res.status === 200) {
+      last = JSON.parse(res.text);
+      const st = last.request && last.request.status;
+      if (['delivered', 'completed', 'rejected', 'failed'].includes(st)) return last;
+    }
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  throw new Error(`التسليم ما خلصش في وقت معقول للطلب ${id} — آخر حالة: ${last && last.request && last.request.status}`);
+}
+
 async function typeIds(client) {
   const page = await client.get('/teacher/new');
   const ids = [...page.text.matchAll(/name="count_(\d+)"/g)].map((m) => Number(m[1]));
@@ -227,7 +243,8 @@ async function requestIds(client, base = '/admin') {
     res = await admin.get(`/admin/requests/${newId}`);
     check('عدّاد التقدّم اتملى من الأسئلة', () => includes(res.text, 'اتعمل'));
     res = await admin.post(`/admin/requests/${newId}/deliver`, { mode: 'full', note: 'نموذج + نسخة الطالب' });
-    check('التسليم نجح', () => includes(res.location || '', 'flash=request_delivered'));
+    check('التسليم بدأ في الخلفية', () => includes(res.location || '', 'flash=delivery_started'));
+    await waitDelivered(admin, newId);
 
     res = await admin.get(`/admin/requests/${newId}`);
     check('الحالة جاهز للتحميل', () => includes(res.text, 'جاهز للتحميل'));
@@ -286,7 +303,8 @@ async function requestIds(client, base = '/admin') {
     partialForm.append('note', 'اكتفاء — الملفات المسلّمة');
     partialForm.append('results', pdfFile('partial.pdf'));
     res = await admin.upload(`/admin/requests/${partialId}/deliver`, partialForm);
-    check('التسليم الجزئي نجح', () => includes(res.location || '', 'flash=request_delivered'));
+    check('التسليم الجزئي بدأ في الخلفية', () => includes(res.location || '', 'flash=delivery_started'));
+    await waitDelivered(admin, partialId);
     eq(await balance(teacher), 17, 'الرصيد بعد التسليم الجزئي (3 كريديت)');
 
     res = await teacher.get(`/teacher/requests/${partialId}`);
@@ -437,14 +455,21 @@ async function requestIds(client, base = '/admin') {
       if (!halfRes.json.missing || !halfRes.json.missing.length) throw new Error('مفيش تفاصيل الناقص');
     });
 
+    const apiCreditsBefore = Number(JSON.parse((await admin.get(`/api/requests/${apiReqId}`)).text).request.teacher.credits);
     apiRes = await api(`/api/requests/${apiReqId}/deliver`, { method: 'POST', body: { mode: 'full' } });
-    check('POST التسليم خصم الكريديت وسلّم', () => {
+    check('POST التسليم بيرجع فورًا وحالته «بيتجهّز»', () => {
       if (!apiRes.json || !apiRes.json.ok) throw new Error(`status ${apiRes.status} ${JSON.stringify(apiRes.json)}`);
-      eq(apiRes.status, 200);
-      eq(apiRes.json.status, 'delivered');
-      eq(apiRes.json.delivered_questions, 2);
-      if (!(apiRes.json.credits_charged > 0)) throw new Error('الكريديت مش متخصم');
-      if (!apiRes.json.files.length) throw new Error('مفيش ملفات تسليم');
+      eq(apiRes.status, 202);
+      eq(apiRes.json.generating, true);
+      eq(apiRes.json.status, 'in_progress');
+    });
+    const apiDone = await waitDelivered(admin, apiReqId);
+    check('التسليم خلص في الخلفية وطلع الملفات', () => {
+      eq(apiDone.request.status, 'delivered');
+      const made = apiDone.request.files.filter((f) => /docx$|pdf$/i.test(f.name));
+      if (made.length < 4) throw new Error(`ملفات التسليم ${made.length} مش 4`);
+      const credits = Number(apiDone.request.teacher.credits);
+      if (!(credits < apiCreditsBefore)) throw new Error(`الكريديت ما اتخصمش (${apiCreditsBefore} -> ${credits})`);
     });
 
     apiRes = await api(`/api/requests/${apiReqId}/deliver`, { method: 'POST', body: { mode: 'full' } });

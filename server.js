@@ -19,6 +19,7 @@ const { renderPdfPages } = require('./src/pdfpages');
 const { convertDocx } = require('./src/docx2pdf');
 const { renderBrandedPdf } = require('./src/pdfbranded');
 const renderqueue = require('./src/renderqueue');
+const deliverJobs = require('./src/deliver-queue');
 const sheetlang = require('./src/sheetlang');
 const { notifyNewRequest, notifyQaFailure, notifyQaReplaced } = require('./src/notify');
 const views = require('./src/views');
@@ -822,6 +823,156 @@ function printPlan({ request, brand, questions, withAnswers }) {
  * لو الأسئلة اتغيّرت أو الملفات ناقصة، بنعيد توليد النسختين (بالحل / بدون حل)
  * ونستبدل القديم — عشان المدرس ما ينزّلش نسخة قديمة.
  */
+/* --------------------------- تسليم غير متزامن ----------------------------- */
+
+/**
+ * الملفات (Word + PDF × نسختين) بتاخد وقت طويل على معالج ضعيف — أطول من مهلة
+ * الاستضافة نفسها. عشان كده التسليم بقى شغل خلفي: المسار بيرجّع فورًا،
+ * والملفات بتتولد في الخلفية، والطلب بيمر بحالة «بيتجهّز» لحد ما تخلص.
+ *
+ * الحالة بتتسجل في قاعدة البيانات مش في الذاكرة بس، عشان لو العملية اتقتلت
+ * في نص التوليد مفيش طلب يفضل «جاري التنفيذ» للأبد من غير حد ياخد باله.
+ */
+const DELIVER_STALE_MS = 4 * 60 * 1000;   // بعده نعتبر التوليد مات
+const DELIVER_MAX_ATTEMPTS = 2;           // محاولة إعادة واحدة قبل ما نعلّمه فاشل
+let deliveryColumns = null;
+
+async function ensureDeliveryColumns() {
+  if (deliveryColumns) return deliveryColumns;
+  try {
+    await db.q('alter table requests add column if not exists deliver_state text');
+    await db.q('alter table requests add column if not exists deliver_started_at timestamptz');
+    await db.q('alter table requests add column if not exists deliver_attempts int not null default 0');
+    await db.q("alter table requests add column if not exists deliver_mode text default 'full'");
+    deliveryColumns = { ok: true };
+  } catch (err) {
+    deliveryColumns = { ok: false, error: `${err.code || ''} ${err.message}`.trim() };
+    console.error('[deliver] مش قادر أضيف أعمدة حالة التسليم:', deliveryColumns.error);
+  }
+  return deliveryColumns;
+}
+
+/** فحص سريع قبل ما نبدأ التوليد: أخطاء الأسئلة والأعداد والرصيد تظهر فورًا. */
+async function preflightDelivery(bundle, mode = 'full') {
+  const { items, questions, teacher } = bundle;
+  const paperIssues = questionIssues(questions || []);
+  if (paperIssues.length) {
+    throw Object.assign(new Error('questions_invalid'), {
+      code: 'questions_invalid', issues: paperIssues, message: questionIssuesMessage(paperIssues),
+    });
+  }
+  const rows = await db.q(
+    'select question_type_id, type_name, count(*)::int as n from questions where request_id = $1 group by 1, 2',
+    [bundle.request.id]
+  );
+  const byType = {};
+  const byName = {};
+  rows.forEach((row) => {
+    if (row.question_type_id != null) byType[row.question_type_id] = Number(row.n);
+    byName[row.type_name] = (byName[row.type_name] || 0) + Number(row.n);
+  });
+  const registeredFor = (item) => (byType[item.question_type_id] != null
+    ? byType[item.question_type_id]
+    : (byName[item.type_name] || 0));
+  const missing = items
+    .filter((item) => registeredFor(item) < item.requested)
+    .map((item) => ({ item_id: item.id, type_name: item.type_name, requested: item.requested, registered: registeredFor(item) }));
+  if (mode !== 'partial' && missing.length) {
+    throw Object.assign(new Error('incomplete_questions'), { code: 'incomplete_questions', missing });
+  }
+  const deliveredQuestions = items.reduce((sum, item) => sum + Math.min(registeredFor(item), item.requested), 0);
+  if (!deliveredQuestions) throw Object.assign(new Error('empty_delivery'), { code: 'empty_delivery' });
+  const minPrice = await db.getMinPrice();
+  const cost = db.calcCost(
+    items.map((item) => ({ count: Math.min(registeredFor(item), item.requested), price: item.price })),
+    minPrice,
+    { partial: mode === 'partial' }
+  );
+  const charged = teacher && teacher.is_test ? 0 : cost;
+  // مبلغ الطلب نفسه محجوز من رصيد المدرس وقت الإنشاء — الحجز ده بيغطي الخصم،
+  // فالمتاح للحساب هنا = المتاح + المحجوز للطلب ده تحديدًا.
+  const available = Number((teacher && teacher.credits) || 0) - Number((teacher && teacher.reserved_credits) || 0);
+  const reservedForThis = Number((bundle.request && bundle.request.credits_reserved) || 0);
+  if (charged > 0 && available + reservedForThis < charged) {
+    throw Object.assign(new Error('insufficient_credits'), { code: 'insufficient_credits' });
+  }
+  return { deliveredQuestions, cost: charged };
+}
+
+/** يبدأ التسليم في الخلفية ويرجّع فورًا. */
+async function startDelivery({ bundle, mode = 'full', note = null, files = [], adminUserId = null, reissue = false }) {
+  const requestId = bundle.request.id;
+  if (deliverJobs.isRunning(requestId)) return { started: false, already: true };
+  const cols = await ensureDeliveryColumns();
+  if (cols.ok) {
+    await db.q(
+      `update requests
+          set deliver_state = 'running', deliver_started_at = now(),
+              deliver_attempts = coalesce(deliver_attempts, 0) + 1, deliver_mode = $2
+        where id = $1`,
+      [requestId, mode === 'partial' ? 'partial' : 'full']
+    );
+  }
+  const job = deliverJobs.run(requestId, async () => {
+    try {
+      const out = await deliverRequestCore({ bundle, mode, note, files, adminUserId, reissue });
+      if (cols.ok) {
+        await db.q('update requests set deliver_state = null, deliver_started_at = null where id = $1', [requestId])
+          .catch(() => {});
+      }
+      return out;
+    } catch (err) {
+      // deliverRequestCore بيسجل سبب الفشل في qa_error — هنا بنعلّم الحالة بس
+      if (cols.ok) {
+        await db.q("update requests set deliver_state = 'failed' where id = $1", [requestId]).catch(() => {});
+      }
+      throw err;
+    }
+  });
+  return { started: true, promise: job.promise };
+}
+
+/**
+ * حارس: أي طلب فضل «بيتجهّز» أطول من اللازم (العملية ماتت أو الاستضافة قطعت
+ * الطلب) بيتعاد مرة واحدة، وبعدها بيتعلّم فاشل بسبب يقرأه الأدمن.
+ */
+async function sweepDeliveries() {
+  const cols = await ensureDeliveryColumns();
+  if (!cols.ok) return { skipped: true, error: cols.error };
+  let retried = 0;
+  let failed = 0;
+  try {
+    const rows = await db.q(
+      `select id, coalesce(deliver_attempts, 0) as attempts, coalesce(deliver_mode, 'full') as mode
+         from requests
+        where deliver_state = 'running'
+          and coalesce(deliver_started_at, now()) < now() - ($1::bigint * interval '1 millisecond')`,
+      [DELIVER_STALE_MS]
+    );
+    for (const row of rows) {
+      if (deliverJobs.isRunning(row.id)) continue;
+      const bundle = await loadRequestBundle(row.id);
+      const stillOpen = bundle && ['pending', 'in_progress'].includes(bundle.request.status);
+      if (stillOpen && Number(row.attempts) < DELIVER_MAX_ATTEMPTS) {
+        const again = await startDelivery({ bundle, mode: row.mode === 'partial' ? 'partial' : 'full' });
+        if (again.started) { retried += 1; continue; }
+      }
+      await db.q(
+        `update requests
+            set deliver_state = 'failed',
+                qa_error = coalesce(qa_error, 'delivery_timeout')
+          where id = $1`,
+        [row.id]
+      );
+      failed += 1;
+    }
+  } catch (err) {
+    console.error('[deliver] فشل الحارس:', err.code || err.message);
+    return { error: err.message };
+  }
+  return { retried, failed };
+}
+
 async function refreshResultFiles(requestId, actorId) {
   const bundle = await loadRequestBundle(requestId);
   if (!bundle) return false;
@@ -1162,11 +1313,15 @@ app.post('/admin/requests/:id/deliver', adminOnly,
       return res.redirect(`/admin/requests/${id}?flash=invalid_input`);
     }
 
+    const mode = req.body.mode === 'partial' ? 'partial' : 'full';
+    const note = String(req.body.note || '').trim() || null;
     try {
-      await deliverRequestCore({
+      // التوليد نفسه بيدور في الخلفية — بنتأكد بس إن الطلب سليم قبل ما نبدأ
+      await preflightDelivery(bundle, mode);
+      await startDelivery({
         bundle,
-        mode: req.body.mode === 'partial' ? 'partial' : 'full',
-        note: String(req.body.note || '').trim() || null,
+        mode,
+        note,
         files: req.files || [],
         adminUserId: req.user.id,
       });
@@ -1183,7 +1338,7 @@ app.post('/admin/requests/:id/deliver', adminOnly,
       return res.redirect(`/admin/requests/${id}?flash=${flash}`);
     }
 
-    res.redirect(`/admin/requests/${id}?flash=request_delivered`);
+    res.redirect(`/admin/requests/${id}?flash=delivery_started`);
   });
 
 // إعادة تسليم طلب مسلّم: بيعيد توليد Word + PDF من الأسئلة المسجلة بنفس القالب
@@ -1194,7 +1349,7 @@ app.post('/admin/requests/:id/reissue', adminOnly, auth.requireCsrf, async (req,
     return res.redirect(`/admin/requests/${id}?flash=no_change`);
   }
   try {
-    await deliverRequestCore({
+    await startDelivery({
       bundle,
       mode: 'full',
       note: null,
@@ -2626,23 +2781,28 @@ app.post('/api/requests/:id/deliver', async (req, res) => {
   }
 
   try {
-    const out = await deliverRequestCore({
+    const mode = req.body.mode === 'partial' ? 'partial' : 'full';
+    const note = req.body.note ? String(req.body.note).trim() : null;
+    await preflightDelivery(bundle, mode);
+    const started = await startDelivery({
       bundle,
       reissue: req.body.reissue === true,
-      mode: req.body.mode === 'partial' ? 'partial' : 'full',
-      note: req.body.note ? String(req.body.note).trim() : null,
+      mode,
+      note,
       files: [],
       adminUserId: req.user ? req.user.id : null,
     });
-    const after = await apiBundle(id);
-    return res.json({
+    // الشغل بيتم في الخلفية — الرد بيقول إن التجهيز بدأ، والعميل يتابع حالة الطلب
+    return res.status(202).json({
       ok: true,
       id,
-      status: after.request.status,
-      delivered_questions: out.deliveredQuestions,
-      credits_charged: out.cost,
-      teacher: { credits: after.teacher.credits, reserved: Number(after.teacher.reserved_credits || 0) },
-      files: [...after.resultFiles].map(apiFileRow),
+      status: 'in_progress',
+      generating: true,
+      started: started.started,
+      delivered_questions: 0,
+      credits_charged: 0,
+      teacher: { credits: bundle.teacher.credits, reserved: Number(bundle.teacher.reserved_credits || 0) },
+      files: [],
     });
   } catch (err) {
     const map = {
@@ -2683,6 +2843,7 @@ app.get('/healthz', async (req, res) => {
     // إصدار الكود اللي شغّال فعلاً على الاستضافة (Render بيحطه في البيئة)
     commit: (process.env.RENDER_GIT_COMMIT || process.env.GIT_COMMIT || '').slice(0, 7) || null,
     design_migration: designMigration,
+    delivery: { columns: deliveryColumns, jobs: deliverJobs.stats() },
   });
 });
 
@@ -2880,6 +3041,8 @@ async function ensureSchema() {
 
 async function boot() {
   await ensureSchema();
+  // أعمدة حالة التسليم الخلفي (idempotent): من غيرها مفيش متابعة لطلب بيتجهّز
+  await ensureDeliveryColumns();
   // ترقية القوالب المحفوظة: مرة واحدة لكل حساب لسه شايل قيم الديزاين القديمة
   // (idempotent — تشغيلها تاني مش بيمس حاجة، فمأمونة على كل إقلاع)
   try {
@@ -2915,6 +3078,9 @@ async function boot() {
     setInterval(() => reapAbandonedDrafts().catch(() => {}), 60 * 60 * 1000).unref();
     setTimeout(() => sweepStaleDeliveries().catch(() => {}), 90 * 1000).unref();
     setInterval(() => sweepStaleDeliveries().catch(() => {}), 30 * 60 * 1000).unref();
+    // حارس التسليم الخلفي: أي طلب «بيتجهّز» واتأخر بيتعاد أو بيتعلّم فاشل
+    sweepDeliveries().catch(() => {});
+    setInterval(() => sweepDeliveries().catch(() => {}), 60 * 1000).unref();
   });
   const shutdown = () => {
     server.close(async () => {

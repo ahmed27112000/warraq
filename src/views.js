@@ -289,6 +289,8 @@ const FLASH = {
   reaped: ['ok', 'تم فحص الطلبات المتعطلة.'],
   delivery_qa_failed: ['err', 'الملفات مانجحتش الفحص (خط/cantSplit/حجم خط) — الطلب مااتسلّمش.'],
   request_delivered: ['ok', 'تم التسليم وخصم الكريديت من رصيد المدرس.'],
+  delivery_started: ['ok', 'بدأنا تجهيز الملفات في الخلفية — هتظهر هنا خلال دقيقة أو دقيقتين، والصفحة بتتحدّث لوحدها.'],
+  delivery_running: ['ok', 'الملفات بتتجهّز دلوقتي — استنى شوية والصفحة هتتحدّث لوحدها.'],
   request_rejected: ['ok', 'تم رفض الطلب. مفيش أي خصم.'],
   request_archived: ['ok', 'الطلب اتأرشف. الكريديت والملفات زي ما هما، وتقدر ترجّعه من الأرشيف.'],
   request_deleted: ['ok', 'الطلب اتحذف نهائيًا هو وملفاته من التخزين.'],
@@ -1538,6 +1540,9 @@ function requestPage({ req, items = [], lessonFiles, resultFiles, referenceFiles
       </form>
     </section>` : '';
 
+  const stillOpen = ['pending', 'in_progress'].includes(req.status);
+  const generating = stillOpen && req.deliver_state === 'running';
+  const deliverStopped = stillOpen && req.deliver_state === 'failed';
   const deliverForm = isAdmin && active ? `
     <section class="card">
       <div class="card-head"><h2>التسليم</h2></div>
@@ -1569,9 +1574,27 @@ function requestPage({ req, items = [], lessonFiles, resultFiles, referenceFiles
         </div>
 
         <p class="hint">رصيد ${esc(teacher.name)} الحالي: <strong>${num(teacher.credits)} كريديت</strong>.</p>
-        <button class="btn btn-primary" type="submit" data-confirm="تسليم الطلب وخصم الكريديت من رصيد المدرس؟">تسليم الطلب</button>
+        <button class="btn btn-primary" type="submit" ${generating ? 'disabled' : ''} data-confirm="تسليم الطلب وخصم الكريديت من رصيد المدرس؟">${generating ? 'الملفات بتتجهّز…' : 'تسليم الطلب'}</button>
       </form>
     </section>` : '';
+
+  // الملفات بتتولد في الخلفية — بنقول للمدرس والأدمن إن الشغل ماشي، والصفحة
+  // بتتحدّث لوحدها بدل ما الزرار يبان كأنه علّق.
+  const generatingBanner = generating ? `
+    <div class="wq-alert" style="margin-bottom:12px">
+      <strong>الملفات بتتجهّز دلوقتي.</strong>
+      <span>${isAdmin
+        ? 'التوليد بيدور في الخلفية — الصفحة هتتحدّث لوحدها أول ما الملفات تجهز، ومش محتاج تدوس تاني.'
+        : 'ورقتك بتتجهّز — الملفات هتظهر هنا خلال دقيقة أو دقيقتين، والصفحة هتتحدّث لوحدها.'}</span>
+    </div>
+    <script>setTimeout(function () { window.location.reload(); }, 15000);</script>` : '';
+  const deliverStoppedBanner = deliverStopped ? `
+    <div class="wq-alert wq-alert-warn" style="margin-bottom:12px">
+      <strong>${isAdmin ? 'التجهيز وقف قبل ما يخلص.' : 'حصلت مشكلة في تجهيز الملفات.'}</strong>
+      <span>${isAdmin
+        ? `${esc(req.qa_error || 'delivery_failed')} — جرّب «تسليم الطلب» تاني، ولو اتكرر بلّغني بالسبب ده.`
+        : 'الأدمن بيتابع المشكلة، وملفاتك هتظهر هنا أول ما تتجهّز.'}</span>
+    </div>` : '';
 
   const qaBanner = isAdmin && req.qa_error ? `
     <div class="wq-alert wq-alert-warn" style="margin-bottom:12px">
@@ -1733,7 +1756,7 @@ function requestPage({ req, items = [], lessonFiles, resultFiles, referenceFiles
       </form>
     </section>` : '';
 
-  const body = `${qaBanner}
+  const body = `${generatingBanner}${deliverStoppedBanner}${qaBanner}
     ${headBlock}
 
     <div class="request-grid">

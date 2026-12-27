@@ -77,7 +77,13 @@ create table if not exists public.requests (
   started_at          timestamptz,
   delivered_at        timestamptz,
   completed_at        timestamptz,
-  rejected_at         timestamptz
+  rejected_at         timestamptz,
+  -- التسليم الخلفي: الملفات بتتولد بعد ما الرد يرجع، والحالة دي هي اللي
+  -- بتخلي الأدمن والمدرس يشوفوا إن الشغل ماشي (أو وقف ليه).
+  deliver_state       text,
+  deliver_started_at  timestamptz,
+  deliver_attempts    integer not null default 0,
+  deliver_mode        text default 'full'
 );
 
 create index if not exists requests_teacher_idx on public.requests (teacher_id, created_at desc);
@@ -275,3 +281,9 @@ create table if not exists public.request_deletions (
   snapshot      jsonb,
   created_at    timestamptz not null default now()
 );
+
+-- ترقية قواعد البيانات القديمة (idempotent): أعمدة حالة التسليم الخلفي
+alter table public.requests add column if not exists deliver_state text;
+alter table public.requests add column if not exists deliver_started_at timestamptz;
+alter table public.requests add column if not exists deliver_attempts integer not null default 0;
+alter table public.requests add column if not exists deliver_mode text default 'full';
