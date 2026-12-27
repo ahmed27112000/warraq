@@ -778,10 +778,30 @@ function designPlan({ request = {}, brand = {}, questions = [], withAnswers = fa
   }
   const total = sections.reduce((sum, sec) => sum + sec.h, 0);
   if (!total) return natural;
+  // ورقة آخر صفحة فيها سؤال أو اتنين وباقيها أبيض مرفوضة للمدرس. الخطة
+  // الجشعة بتملأ الأول فبتسيب الآخر فاضي، فبننقل الفاصل: أسئلة من آخر صفحة
+  // بتنزل على اللي بعدها لحد ما آخر صفحة تبقى ٤ أسئلة (والصفحة اللي قبلها
+  // تفضل ٤ على الأقل).
+  const MIN_LAST = 4;
+  const fillLastPage = (planArr) => {
+    const out = planArr.slice();
+    const last = Math.max(...out);
+    if (!(last >= 1)) return out;
+    let lastCount = out.filter((p) => p === last).length;
+    let prevCount = out.filter((p) => p === last - 1).length;
+    while (lastCount < MIN_LAST && prevCount > MIN_LAST) {
+      const idx = out.lastIndexOf(last - 1);
+      if (idx < 0) break;
+      out[idx] = last;
+      lastCount += 1;
+      prevCount -= 1;
+    }
+    return out;
+  };
   // عدد الصفحات: أقل عدد ممكن (نفس اللي الملء الجشع بيطلعه)، وبعدين التوزيع بالتساوي
   // ورقة الامتحان بتتملى الأول: الخطة الطبيعية (ملء جشع) هي الافتراضية،
   // والموازنة اللي بتسيب فراغ كبير تحت الصفحة الأولى بقت اختيارية
-  if (process.env.WARRAQ_BALANCE_PAGES !== '1') return natural;
+  if (process.env.WARRAQ_BALANCE_PAGES !== '1') return fillLastPage(natural);
   const pages = Math.max(1, Math.min(m.pages, Math.ceil(total / usable)));
   if (pages <= 1) return natural;
   const target = total / pages;
@@ -855,9 +875,8 @@ function designPlan({ request = {}, brand = {}, questions = [], withAnswers = fa
     if (res2) res = res2;
   }
   while (res && res.maxPage > 1 && pages2 < n) { pages2 += 1; res = solve(pages2); }
-  if (!res) return natural;
-  return res.plan;
-  return plan;
+  if (!res) return fillLastPage(natural);
+  return fillLastPage(res.plan);
 }
 
 module.exports = { renderDesignPdf, measureDesignSheet, isFillBlank, designPlan };
