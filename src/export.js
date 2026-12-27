@@ -1269,7 +1269,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
       // صح/خطأ: قوس واحد في آخر العبارة، والطالب يحط جواه ✓ أو ✗ (وفي نموذج الإجابة بنحطها إحنا)
       if (b.kind === 'truefalse') {
         const isTrue = String(question.tf_answer || question.model_answer || '').trim() === 'true';
-        const mark = withAnswers ? (isTrue ? '\u2713' : '\u2717') : ' ';
+        const mark = withAnswers ? (isTrue ? '\u221A' : '\u00D7') : ' ';
         bandChildren[0] = new Paragraph({
           bidirectional: isRtl,
           alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
@@ -1284,7 +1284,7 @@ async function buildBrandedDoc({ request, brand, questions = [], withAnswers = f
       if (false) {
         const isTrue = String(question.tf_answer || question.model_answer || '').trim() === 'true';
         // قوس فاضي الطالب يحط فيه العلامة: ( ) صح    ( ) خطأ — وفي نموذج الإجابة (✓) على الصح
-        const box = (v) => (withAnswers && isTrue === v ? '\u2713' : ' ');
+        const box = (v) => (withAnswers && isTrue === v ? '\u221A' : ' ');
         const picked = (v) => withAnswers && isTrue === v;
         bandChildren.push(new Paragraph({
           bidirectional: isRtl,
@@ -2056,8 +2056,8 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
   // مربع صح/خطأ: نفس المستطيل المدوّر اللي الـPDF بيرسمه، بس كصورة عشان Word ماعندوش أشكال في النص
   const tfBox = {
     empty: await tfBoxPng({ color: D.colors.ink }).catch(() => null),
-    check: await tfBoxPng({ color: D.colors.ink, mark: '\u2713' }).catch(() => null),
-    cross: await tfBoxPng({ color: D.colors.ink, mark: '\u2717' }).catch(() => null),
+    check: await tfBoxPng({ color: D.colors.ink, mark: '\u221A' }).catch(() => null),
+    cross: await tfBoxPng({ color: D.colors.ink, mark: '\u00D7' }).catch(() => null),
   };
 
   const body = [];
@@ -2152,7 +2152,7 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
       const qChildren = [];
       if (group.kind === 'truefalse') {
         const isTrue = String(q.tf_answer || q.model_answer || '').trim() === 'true';
-        const mark = withAnswers ? (isTrue ? '\u2713' : '\u2717') : ' ';
+        const mark = withAnswers ? (isTrue ? '\u221A' : '\u00D7') : ' ';
         qChildren.push(new Paragraph({
           bidirectional: isRtl,
           alignment: isRtl ? AlignmentType.RIGHT : AlignmentType.LEFT,
@@ -2168,7 +2168,7 @@ async function buildDesignDoc({ request, brand, questions = [], withAnswers = fa
             ...plainRuns(cleanText(q.text), { size: STYLE.QUESTION_PT * 2, color: D.colors.ink }),
             ...plainRuns('  ', { size: STYLE.QUESTION_PT * 2 }),
             // مربع صح/خطأ: حرف مربع حقيقي بخط DejaVu (اللي بيرسمه) بدل «( )»
-            ...plainRuns(` ( ${withAnswers ? (isTrue ? '\u2713' : '\u2717') : ' '} )`, { size: STYLE.QUESTION_PT * 2, color: D.colors.ink }),
+            ...plainRuns(` ( ${withAnswers ? (isTrue ? '\u221A' : '\u00D7') : ' '} )`, { size: STYLE.QUESTION_PT * 2, color: D.colors.ink }),
           ],
         }));
       } else {

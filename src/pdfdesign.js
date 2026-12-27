@@ -232,7 +232,7 @@ class DesignPdf {
     this.y = y + d + 0.4 * MM;
   }
 
-  questionBlock(q, number, kind, color, showNumber = true) {
+  questionBlock(q, number, kind, color, showNumber = true, withAnswers = false) {
     const { doc } = this;
     const Q = this.design.question;
     const x = this.margin;
@@ -246,7 +246,15 @@ class DesignPdf {
     const prefixW = numText ? numW + dashW + 2.2 * MM : 0;
     // قوس الإجابة في صح/خطأ جزء من نص السؤال نفسه: بيتكتب مع السطر وبياخد مسافته،
     // فمستحيل يقع فوق آخر كلمة أو يتقص (قبل كده كان بيتحسب بمقاس تقديري ويلزق فوق النص)
-    const tfParen = kind === 'truefalse' ? (this.isRtl ? '  (   )' : '  (   )') : '';
+    // نموذج الإجابة لازم يشيل نفس علامة الورد: ✓ للصح و✗ للخطأ جوه نفس القوس
+    const tfMark = withAnswers
+      ? (() => {
+        const v = String(q.tf_answer != null ? q.tf_answer : (q.model_answer != null ? q.model_answer : '')).trim().toLowerCase();
+        if (!v) return ' ';
+        return (v === 'false' || v === 'خطأ' || v === '0' || v === 'no') ? '\u00D7' : '\u221A';
+      })()
+      : ' ';
+    const tfParen = kind === 'truefalse' ? `  ( ${tfMark} )` : '';
     const text = cleanText(q.text) + tfParen;
     const textW = w - prefixW;
     const h = this.height(text, textW, size, false);
@@ -363,6 +371,9 @@ function makeDesignDoc() {
   doc.registerFont('arB', path.join(FONT_DIR, 'Cairo-Bold.ttf'));
   // خط الأرقام: Plex بيرسم ٥ بذيل واضح، وCairo بيرسمها دايرة مقفولة زي ٠
   doc.registerFont('digits', path.join(FONT_DIR, 'IBMPlexSansArabic-Bold.ttf'));
+  // رموز ✓/✗ مش موجودة في Cairo ولا Amiri — بنرسمها من DejaVu اللي فيه الاتنين
+  doc.registerFont('sym', path.join(FONT_DIR, 'DejaVuSans.ttf'));
+  doc.registerFont('symB', path.join(FONT_DIR, 'DejaVuSans-Bold.ttf'));
   return doc;
 }
 
@@ -513,7 +524,7 @@ function paintDesignSheet(doc, { request, brand, questions, withAnswers, isRtl, 
       plan[qGlobal] = pageIdx;
       qHeights[qGlobal] = blockH + 0.8 * MM;
       qGlobal += 1;
-      r.questionBlock(q, qGlobal, group.kind, color, true); // كل سؤال بياخد رقمه — دايرة القسم فيها رقم القسم
+      r.questionBlock(q, qGlobal, group.kind, color, true, withAnswers); // كل سؤال بياخد رقمه — دايرة القسم فيها رقم القسم
       if (group.kind === 'options') r.optionsBlock(q.options || [], { letters, color, mark: withAnswers ? q.correct_index : null });
       else if (group.kind === 'text') {
         if (withAnswers) {
