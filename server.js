@@ -973,6 +973,37 @@ async function sweepDeliveries() {
   return { retried, failed };
 }
 
+/**
+ * تصحيح حجوزات الرصيد: reserved_credits المفروض يساوي مجموع credits_reserved
+ * للطلبات المفتوحة بس. أي انحراف (زي طلب اتشال قبل ما يتفك حجزه) بيتصلح هنا،
+ * والدالة idempotent فمأمونة على كل إقلاع.
+ */
+async function reconcileReservedCredits() {
+  try {
+    const rows = await db.q(`
+      with sums as (
+        select u.id,
+               coalesce((select sum(r.credits_reserved) from requests r
+                          where r.teacher_id = u.id
+                            and r.status in ('draft', 'pending', 'in_progress')), 0) as should_be
+          from users u
+         where u.role = 'teacher'
+      )
+      update users u
+         set reserved_credits = s.should_be
+        from sums s
+       where u.id = s.id
+         and coalesce(u.reserved_credits, 0) <> s.should_be
+      returning u.id
+    `);
+    if (rows.length) console.log('[credits] اتصلح حجز %d مدرس', rows.length);
+    return { fixed: rows.length };
+  } catch (err) {
+    console.error('[credits] فشل تصحيح الحجوزات:', err.code || '', err.message);
+    return { error: err.message };
+  }
+}
+
 async function refreshResultFiles(requestId, actorId) {
   const bundle = await loadRequestBundle(requestId);
   if (!bundle) return false;
@@ -1413,8 +1444,23 @@ app.post('/admin/requests/:id/delete', adminOnly, auth.requireCsrf, async (req, 
     }
   }
 
-  await db.q('delete from requests where id = $1', [id]);
-  await db.q('update request_deletions set files_removed = $1, files_failed = $2 where id = $3', [removed, failed, audit.id]);
+  await db.tx(async (client) => {
+    // الطلب لو لسه مفتوح، المبلغ اللي اتحجز من رصيد المدرس وقت إنشائه لازم يتفك
+    // مع الحذف — وإلا الرصيد يفضل ناقص للأبد من غير أي طلب يقابله.
+    const openStatus = ['draft', 'pending', 'in_progress'].includes(bundle.request.status);
+    const reserved = Number(bundle.request.credits_reserved || 0);
+    if (openStatus && reserved > 0) {
+      await client.query(
+        'update users set reserved_credits = greatest(reserved_credits - $1, 0) where id = $2',
+        [reserved, bundle.request.teacher_id]
+      );
+    }
+    await client.query('delete from requests where id = $1', [id]);
+    await client.query(
+      'update request_deletions set files_removed = $1, files_failed = $2 where id = $3',
+      [removed, failed, audit.id]
+    );
+  });
   console.log('[delete] الطلب #%d اتحذف — %d ملف اتشال، %d فشل', id, removed, failed);
   res.redirect(`/admin?flash=request_deleted`);
 });
@@ -3043,6 +3089,7 @@ async function boot() {
   await ensureSchema();
   // أعمدة حالة التسليم الخلفي (idempotent): من غيرها مفيش متابعة لطلب بيتجهّز
   await ensureDeliveryColumns();
+  await reconcileReservedCredits();
   // ترقية القوالب المحفوظة: مرة واحدة لكل حساب لسه شايل قيم الديزاين القديمة
   // (idempotent — تشغيلها تاني مش بيمس حاجة، فمأمونة على كل إقلاع)
   try {

@@ -740,6 +740,21 @@ async function requestIds(client, base = '/admin') {
       check('القالب الافتراضي: هيدر ١٩ وأربع أعمدة', () => { eq(fresh.header.heightMm, 19); eq(fresh.options.columns, 4); });
     }
 
+    console.log('\n20) حذف طلب مفتوح بيفك حجز الرصيد');
+    {
+      const beforeDelete = await balance(teacher);
+      const delReq = await createRequest(teacher, { title: 'طلب هيتحذف قبل التسليم', counts: [10, 0, 0, 0] });
+      const delId = Number((delReq.location || '').match(/requests\/(\d+)/)[1]);
+      const whileHeld = await balance(teacher);
+      check('الطلب المفتوح حاجز من المتاح', () => {
+        if (!(whileHeld < beforeDelete)) throw new Error(`المتاح ${whileHeld} مش أقل من ${beforeDelete}`);
+      });
+      const delRes = await admin.post(`/admin/requests/${delId}/delete`, { confirm: String(delId) });
+      check('الحذف نجح', () => includes(delRes.location || '', 'flash=request_deleted'));
+      const afterDelete = await balance(teacher);
+      check('المتاح رجع زي ما كان بعد الحذف', () => eq(afterDelete, beforeDelete));
+    }
+
   } catch (err) {
     failed += 1;
     failures.push({ name: 'خطأ غير متوقع', message: err.stack || err.message });
